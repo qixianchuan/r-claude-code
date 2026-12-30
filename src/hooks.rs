@@ -16,10 +16,14 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 pub const HOOK_TIMEOUT_MS: u64 = 5_000;
 pub const MAX_HOOK_TIMEOUT_MS: u64 = 30_000;
 pub const MIN_HOOK_TIMEOUT_MS: u64 = 100;
+pub const MIN_TOTAL_HOOK_TIMEOUT_MS: u64 = 100;
+pub const MAX_TOTAL_HOOK_TIMEOUT_MS: u64 = 300_000;
+const CHAIN_BUDGET_EXCEEDED: &str = "hook chain total timeout exceeded";
 const MAX_CONFIG_BYTES: u64 = 16 * 1024;
 const MAX_COMMAND_BYTES: usize = 4096;
 const MAX_HOOKS_PER_EVENT: usize = 16;
@@ -41,6 +45,8 @@ struct Config {
     post_tool_use: Vec<Entry>,
     #[serde(rename = "Stop", default)]
     stop: Vec<Entry>,
+    #[serde(default)]
+    total_timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -141,6 +147,11 @@ impl Hooks {
         validate_entries(&config.pre_tool_use, "PreToolUse", true)?;
         validate_entries(&config.post_tool_use, "PostToolUse", true)?;
         validate_entries(&config.stop, "Stop", false)?;
+        if let Some(total) = config.total_timeout_ms
+            && !(MIN_TOTAL_HOOK_TIMEOUT_MS..=MAX_TOTAL_HOOK_TIMEOUT_MS).contains(&total)
+        {
+            return Err("Invalid hook total timeout");
+        }
         if config.pre_tool_use.len() + config.post_tool_use.len() + config.stop.len()
             > MAX_TOTAL_HOOKS
         {
@@ -183,17 +194,21 @@ impl Hooks {
         let Some(root) = &self.root else {
             return Ok(None);
         };
+        let budget = ChainBudget::new(self.config.total_timeout_ms);
         let mut updated = None;
         for entry in self.matching(&self.config.pre_tool_use, tool) {
             let (env_payload, stdin_payload) = pre_payloads(tool, input);
             let output = run_entry(
-                root,
-                entry,
-                "PreToolUse",
-                tool,
-                &(env_payload, stdin_payload),
+                Invocation {
+                    root,
+                    entry,
+                    event: "PreToolUse",
+                    tool,
+                    payloads: &(env_payload, stdin_payload),
+                },
                 timeout_ms,
                 stop,
+                &budget,
             )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
@@ -213,19 +228,28 @@ impl Hooks {
         if stop.load(Ordering::Relaxed) {
             return Vec::new();
         }
+        let budget = ChainBudget::new(self.config.total_timeout_ms);
         let mut warnings = Vec::new();
         for entry in self.matching(&self.config.post_tool_use, tool) {
             let (env_payload, stdin_payload) = post_payloads(tool, outcome);
             match run_entry(
-                root,
-                entry,
-                "PostToolUse",
-                tool,
-                &(env_payload, stdin_payload),
+                Invocation {
+                    root,
+                    entry,
+                    event: "PostToolUse",
+                    tool,
+                    payloads: &(env_payload, stdin_payload),
+                },
                 HOOK_TIMEOUT_MS,
                 stop,
+                &budget,
             ) {
-                Err(reason) => warnings.push(format!("PostToolUse hook for {tool}: {reason}")),
+                Err(reason) => {
+                    warnings.push(format!("PostToolUse hook for {tool}: {reason}"));
+                    if reason == CHAIN_BUDGET_EXCEEDED {
+                        break;
+                    }
+                }
                 Ok(output) => {
                     if output.stdout_total > output.stdout.len() as u64 {
                         warnings.push(format!(
@@ -274,16 +298,20 @@ impl Hooks {
         let Some(root) = &self.root else {
             return Ok(());
         };
+        let budget = ChainBudget::new(self.config.total_timeout_ms);
         for entry in &self.config.stop {
             let (env_payload, stdin_payload) = stop_payloads(answer);
             let output = run_entry(
-                root,
-                entry,
-                "Stop",
-                "",
-                &(env_payload, stdin_payload),
+                Invocation {
+                    root,
+                    entry,
+                    event: "Stop",
+                    tool: "",
+                    payloads: &(env_payload, stdin_payload),
+                },
                 HOOK_TIMEOUT_MS,
                 stop,
+                &budget,
             )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
@@ -319,22 +347,61 @@ fn payload_pair(event: &str, tool: Option<&str>, field: &str, value: &str) -> (S
     (env_payload, stdin_payload)
 }
 
+#[derive(Clone, Copy)]
+struct ChainBudget(Option<Instant>);
+impl ChainBudget {
+    fn new(total_ms: Option<u64>) -> Self {
+        Self(total_ms.map(|ms| Instant::now() + Duration::from_millis(ms)))
+    }
+    fn timeout(&self, requested_ms: u64) -> Result<(u64, bool), String> {
+        let Some(deadline) = self.0 else {
+            return Ok((requested_ms, false));
+        };
+        let now = Instant::now();
+        if now >= deadline {
+            return Err(CHAIN_BUDGET_EXCEEDED.into());
+        }
+        let remaining = deadline.saturating_duration_since(now).as_millis().max(1) as u64;
+        Ok((requested_ms.min(remaining), remaining < requested_ms))
+    }
+    fn check(&self) -> Result<(), String> {
+        if self.0.is_some_and(|deadline| Instant::now() >= deadline) {
+            Err(CHAIN_BUDGET_EXCEEDED.into())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct Invocation<'a> {
+    root: &'a Path,
+    entry: &'a Entry,
+    event: &'a str,
+    tool: &'a str,
+    payloads: &'a (String, String),
+}
+
 fn run_entry(
-    root: &Path,
-    entry: &Entry,
-    event: &str,
-    tool: &str,
-    payloads: &(String, String),
+    invocation: Invocation<'_>,
     timeout_ms: u64,
     stop: &AtomicBool,
+    budget: &ChainBudget,
 ) -> Result<shell::Output, String> {
-    let timeout_ms = entry.timeout_ms.unwrap_or(timeout_ms);
+    let Invocation {
+        root,
+        entry,
+        event,
+        tool,
+        payloads,
+    } = invocation;
+    let requested_ms = entry.timeout_ms.unwrap_or(timeout_ms);
+    let (timeout_ms, capped_by_chain) = budget.timeout(requested_ms)?;
     let envs = [
         ("RCC_HOOK_EVENT", event),
         ("RCC_HOOK_TOOL", tool),
         ("RCC_HOOK_PAYLOAD", payloads.0.as_str()),
     ];
-    shell::run_with_env_input(
+    let result = shell::run_with_env_input(
         root,
         &entry.command,
         timeout_ms,
@@ -346,7 +413,15 @@ fn run_entry(
         shell::Error::Timeout(ms) => format!("hook timed out after {ms} ms"),
         shell::Error::Cancelled => "hook cancelled".into(),
         shell::Error::Spawn | shell::Error::Wait => "hook failed to run".into(),
-    })
+    });
+    let result = match result {
+        Err(reason) if capped_by_chain && reason.starts_with("hook timed out") => {
+            Err(CHAIN_BUDGET_EXCEEDED.into())
+        }
+        other => other,
+    };
+    budget.check()?;
+    result
 }
 
 /// Non-zero exit, malformed/truncated output and timeouts yield a block reason.
@@ -593,6 +668,126 @@ mod tests {
             .pre_tool_use("Read", "a.txt", &AtomicBool::new(false))
             .unwrap();
         assert_eq!(updated, Some(json!({"file_path": "b.txt"})));
+    }
+
+    #[test]
+    fn load_rejects_invalid_total_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        for total in [0, 99, 300_001] {
+            fs::write(
+                state.join("hooks.json"),
+                serde_json::to_string(&json!({
+                    "total_timeout_ms": total,
+                    "PreToolUse": [{"command": "x"}]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(
+                Hooks::load(dir.path()).unwrap_err(),
+                "Invalid hook total timeout"
+            );
+        }
+        fs::write(
+            state.join("hooks.json"),
+            r#"{"total_timeout_ms":100,"PreToolUse":[{"command":"x"}]}"#,
+        )
+        .unwrap();
+        assert!(Hooks::load(dir.path()).is_ok());
+        fs::write(
+            state.join("hooks.json"),
+            r#"{"total_timeout_ms":300000,"PreToolUse":[{"command":"x"}]}"#,
+        )
+        .unwrap();
+        assert!(Hooks::load(dir.path()).is_ok());
+    }
+
+    #[test]
+    fn pre_total_timeout_is_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let sleep = script(
+            dir.path(),
+            "sleep_budget",
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n",
+            "#!/bin/sh\nsleep 3\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "total_timeout_ms": 150,
+                "PreToolUse": [
+                    {"matcher": "Read", "command": sleep},
+                    {"matcher": "Read", "command": sleep}
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let reason = hooks
+            .pre_tool_use_with_timeout("Read", "a.txt", &AtomicBool::new(false), 5_000)
+            .unwrap_err();
+        assert_eq!(reason, "hook chain total timeout exceeded");
+    }
+
+    #[test]
+    fn post_total_timeout_is_warning_only_and_stops_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let sleep = script(
+            dir.path(),
+            "post_sleep_budget",
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n",
+            "#!/bin/sh\nsleep 3\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "total_timeout_ms": 150,
+                "PostToolUse": [
+                    {"matcher": "Read", "command": sleep},
+                    {"matcher": "Read", "command": sleep}
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let warnings = hooks.post_tool_use("Read", "ok", &AtomicBool::new(false));
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("hook chain total timeout exceeded"));
+    }
+
+    #[test]
+    fn stop_total_timeout_is_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let sleep = script(
+            dir.path(),
+            "stop_sleep_budget",
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n",
+            "#!/bin/sh\nsleep 3\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "total_timeout_ms": 150,
+                "Stop": [{"command": sleep}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let reason = hooks
+            .stop("final answer", &AtomicBool::new(false))
+            .unwrap_err();
+        assert_eq!(reason, "hook chain total timeout exceeded");
     }
 
     #[test]

@@ -178,6 +178,25 @@ class Hooks(unittest.TestCase):
         self.assertEqual(results[-1], 'Hook blocked: invalid updated_input')
         self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
 
+    def test_total_timeout_fails_closed_and_blocks_chain(self):
+        (self.root / 'a.txt').write_text('secret-value', encoding='utf-8')
+        slow = self.script(
+            'slow', '@echo off\r\nping -n 3 127.0.0.1 >nul\r\n', '#!/bin/sh\nsleep 3\n')
+        self.hooks({
+            'total_timeout_ms': 150,
+            'PreToolUse': [
+                {'matcher': 'Read', 'command': slow},
+                {'matcher': 'Read', 'command': slow},
+            ],
+        })
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'Hook blocked: hook chain total timeout exceeded')
+        self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
+
     def test_post_only_warns(self):
         (self.root / 'a.txt').write_text('visible')
         warn = self.script(

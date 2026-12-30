@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Hooks 链总时长预算 · 0.2.17
+
+基线 `1b152be`（`0.2.16`）。`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链；每个 hook 超时取 `min(单 hook timeout, 剩余预算)`；耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享。
+
+| 专题 | 结论 |
+|---|---|
+|[42 Hooks 链总时长预算复核](42-hook-total-timeout.md)|Rust 92（81 单测 + 11 离线集成）+ Python 188 = 280 测试通过，LLVM 行覆盖 92.07%；单链预算与失败闭合收敛|
+
 ## 子代理 token 计入父用量 · 0.2.16
 
 基线 `4d578ef`（`0.2.15`）。子代理内部模型请求的 `tokens`/`missing` 通过 `Usage::merge` 汇入父轮次 `/usage` 与持久化 Pair；`merge` 饱和累加且不覆盖父 `last`；`ask` 用 `RefCell` 顺序借用，`try_run` 结束无论成功/失败/取消均合并一次。

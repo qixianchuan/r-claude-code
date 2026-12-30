@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写与子代理用量改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量与链总预算改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -52,6 +52,7 @@
 - [35-rules-audit.md](35-rules-audit.md) — PERM-03：权限审计日志 `--rules-audit FILE`、JSONL 决策记录与写失败闭合
 - [36-hook-input-rewrite.md](36-hook-input-rewrite.md) — HOOK-02：Hooks v0.3 `PreToolUse` `updated_input` 输入改写与重新授权
 - [37-subagent-usage.md](37-subagent-usage.md) — SUBAGENT-01：子代理 token/缺失计数计入父 `/usage` 与持久化 Pair
+- [38-hook-total-timeout.md](38-hook-total-timeout.md) — HOOK-02：Hooks 链总时长预算 `total_timeout_ms`、单链截短与失败闭合
 
 ## 4. 审查与复核（review/）
 
@@ -79,10 +80,11 @@
 | 权限审计日志 `0.2.14` | 每次 precheck 追加 JSONL、目标截断、启动路径校验与写失败闭合的改前 / 改后复核 | [39-rules-audit.md](review/39-rules-audit.md) |
 | PreToolUse 输入改写 `0.2.15` | 同工具 `updated_input` 解析、权限/审计后置、last-wins 与非法参数整批阻断的改前 / 改后复核 | [40-hook-input-rewrite.md](review/40-hook-input-rewrite.md) |
 | 子代理用量 `0.2.16` | 子代理 token/缺失计数汇入父 `/usage`、`Usage::merge` 饱和累加且不覆盖父 `last` 的改前 / 改后复核 | [41-subagent-usage.md](review/41-subagent-usage.md) |
+| Hooks 链总预算 `0.2.17` | `total_timeout_ms` 范围校验、单链剩余预算截短、Pre/Stop fail-closed 与 Post 单条告警停止链的改前 / 改后复核 | [42-hook-total-timeout.md](review/42-hook-total-timeout.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.16` / 275 测试 / LLVM 行覆盖 91.92%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.17` / 280 测试 / LLVM 行覆盖 92.07%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
