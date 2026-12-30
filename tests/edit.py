@@ -154,6 +154,22 @@ class Edit(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(),self.original)
         self.assertEqual(list(self.root.iterdir()),[self.file])
 
+    @unittest.skipUnless(mock.WIN, 'Windows sharing modes')
+    def test_replace_failure_discards_uncommitted_checkpoint(self):
+        import ctypes
+        from ctypes import wintypes
+        create=ctypes.windll.kernel32.CreateFileW
+        create.restype=wintypes.HANDLE
+        handle=create(str(self.file),0x80000000,1,None,3,0,None)
+        self.assertNotEqual(handle,ctypes.c_void_p(-1).value)
+        try:
+            log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+            self.assertIn('Replace failed',log)
+            self.assertEqual(self.file.read_bytes(),self.original)
+            self.assertEqual(list((self.home/'.rcc/checkpoints').iterdir()),[])
+        finally:
+            ctypes.windll.kernel32.CloseHandle(wintypes.HANDLE(handle))
+
     def test_create_conflict(self):
         path=self.root/'new.txt'
         self.invoke(['write','new.txt','--root',self.root,'mine','--apply'],2,True,lambda:path.write_text('external'))

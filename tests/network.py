@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append((self.path, self.headers['Authorization'], body))
+        if hasattr(self.server,'peers'):
+            self.server.peers.append(self.client_address)
         if hasattr(self.server, 'auth'):
             self.server.auth.append((self.headers.get('x-api-key'), self.headers.get('anthropic-version')))
         status, data = self.server.responses.pop(0) if self.server.responses else (500, b'')
@@ -47,6 +49,8 @@ class Handler(BaseHTTPRequestHandler):
         if status == 307:
             self.send_header('Location', '/another')
         self.send_header('Content-Type', 'text/event-stream')
+        if hasattr(self.server,'peers'):
+            self.send_header('Content-Length',str(len(data)))
         self.end_headers()
         self.server.ready.set()
         if data is None:
@@ -303,6 +307,43 @@ class Contracts(unittest.TestCase):
         p=subprocess.run([BIN,'chat','--plain','--no-save'],env=self.env,input=b'hello\n/exit\n',capture_output=True,timeout=6,check=True)
         self.assertEqual(p.stdout,'一二\n'.encode())
         self.assertNotIn(b'\x1b',p.stderr)
+
+    def test_openai_limit_and_stream_error(self):
+        for wire,code in [(event(dict(content='partial'),'length')+DONE,4),
+                          (b'data: {"error":{"message":"sensitive-text"}}\n\n',5)]:
+            self.server.responses=[(200,wire)]
+            p=self.invoke()
+            self.assertEqual(p.returncode,code)
+            self.assertFalse(p.stdout)
+            self.assertNotIn(b'sensitive-text',p.stderr)
+
+    def test_http_connection_scope(self):
+        class Persistent(Handler):
+            protocol_version='HTTP/1.1'
+        self.server.RequestHandlerClass=Persistent
+        self.server.peers=[]
+        self.server.responses=[(200,ANSWER)]*4
+        p=subprocess.run([BIN,'--no-save'],input=b'a\nb\n/model openai:other\nc\nd\n',
+                         capture_output=True,env=self.env,timeout=8,check=True)
+        self.assertEqual(p.stdout.count('蓝色'.encode()),4)
+        a,b,c,d=self.server.peers
+        self.assertEqual(a,b)
+        self.assertNotEqual(b,c)
+        self.assertEqual(c,d)
+
+    def test_diagnostic_levels(self):
+        self.env['RCC_LOG']='trace'
+        self.server.responses=[(200,read('a.txt')+DONE),(200,ANSWER)]
+        p=self.invoke()
+        self.assertIn(b'model.request round=2',p.stderr)
+        self.assertIn(b'tool.end Read ok',p.stderr)
+        for token in [b'a.txt',b'color?',KEY.encode(),'蓝色'.encode()]:
+            self.assertNotIn(token,p.stderr)
+        self.env['RCC_LOG']='quiet'
+        self.server.responses=[(200,ANSWER)]
+        self.assertFalse(self.invoke().stderr)
+        self.env['RCC_LOG']='unsupported'
+        self.assertEqual(self.invoke().returncode,2)
 
     def test_no_preview_in_pipe(self):
         self.server.responses=[(200,event(dict(content='unfinished'),None))]

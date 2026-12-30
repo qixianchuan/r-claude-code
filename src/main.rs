@@ -3,6 +3,7 @@ mod config;
 mod context;
 mod edit;
 mod editor;
+mod events;
 mod files;
 mod permissions;
 mod provider;
@@ -54,30 +55,53 @@ fn demo() -> Run {
 }
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
-    let provider = provider::Provider::new(&config::Selection::default_env()?)?;
+    let engine = Engine::new(&config::Selection::default_env()?)?;
     ask(
         prompt,
         options,
-        &provider,
+        &engine,
         context::History::default(),
         None,
         false,
     )
 }
 
+struct Engine<P = provider::Provider> {
+    provider: P,
+    runtime: tokio::runtime::Runtime,
+    diagnostics: events::Level,
+}
+impl Engine {
+    fn new(selection: &config::Selection) -> Result<Self, &'static str> {
+        let provider = provider::Provider::new(selection)?;
+        let diagnostics = provider.diagnostics();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| "Runtime unavailable")?;
+        Ok(Self {
+            provider,
+            runtime,
+            diagnostics,
+        })
+    }
+}
+
 fn ask(
     prompt: &str,
     options: &[String],
-    provider: &impl provider::ChatProvider,
+    engine: &Engine<impl provider::ChatProvider>,
     past: context::History<'_>,
     mut usage: Option<&mut session::Usage>,
     live: bool,
 ) -> Result<Run, &'static str> {
     let registry = std::cell::RefCell::new(permissions::registry(options)?);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|_| "Runtime unavailable")?;
+    let Engine {
+        runtime,
+        provider,
+        diagnostics,
+    } = engine;
+    let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     Ok(try_run(
         prompt,
@@ -94,6 +118,7 @@ fn ask(
                     output.push(s)
                 }
             };
+            events.request(history.len());
             let result=runtime.block_on(async {
                 tokio::select! {
                     biased;
@@ -112,25 +137,12 @@ fn ask(
             result
         },
         |calls| {
-            use tools::Tool;
-            if live {
-                for call in calls {
-                    eprintln!("  · {}", call.tool.name());
-                }
+            for call in calls {
+                events.tool(call, None);
             }
             let results = registry.borrow_mut().batch(calls);
-            if live {
-                for (call, result) in calls.iter().zip(&results) {
-                    eprintln!(
-                        "  {} {}",
-                        if matches!(result, Outcome::Content(_)) {
-                            "✓"
-                        } else {
-                            "!"
-                        },
-                        call.tool.name()
-                    );
-                }
+            for (call, result) in calls.iter().zip(&results) {
+                events.tool(call, Some(result));
             }
             results
         },

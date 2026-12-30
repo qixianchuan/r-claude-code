@@ -85,6 +85,7 @@ pub fn list() {
 }
 
 pub struct Config {
+    pub diagnostics: crate::events::Level,
     pub protocol: Protocol,
     pub window: usize,
     pub endpoint: Url,
@@ -123,6 +124,7 @@ fn endpoint(base: &str, protocol: Protocol) -> Option<Url> {
 
 impl Config {
     pub fn load(selected: &Selection) -> Result<Self, &'static str> {
+        let diagnostics = crate::events::Level::load()?;
         let protocol = selected.protocol;
         let (base_error, key_error, model_error) = match protocol {
             Protocol::OpenAi => (
@@ -163,6 +165,7 @@ impl Config {
                 .ok_or("RCC_TIMEOUT_SECONDS must be 1..600")?,
         };
         Ok(Self {
+            diagnostics,
             protocol,
             window: crate::context::window()?,
             endpoint,

@@ -52,9 +52,11 @@ struct Meta {
     created: u64,
 }
 struct Log {
-    _writer: Option<File>,
+    modified: Option<SystemTime>,
+    observed: u64,
+    committed: u64,
+    _writer: File,
     meta: Meta,
-    file: File,
 }
 #[derive(Default)]
 pub struct Session {
@@ -110,6 +112,42 @@ fn append(file: &mut File, item: &impl Serialize) -> Result<()> {
 }
 
 impl Log {
+    fn record(&mut self, pair: &Pair) -> Result<()> {
+        let dir = dir()?;
+        let path = dir.join(format!("{}.jsonl", self.meta.id));
+        let mut file = open(&self.meta.id, true)?;
+        let info = file.metadata().map_err(|_| IO)?;
+        if info.len() != self.observed || info.modified().ok() != self.modified {
+            return Err("Session changed externally; reopen before continuing");
+        }
+        if self.committed < self.observed {
+            // Repair only when a new complete pair can be saved. Keep the old log on failure.
+            let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| IO)?;
+            let copied = std::io::copy(&mut file.take(self.committed), temp.as_file_mut())
+                .map_err(|_| IO)?;
+            if copied != self.committed {
+                return Err(IO);
+            }
+            append(temp.as_file_mut(), pair)?;
+            let info = path.metadata().map_err(|_| IO)?;
+            if info.len() != self.observed || info.modified().ok() != self.modified {
+                return Err("Session changed externally");
+            }
+            file = temp.persist(path).map_err(|_| "Session repair failed")?;
+            eprintln!("Repaired incomplete session tail");
+        } else {
+            append(&mut file, pair)?;
+        }
+        self.observed = file.metadata().map_err(|_| IO)?.len();
+        drop(file);
+        self.modified = dir_path(&self.meta.id)?
+            .metadata()
+            .map_err(|_| IO)?
+            .modified()
+            .ok();
+        self.committed = self.observed;
+        Ok(())
+    }
     fn lock(id: &str) -> Result<File> {
         let file = OpenOptions::new()
             .create(true)
@@ -121,10 +159,10 @@ impl Log {
         file.try_lock().map_err(|_| "Session busy")?;
         Ok(file)
     }
-    fn create((endpoint, model): (&str, &str)) -> Result<Self> {
+    fn create((endpoint, model): (&str, &str), pair: &Pair) -> Result<Self> {
         let folder = dir()?;
         fs::create_dir_all(&folder).map_err(|_| IO)?;
-        let temp = tempfile::Builder::new()
+        let mut temp = tempfile::Builder::new()
             .prefix("s-")
             .suffix(".jsonl")
             .rand_bytes(16)
@@ -145,21 +183,32 @@ impl Log {
             created: now(),
         };
         let writer = Self::lock(&meta.id)?;
-        let (mut file, _) = temp.keep().map_err(|_| IO)?;
-        append(&mut file, &meta)?;
+        append(temp.as_file_mut(), &meta)?;
+        append(temp.as_file_mut(), pair)?;
+        let observed = temp.as_file().metadata().map_err(|_| IO)?.len();
+        temp.keep().map_err(|_| IO)?;
         Ok(Self {
-            file,
+            modified: dir_path(&meta.id)?
+                .metadata()
+                .map_err(|_| IO)?
+                .modified()
+                .ok(),
+            observed,
+            committed: observed,
             meta,
-            _writer: Some(writer),
+            _writer: writer,
         })
     }
 }
 
-fn open(id: &str, write: bool) -> Result<File> {
+fn dir_path(id: &str) -> Result<PathBuf> {
     if !valid(id) {
         return Err(BAD);
     }
-    let path = dir()?.join(format!("{id}.jsonl"));
+    Ok(dir()?.join(format!("{id}.jsonl")))
+}
+fn open(id: &str, write: bool) -> Result<File> {
+    let path = dir_path(id)?;
     let info = path.symlink_metadata().map_err(|_| BAD)?;
     if crate::files::linked(&info) || !info.is_file() || info.len() > MAX {
         return Err(BAD);
@@ -173,37 +222,41 @@ fn open(id: &str, write: bool) -> Result<File> {
 }
 
 fn load(id: &str) -> Result<Session> {
-    let file = open(id, true)?;
-    let writer = Some(Log::lock(id)?);
-    let mut data = Vec::new();
-    (&file)
-        .take(MAX + 1)
-        .read_to_end(&mut data)
-        .map_err(|_| IO)?;
-    if data.len() as u64 > MAX {
+    if !dir_path(id)?.is_file() {
         return Err(BAD);
     }
-    let end = data.iter().rposition(|&c| c == b'\n').ok_or(BAD)?;
-    let mut lines = data[..end].split(|&c| c == b'\n');
-    let meta: Meta = serde_json::from_slice(lines.next().ok_or(BAD)?).map_err(|_| BAD)?;
+    let writer = Log::lock(id)?;
+    let file = open(id, false)?;
+    let observed = file.metadata().map_err(|_| IO)?.len();
+    if observed > MAX {
+        return Err(BAD);
+    }
+    let mut reader = BufReader::new((&file).take(observed));
+    let mut line = Vec::new();
+    let mut committed = reader.read_until(b'\n', &mut line).map_err(|_| IO)? as u64;
+    let meta: Meta = serde_json::from_slice(&line).map_err(|_| BAD)?;
     if meta.id != id || meta.version != 1 || meta.cwd != cwd()? {
         return Err(BAD);
     }
-    let pairs = lines
-        .map(|l| serde_json::from_slice(l).map_err(|_| BAD))
-        .collect::<Result<Vec<Pair>>>()?;
+    let mut pairs = Vec::new();
+    loop {
+        line.clear();
+        reader.read_until(b'\n', &mut line).map_err(|_| IO)?;
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        pairs.push(serde_json::from_slice(&line).map_err(|_| BAD)?);
+        committed += line.len() as u64;
+    }
     if pairs.is_empty() {
         return Err(BAD);
-    }
-    if end + 1 < data.len() {
-        // A newline commits a record. Keep the valid prefix before the next append.
-        file.set_len((end + 1) as u64).map_err(|_| IO)?;
-        eprintln!("Discarded incomplete session tail");
     }
     Ok(Session {
         memory_bytes: 0,
         log: Some(Log {
-            file,
+            modified: file.metadata().map_err(|_| IO)?.modified().ok(),
+            observed,
+            committed,
             meta,
             _writer: writer,
         }),
@@ -321,11 +374,12 @@ impl Session {
             at: now(),
         };
         if save {
-            if self.log.is_none() {
-                self.log = Some(Log::create(identity)?);
+            if let Some(log) = &mut self.log {
+                log.record(&pair)?;
+            } else {
+                self.log = Some(Log::create(identity, &pair)?);
                 eprintln!("Session: {}", self.id());
             }
-            append(&mut self.log.as_mut().unwrap().file, &pair)?;
         } else {
             let size = pair.question.len() + pair.answer.len() + std::mem::size_of::<Pair>();
             if self.memory_bytes + size > MAX as usize {

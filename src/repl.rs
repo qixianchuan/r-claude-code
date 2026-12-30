@@ -1,6 +1,5 @@
 use crate::{
-    USAGE, ask, print_safe,
-    provider::Provider,
+    Engine, USAGE, ask, print_safe,
     session::{self, Session, Usage},
 };
 use rcc::{Message, Status};
@@ -56,6 +55,7 @@ pub fn start(args: &[String]) -> Result<()> {
     }
     let mut save = true;
     let mut selected = crate::config::Selection::default_env()?;
+    let mut engine: Option<Engine> = None;
     let mut live = crate::editor::supported();
     let mut plain = false;
     let mut resume = None;
@@ -156,6 +156,7 @@ pub fn start(args: &[String]) -> Result<()> {
                         Ok(s) if s == selected => println!("{} (unchanged)", selected.label()),
                         Ok(s) => {
                             selected = s;
+                            engine = None;
                             skill_root = None;
                             current = Session::default();
                             compact = false;
@@ -246,8 +247,11 @@ pub fn start(args: &[String]) -> Result<()> {
                 continue;
             }
         }
-        let provider = Provider::new(&selected)?;
-        current.verify(provider.identity())?;
+        let client = match &engine {
+            Some(c) => c,
+            None => engine.insert(Engine::new(&selected)?),
+        };
+        current.verify(client.provider.identity())?;
         let mut usage = Usage::default();
         let past = crate::context::History {
             pairs: &current.pairs,
@@ -257,7 +261,7 @@ pub fn start(args: &[String]) -> Result<()> {
         let run = ask(
             expanded.as_deref().unwrap_or(&question),
             &options,
-            &provider,
+            client,
             past,
             Some(&mut usage),
             live,
@@ -269,7 +273,7 @@ pub fn start(args: &[String]) -> Result<()> {
                 } else if !live {
                     crate::terminal::answer(&answer);
                 }
-                current.remember(question, answer, usage, save, provider.identity())?;
+                current.remember(question, answer, usage, save, client.provider.identity())?;
             }
             (status, _) => eprintln!("{status}; turn not saved"),
         }

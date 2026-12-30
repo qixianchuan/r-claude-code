@@ -4,6 +4,17 @@ use crate::{
     search,
 };
 use rcc::{Call, Kind, Outcome};
+use std::borrow::Cow;
+
+// Model arguments have already passed the same parser on both transports.
+pub fn wire_args(call: &Call) -> Cow<'_, str> {
+    match call.tool {
+        Kind::Edit | Kind::Write => Cow::Borrowed(&call.argument),
+        Kind::Read | Kind::Glob | Kind::Grep => {
+            Cow::Owned(json!({(call.tool.field()):call.argument}).to_string())
+        }
+    }
+}
 use serde_json::{Value, json};
 
 pub trait Tool {
@@ -139,17 +150,7 @@ impl Registry {
         if !self.allowed(call.tool) {
             return Outcome::Failed("Tool denied".into());
         }
-        if self.trace {
-            eprintln!("tool.start {}", call.tool.name());
-        }
         let result = call.tool.invoke(&self.files, &call.argument);
-        if self.trace {
-            eprintln!(
-                "tool.end {} {}",
-                call.tool.name(),
-                if result.is_ok() { "ok" } else { "error" }
-            );
-        }
         match result {
             Ok(s) => Outcome::Content(s),
             Err(e) => Outcome::Failed(e),
@@ -219,5 +220,36 @@ impl Registry {
             });
         }
         results
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wire_roundtrip() {
+        for kind in REGISTRY {
+            for n in [1, 2, 5, 25, 120] {
+                for s in ["蓝色", "🙂", "a\"b", "\\", "\r\n", "$"] {
+                    let text = s.repeat(n);
+                    let argument = match kind {
+                        Kind::Edit => {
+                            json!({"file_path":"a","old_string":"b","new_string":text}).to_string()
+                        }
+                        Kind::Write => json!({"file_path":"a","content":text}).to_string(),
+                        _ => text,
+                    };
+                    let call = Call {
+                        id: "id".into(),
+                        tool: kind,
+                        argument,
+                    };
+                    assert_eq!(
+                        parse(kind.name(), &wire_args(&call)),
+                        Some((kind, call.argument))
+                    );
+                }
+            }
+        }
     }
 }

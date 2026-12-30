@@ -38,6 +38,9 @@ impl Provider {
     pub fn identity(&self) -> (&str, &str) {
         (self.config.endpoint.as_str(), &self.config.model)
     }
+    pub fn diagnostics(&self) -> crate::events::Level {
+        self.config.diagnostics
+    }
 }
 
 impl ChatProvider for Provider {
@@ -63,7 +66,7 @@ impl ChatProvider for Provider {
                                 "id": call.id, "type": "function",
                                 "function": {
                                     "name": call.tool.name(),
-                                    "arguments": if matches!(call.tool,rcc::Kind::Edit|rcc::Kind::Write) {call.argument.clone()}else{json!({(call.tool.field()):call.argument}).to_string()}
+                                    "arguments": crate::tools::wire_args(call)
                                 }
                             })
                         })
@@ -101,7 +104,7 @@ impl ChatProvider for Provider {
         if stats.shortened > 0 {
             eprintln!("Context: shortened {} tool outputs", stats.shortened);
         }
-        if stats.kept < past.pairs.len() {
+        if stats.kept < past.pairs.len() && self.diagnostics() != crate::events::Level::Quiet {
             eprintln!(
                 "Context: {} complete pairs, {} excerpts",
                 stats.kept, stats.excerpts

@@ -241,23 +241,34 @@ impl Plan {
             None
         };
         let checkpoint = if restore { None } else { Some(self.save()?) };
-        self.check()?;
-        match staged {
-            Some(t) if self.before.is_some() => {
-                t.persist(&path).map_err(|_| "Replace failed")?;
+        let commit = || -> Result<()> {
+            self.check()?;
+            match staged {
+                Some(t) if self.before.is_some() => {
+                    t.persist(&path).map_err(|_| "Replace failed")?;
+                }
+                Some(t) => {
+                    t.persist_noclobber(&path).map_err(|_| "Create failed")?;
+                }
+                None => fs::remove_file(path).map_err(|_| "Restore failed")?,
             }
-            Some(t) => {
-                t.persist_noclobber(&path).map_err(|_| "Create failed")?;
+            Ok(())
+        };
+        if let Err(reason) = commit() {
+            if let Some((_, path)) = checkpoint
+                && fs::remove_file(path).is_err()
+            {
+                eprintln!("Could not remove unused checkpoint");
             }
-            None => fs::remove_file(path).map_err(|_| "Restore failed")?,
+            return Err(reason);
         }
-        if let Some(id) = checkpoint {
+        if let Some((id, _)) = checkpoint {
             eprintln!("Checkpoint: {id}");
         }
         eprintln!("Applied");
         Ok(())
     }
-    fn save(&self) -> Result<String> {
+    fn save(&self) -> Result<(String, PathBuf)> {
         let dir = store()?;
         let home = dir.parent().and_then(Path::parent).ok_or(STORAGE)?;
         if home
@@ -283,7 +294,10 @@ impl Plan {
         serde_json::to_writer(&mut file, self).map_err(|_| STORAGE)?;
         file.as_file().sync_all().map_err(|_| STORAGE)?;
         let (_, path) = file.keep().map_err(|_| STORAGE)?;
-        Ok(path.file_name().unwrap().to_string_lossy().into_owned())
+        Ok((
+            path.file_name().unwrap().to_string_lossy().into_owned(),
+            path,
+        ))
     }
     pub fn restore(target: &Target, id: &str) -> Result<Self> {
         if id.len() != 20

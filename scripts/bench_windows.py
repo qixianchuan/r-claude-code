@@ -1,0 +1,55 @@
+"""Measure Windows process startup and peak working set with isolated synthetic sessions."""
+import ctypes
+import json
+import math
+import os
+from pathlib import Path
+import statistics
+import subprocess
+import tempfile
+import time
+
+BIN = Path(__file__).resolve().parents[1]/'target/release/rcc.exe'
+
+
+def measure(root, env, args, expected, runs):
+    times, peaks = [], []
+    for _ in range(runs):
+        start = time.perf_counter()
+        with subprocess.Popen([BIN,*args],env=env,cwd=root,stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE,stderr=subprocess.PIPE) as p:
+            out,err = p.communicate(b'/exit\n',timeout=20)
+            times.append((time.perf_counter()-start)*1000)
+            if p.returncode or expected not in out+err:
+                raise RuntimeError((p.returncode,err))
+            # PROCESS_MEMORY_COUNTERS: two DWORDs followed by eight SIZE_Ts.
+            class Counters(ctypes.Structure):
+                _fields_=[('cb',ctypes.c_uint32),('faults',ctypes.c_uint32),('sizes',ctypes.c_size_t*8)]
+            info=Counters()
+            info.cb=ctypes.sizeof(info)
+            if not ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(int(p._handle)),ctypes.byref(info),info.cb):
+                raise ctypes.WinError()
+            peaks.append(info.sizes[0]/1048576)
+    return dict(samples=runs,first_ms=round(times[0],2),median_ms=round(statistics.median(times),2),
+                p95_ms=round(sorted(times)[math.ceil(.95*runs)-1],2),median_peak_MiB=round(statistics.median(peaks),2))
+
+
+def bench():
+    if os.name!='nt':
+        raise SystemExit('Windows only')
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        env=dict(os.environ,LOCALAPPDATA=tmp,HOME=tmp,RCC_PROVIDER='openai',OPENAI_MODEL='bench')
+        folder=root/'.rcc/sessions'
+        folder.mkdir(parents=True)
+        sid='s-'+'a'*16
+        meta=dict(id=sid,version=1,cwd='\\\\?\\'+str(root.resolve()),endpoint='https://api.openai.com/v1/chat/completions',model='bench',created=1)
+        pair=dict(question='q',answer='a'*1024,at=1,usage=dict(tokens=0,missing=1))
+        (folder/(sid+'.jsonl')).write_bytes((json.dumps(meta)+'\n'+(json.dumps(pair)+'\n')*12000).encode())
+        print(subprocess.check_output([BIN,'--version']).decode().strip())
+        for args,expected,runs in [(['--version'],b'rcc ',20),(['sessions'],b'12000',10),(['--resume',sid],b'Resumed:',10)]:
+            print(args[0],measure(root,env,args,expected,runs))
+
+
+if __name__=='__main__':
+    bench()

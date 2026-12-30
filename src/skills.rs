@@ -57,6 +57,10 @@ fn parse_header(input: &mut impl BufRead, dir: &str) -> Result<Header> {
     let mut meta: Header = serde_yaml_ng::from_str(&header).map_err(|_| INVALID)?;
     if !valid_name(dir)
         || meta.name != dir
+        || meta
+            .description
+            .chars()
+            .any(|c| c.is_control() && !c.is_whitespace())
         || meta.description.trim().is_empty()
         || meta.description.chars().count() > 1024
     {
@@ -157,6 +161,9 @@ fn discover(project: Option<&Path>) -> Result<Vec<Skill>> {
     .filter(|p| p.is_absolute());
     for (source, base) in [("user", home.as_deref()), ("project", project)] {
         let Some(base) = base else { continue };
+        if source == "user" && !base.try_exists().map_err(|_| PATH)? {
+            continue;
+        }
         directory(base)?;
         let root = base.join(".rcc");
         let folder = root.join("skills");
@@ -327,6 +334,17 @@ mod tests {
             let mut input = content.as_bytes();
             parse_header(&mut input, name).unwrap();
             assert!(!text(input, LIMIT).unwrap().is_empty());
+        }
+    }
+    #[test]
+    fn malformed_headers() {
+        for bad in [
+            "description: [",
+            "description: \"a\\0b\"",
+            "description: \"\\x1b[0m\"",
+        ] {
+            let text = format!("---\nname: demo\n{bad}\n---\nx");
+            assert!(parse_header(&mut text.as_bytes(), "demo").is_err());
         }
     }
 }

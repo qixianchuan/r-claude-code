@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.4**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.5**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -109,6 +109,10 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 
 ## 连续对话与恢复
 
+同一模型连续提问复用 Tokio 运行时和 HTTP 客户端。切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
+
+恢复逐行读取，遇到未以换行符结束的尾行时，只查看或取消不会改写原日志。首次追加完整问答时用同目录临时文件保留有效前缀并写入新记录。检测到日志长度或修改时间变化则停止写入并退出，请检查文件后再恢复。此检查无法保证识别时间戳与长度均相同的外部替换。
+
 交互式 `rcc chat` 在标准输入、输出和错误流均接入支持的终端时自动启用内联编辑，保留系统滚动历史。`rcc chat --plain` 使用原有逐行输入和完整答案输出。终端太窄、重定向或 `TERM=dumb` 时自动降级。
 
 |按键|操作|
@@ -209,6 +213,8 @@ $id = Read-Host '输入 Checkpoint 编号'
 检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。请保护此目录；清理后相应恢复功能失效。仅在可信且稳定的目录使用，避免其他程序同时修改。最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[编辑设计与验收](docs/10-edit.md)。
 
 ## 回归测试
+
+`python scripts/coverage.py` 生成 `target/coverage/totals.json`，行覆盖率低于 85% 时以非零退出码结束。`RCC_MIN_LINES` 可指定 0–100 的阈值。Windows 使用 `python scripts/bench_windows.py` 对 Release 程序做独立进程启动与临时长日志基准。测量方法、Java 对照及遗留问题见[可靠性复核](docs/17-reliability.md)。
 
 安装 Rust stable（含 rustfmt、clippy）及 Python 3.12，运行 `python scripts/verify.py` 可统一执行检查和两种构建的回归。可选覆盖率：先运行 `rustup component add llvm-tools-preview`，再执行 `python scripts/coverage.py`。Windows x64 候选包：`python scripts/package.py`，产物位于 `target/dist/`。解压后直接运行 `rcc.exe demo`。详见[质量与发布记录](docs/12-quality.md)。
 

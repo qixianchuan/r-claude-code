@@ -101,6 +101,49 @@ class Session(unittest.TestCase):
         self.assertEqual(self.messages(),['two','蓝色','end'])
         self.assertEqual(len(self.log().read_bytes().splitlines()),4)
 
+    def test_same_size_change(self):
+        self.cli(text='first\n')
+        path=self.log()
+        def change():
+            path.write_bytes(path.read_bytes().replace(b'first',b'other'))
+            os.utime(path,(1600000000,1600000000))
+            return mock.ANSWER
+        self.server.responses=[(200,change)]
+        _,err=self.cli('--resume',path.stem,text='next\n',code=2)
+        self.assertIn('changed',err)
+        self.assertNotIn(b'next',path.read_bytes())
+
+    def test_repair_and_continue(self):
+        self.cli(text='one\n')
+        path=self.log()
+        path.write_bytes(path.read_bytes()+b'broken')
+        self.cli('--resume',path.stem,text='two\nthree\n')
+        self.assertEqual([json.loads(line)['question'] for line in path.read_bytes().splitlines()[1:]],['one','two','three'])
+
+    def test_resume_without_new_answer_preserves_tail(self):
+        self.cli(text='first\n')
+        path=self.log()
+        original=path.read_bytes()+b'{"partial":'
+        path.write_bytes(original)
+        self.cli('--resume',path.stem,text='/history\n/exit\n')
+        self.assertEqual(path.read_bytes(),original)
+        self.env['OPENAI_MODEL']='changed'
+        self.cli('--resume',path.stem,text='followup\n',code=2)
+        self.assertEqual(path.read_bytes(),original)
+
+    def test_external_append_is_not_overwritten(self):
+        self.cli(text='first\n')
+        path=self.log()
+        original=path.read_bytes()
+        def external_change():
+            with path.open('ab') as f:
+                f.write(b'external')
+            return mock.ANSWER
+        self.server.responses=[(200,external_change)]
+        _,err=self.cli('--resume',path.stem,text='question\n',code=2)
+        self.assertIn('changed',err)
+        self.assertEqual(path.read_bytes(),original+b'external')
+
     def test_usage(self):
         frame=b'data: {"choices":[],"usage":{"total_tokens":42}}\n\n'
         self.server.responses[0]=(200,mock.event(dict(content='ok'),'stop')+frame+mock.DONE)

@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 struct Chunk {
-    choices: Vec<Choice>,
+    choices: Option<Vec<Choice>>,
+    error: Option<serde::de::IgnoredAny>,
     usage: Option<Usage>,
 }
 #[derive(Deserialize)]
@@ -118,15 +119,19 @@ impl Stream {
         Ok(None)
     }
 
-    fn merge(&mut self, mut chunk: Chunk, emit: &mut dyn FnMut(&str)) -> Result<(), Status> {
+    fn merge(&mut self, chunk: Chunk, emit: &mut dyn FnMut(&str)) -> Result<(), Status> {
         use Status::ProtocolError;
+        if chunk.error.is_some() {
+            return Err(Status::StreamError);
+        }
+        let mut choices = chunk.choices.ok_or(ProtocolError)?;
         if let Some(total) = chunk.usage.and_then(|u| u.total_tokens) {
             self.tokens = Some(total);
         }
-        let Some(choice) = chunk.choices.pop() else {
+        let Some(choice) = choices.pop() else {
             return Ok(());
         };
-        if self.finish.is_some() || !chunk.choices.is_empty() || choice.index != 0 {
+        if self.finish.is_some() || !choices.is_empty() || choice.index != 0 {
             return Err(ProtocolError);
         }
         self.finish = choice.finish_reason;
@@ -163,6 +168,7 @@ impl Stream {
         let stop = match self.finish.as_deref() {
             Some("stop") => Stop::End(std::mem::take(&mut self.text)),
             Some("tool_calls") => Stop::Tools,
+            Some("length") => return Err(Status::OutputLimit),
             _ => return Err(ProtocolError),
         };
         let mut calls = Vec::new();
@@ -187,6 +193,20 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_split_preserves_text() {
+        let wire="data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"蓝🙂\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: [DONE]\r\n\r\n".as_bytes();
+        for at in 0..=wire.len() {
+            let mut stream = super::Stream::default();
+            let mut seen = String::new();
+            let turn = [&wire[..at], &wire[at..]]
+                .into_iter()
+                .find_map(|b| stream.push(b, &mut |s| seen.push_str(s)).unwrap())
+                .unwrap();
+            assert!(matches!(turn.stop,rcc::Stop::End(s) if s=="蓝🙂"));
+            assert_eq!(seen, "蓝🙂");
+        }
+    }
     use super::*;
     #[test]
     fn a06_interleaved_calls() {
