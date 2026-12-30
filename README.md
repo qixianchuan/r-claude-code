@@ -676,6 +676,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/37-subagent-usage.md](docs/37-subagent-usage.md) — 子代理 token 与缺失计数计入父 `/usage` 与持久化 Pair
 - [docs/38-hook-total-timeout.md](docs/38-hook-total-timeout.md) — Hooks 链总时长预算：`total_timeout_ms` 封顶单次 Pre/Post/Stop 链与失败闭合语义
 - [docs/39-session-save-retry.md](docs/39-session-save-retry.md) — 会话保存重试：`/save` 对降级会话新建或追加写回，成功恢复常规落盘
+- [docs/40-rust-advantage.md](docs/40-rust-advantage.md) — Rust 版同机对照：启动 <1 ms、峰值 7.2 MB、单文件 9.81 MB；搜索并行化 11× 的未兑现优势与路线
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
 - [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - [docs/26-hooks-v0.md](docs/26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
