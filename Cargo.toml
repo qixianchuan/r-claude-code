@@ -1,6 +1,6 @@
 [package]
 name = "rcc"
-version = "0.2.0-dev.5"
+version = "0.2.0-dev.6"
 edition = "2024"
 publish = false
 
@@ -17,4 +17,4 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml_ng = "0.10"
-tokio = { version = "1", features = ["rt", "signal", "macros", "time"] }
+tokio = { version = "1", features = ["rt", "signal", "macros", "time", "sync"] }

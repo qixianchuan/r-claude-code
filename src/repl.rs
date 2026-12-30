@@ -26,15 +26,26 @@ fn input() -> Result<Option<String>> {
             eprint!("{}", if text.is_empty() { "> " } else { "... " });
             io::stderr().flush().map_err(|_| "Cannot prompt")?;
         }
-        let mut line = String::new();
-        if io::stdin()
-            .read_line(&mut line)
+        use std::io::{BufRead, Read};
+        let mut line = Vec::new();
+        let mut stdin = io::stdin().lock();
+        if (&mut stdin)
+            .take(65539)
+            .read_until(b'\n', &mut line)
             .map_err(|_| "Input error")?
             == 0
         {
             return Ok(None);
         }
-        let line = line.trim_end_matches(['\r', '\n']);
+        if line.len() == 65539 && !line.ends_with(b"\n") {
+            stdin.skip_until(b'\n').map_err(|_| "Input error")?;
+        }
+        let line = std::str::from_utf8(&line)
+            .map_err(|_| "Expected UTF-8 input")?
+            .trim_end_matches(['\r', '\n']);
+        if text.len() + line.len() > 65536 {
+            return Err("Input exceeds 64 KiB; task not sent");
+        }
         if let Some(part) = line.strip_suffix('\\') {
             text.push_str(part);
             text.push('\n');
@@ -45,10 +56,25 @@ fn input() -> Result<Option<String>> {
     }
 }
 
-pub fn start(args: &[String]) -> Result<()> {
+fn candidate(id: Option<&str>, selected: &crate::config::Selection) -> Result<Session> {
+    let next = Session::resume(id)?;
+    let url = crate::config::Config::service_url(selected)?;
+    next.verify((url.as_str(), &selected.model))?;
+    Ok(next)
+}
+
+#[derive(Default)]
+struct Scope<'a> {
+    compact: bool,
+    skill_root: Option<&'a std::path::Path>,
+    options: Vec<String>,
+}
+
+pub fn start(args: &[String]) -> Result<u8> {
     if args == ["sessions"] {
-        return sessions();
+        return sessions().map(|_| 0);
     }
+    let mut last_exit = 0;
     let mut args = args.iter().peekable();
     if args.peek().is_some_and(|s| s.as_str() == "chat") {
         args.next();
@@ -60,7 +86,6 @@ pub fn start(args: &[String]) -> Result<()> {
     let mut plain = false;
     let mut resume = None;
     let mut budget = 8192;
-    let mut compact = false;
     let mut skill_root = None;
     let mut options = vec![];
     while let Some(flag) = args.next() {
@@ -93,7 +118,7 @@ pub fn start(args: &[String]) -> Result<()> {
         if !save || !options.is_empty() || skill_root.is_some() {
             return Err("Resume without file flags or --no-save");
         }
-        Session::resume(id)?
+        candidate(id, &selected)?
     } else {
         Session::default()
     };
@@ -106,9 +131,19 @@ pub fn start(args: &[String]) -> Result<()> {
     if io::stdin().is_terminal() {
         eprintln!("rcc · /help");
     }
+    let mut scope = Scope {
+        compact: false,
+        skill_root,
+        options,
+    };
     loop {
+        let Scope {
+            compact,
+            skill_root,
+            options,
+        } = &mut scope;
         let line = if live {
-            crate::terminal::status(&current, &options, budget, &selected.label());
+            crate::terminal::status(&current, options, budget, &selected.label());
             match crate::editor::input(&current.pairs) {
                 Ok(line) => line,
                 Err(_) => {
@@ -131,12 +166,12 @@ pub fn start(args: &[String]) -> Result<()> {
             match words.as_slice() {
                 ["/exit"] => break,
                 ["/skills"] | ["/skills", _] => {
-                    if let Err(e) = crate::skills::show(skill_root, words.get(1).copied()) {
+                    if let Err(e) = crate::skills::show(*skill_root, words.get(1).copied()) {
                         eprintln!("{e}");
                     }
                 }
                 ["/skill", ..] => {
-                    match crate::skills::expand(skill_root, &trimmed["/skill".len()..], &options) {
+                    match crate::skills::expand(*skill_root, &trimmed["/skill".len()..], options) {
                         Ok(text) => expanded = Some(text),
                         Err(e) => eprintln!("{e}"),
                     }
@@ -157,30 +192,28 @@ pub fn start(args: &[String]) -> Result<()> {
                         Ok(s) => {
                             selected = s;
                             engine = None;
-                            skill_root = None;
                             current = Session::default();
-                            compact = false;
-                            options.clear();
+                            scope = Scope::default();
                             println!("{} (new session; no file access)", selected.label());
                         }
                     }
                 }
                 ["/context"] | ["/compact"] | ["/compact", "off"] => {
                     if words[0] == "/compact" {
-                        compact = words.len() == 1;
+                        *compact = words.len() == 1;
                     }
                     let window = crate::context::window()?;
                     let preview = crate::context::History {
                         pairs: &current.pairs,
                         budget,
-                        compact,
+                        compact: *compact,
                     }
                     .preview(window);
                     let last = current.pairs.last().map_or(0, |p| p.usage.last.input);
                     println!(
                         "window={window} input_limit={} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} trust_rcc={}",
                         crate::context::capacity(window),
-                        if compact { "compact" } else { "auto" },
+                        if *compact { "compact" } else { "auto" },
                         preview.input,
                         preview.kept,
                         preview.excerpts,
@@ -209,10 +242,8 @@ pub fn start(args: &[String]) -> Result<()> {
                     );
                 }
                 ["/clear"] => {
-                    skill_root = None;
-                    compact = false;
+                    scope = Scope::default();
                     current = Session::default();
-                    options.clear();
                     eprintln!("Cleared; no file access");
                 }
                 ["/sessions"] => sessions()?,
@@ -224,18 +255,14 @@ pub fn start(args: &[String]) -> Result<()> {
                     };
                     let id = words.get(1).copied().or(latest.as_deref());
                     if id == Some(current.id()) {
-                        skill_root = None;
-                        compact = false;
-                        options.clear();
+                        scope = Scope::default();
                         eprintln!("Current session; no file access");
                         continue;
                     }
-                    match Session::resume(id) {
+                    match candidate(id, &selected) {
                         Ok(next) => {
-                            skill_root = None;
-                            compact = false;
+                            scope = Scope::default();
                             current = next;
-                            options.clear();
                             eprintln!("Resumed: {} (no file access)", current.id());
                         }
                         Err(e) => eprintln!("{e}"),
@@ -256,16 +283,19 @@ pub fn start(args: &[String]) -> Result<()> {
         let past = crate::context::History {
             pairs: &current.pairs,
             budget,
-            compact,
+            compact: scope.compact,
         };
         let run = ask(
             expanded.as_deref().unwrap_or(&question),
-            &options,
+            &scope.options,
             client,
             past,
             Some(&mut usage),
             live,
         )?;
+        if !io::stdin().is_terminal() {
+            last_exit = run.status.exit_code();
+        }
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {
                 if plain {
@@ -278,5 +308,5 @@ pub fn start(args: &[String]) -> Result<()> {
             (status, _) => eprintln!("{status}; turn not saved"),
         }
     }
-    Ok(())
+    Ok(last_exit)
 }

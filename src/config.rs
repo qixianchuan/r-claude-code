@@ -123,27 +123,33 @@ fn endpoint(base: &str, protocol: Protocol) -> Option<Url> {
 }
 
 impl Config {
+    pub fn service_url(selected: &Selection) -> Result<Url, &'static str> {
+        let protocol = selected.protocol;
+        let error = match protocol {
+            Protocol::OpenAi => "Invalid OPENAI_BASE_URL",
+            Protocol::Anthropic => "Invalid ANTHROPIC_BASE_URL",
+        };
+        let base = match env::var(format!("{}_BASE_URL", protocol.prefix())) {
+            Ok(s) => s,
+            Err(env::VarError::NotPresent) => protocol.base().to_owned(),
+            _ => return Err(error),
+        };
+        endpoint(&base, protocol).ok_or(error)
+    }
     pub fn load(selected: &Selection) -> Result<Self, &'static str> {
         let diagnostics = crate::events::Level::load()?;
         let protocol = selected.protocol;
-        let (base_error, key_error, model_error) = match protocol {
+        let (key_error, model_error) = match protocol {
             Protocol::OpenAi => (
-                "Invalid OPENAI_BASE_URL",
                 "Missing or invalid OPENAI_API_KEY",
                 "Missing or invalid OPENAI_MODEL",
             ),
             Protocol::Anthropic => (
-                "Invalid ANTHROPIC_BASE_URL",
                 "Missing or invalid ANTHROPIC_API_KEY",
                 "Missing or invalid ANTHROPIC_MODEL",
             ),
         };
-        let base = match env::var(format!("{}_BASE_URL", protocol.prefix())) {
-            Ok(s) => s,
-            Err(env::VarError::NotPresent) => protocol.base().to_string(),
-            _ => return Err(base_error),
-        };
-        let endpoint = endpoint(&base, protocol).ok_or(base_error)?;
+        let endpoint = Self::service_url(selected)?;
         let key = env::var(format!("{}_API_KEY", protocol.prefix()))
             .ok()
             .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_graphic()))

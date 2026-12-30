@@ -224,6 +224,39 @@ class Edit(unittest.TestCase):
         self.assertEqual(requests[1][2]['messages'][-1]['content'],'Tool denied')
         self.assertFalse((self.root/'other.txt').exists())
 
+    def test_last_turn_never_offers_write(self):
+        proposal=frame('Edit',dict(file_path='a.txt',old_string='one',new_string='two'))
+        requests=self.server(*([mock.read('a.txt')+mock.DONE]*7),tools(proposal))
+        log,_=self.invoke(self.online(),code=4)
+        self.assertNotIn('Confirm ',log)
+        self.assertEqual(len(requests),8)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        self.assertFalse((self.home/'.rcc/checkpoints').exists())
+
+    def test_bom_read_edit_roundtrip(self):
+        proposal=frame('Edit',dict(file_path='a.txt',old_string=self.original.decode(),new_string='\ufefftwo\n中文\n'))
+        self.server(mock.read('a.txt')+mock.DONE,tools(proposal))
+        self.invoke(self.online(),approve=True)
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+
+    def test_partial_commit_warning(self):
+        proposal=frame('Write',dict(file_path='new.txt',content='done'))
+        self.server(tools(proposal),b'data: invalid\n\n')
+        log,_=self.invoke(self.online('new.txt'),code=3,approve=True)
+        self.assertIn('Partial completion',log)
+        self.assertEqual((self.root/'new.txt').read_bytes(),b'done')
+
+    def test_bom_newline_matrix(self):
+        for bom in ['', '\ufeff']:
+            for nl in ['\n','\r\n']:
+                for tail in ['',nl]:
+                    original=bom+'one'+nl+'中文🙂'+tail
+                    self.file.write_bytes(original.encode())
+                    checkpoint=self.apply(self.edit[:4]+[original,original.replace('one','two')])
+                    self.assertEqual(self.file.read_bytes(),original.replace('one','two').encode())
+                    self.invoke(['restore','a.txt','--root',self.root,checkpoint,'--apply'],approve=True)
+                    self.assertEqual(self.file.read_bytes(),original.encode())
+
 
 if __name__=='__main__':
     unittest.main()

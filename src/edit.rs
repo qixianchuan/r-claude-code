@@ -14,22 +14,9 @@ const MAX: usize = 65536;
 const UNSAFE: &str = "Invalid or linked edit path";
 const STALE: &str = "File changed; refusing to overwrite";
 const STORAGE: &str = "Checkpoint unavailable";
+pub const CANCELLED: &str = "Approval cancelled";
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Edit {
-    pub file_path: String,
-    pub old_string: String,
-    pub new_string: String,
-    #[serde(default)]
-    pub replace_all: bool,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Create {
-    pub file_path: String,
-    pub content: String,
-}
+use rcc::{Create, Edit};
 
 fn visible(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
@@ -135,20 +122,35 @@ impl Plan {
         }
         let old = args.old_string.replace("\r\n", "\n");
         let new = args.new_string.replace("\r\n", "\n");
-        if old.is_empty() || old == new || new.contains('\r') {
+        // A BOM included in a full-file Read is metadata, not a second replacement character.
+        let has_bom = body.len() != before.len();
+        let old = if has_bom && old.strip_prefix('\u{feff}') == Some(lf.as_str()) {
+            lf.as_str()
+        } else {
+            old.as_str()
+        };
+        if old.is_empty() || new.contains('\r') {
             return Err("Invalid or unchanged replacement");
         }
-        let start = lf.find(&old).ok_or("No exact match")?;
+        let start = lf.find(old).ok_or("No exact match")?;
+        let new = if has_bom && old == lf {
+            new.strip_prefix('\u{feff}').unwrap_or(&new)
+        } else {
+            &new
+        };
+        if old == new {
+            return Err("Invalid or unchanged replacement");
+        }
         let next = start + old.chars().next().unwrap().len_utf8();
-        if !args.replace_all && lf[next..].contains(&old) {
+        if !args.replace_all && lf[next..].contains(old) {
             return Err("Ambiguous match");
         }
         // Check growth before allocating the replacement, even for repeated one-byte needles.
-        let count = lf.matches(&old).count();
+        let count = lf.matches(old).count();
         if (lf.len() - count * old.len()).saturating_add(count.saturating_mul(new.len())) > MAX {
             return Err("Result too large");
         }
-        let mut after = lf.replace(&old, &new);
+        let mut after = lf.replace(old, new);
         if crlf {
             after = after.replace('\n', "\r\n");
         }
@@ -205,15 +207,31 @@ impl Plan {
         let code = std::collections::hash_map::RandomState::new();
         use std::hash::BuildHasher;
         let token = format!("{:06}", code.hash_one(&self.target.name) % 1_000_000);
-        eprintln!("Confirm {token} (type the number to apply; anything else declines):");
-        let mut answer = String::new();
-        use std::io::BufRead;
-        io::stdin()
-            .lock()
-            .take(32)
-            .read_line(&mut answer)
-            .map_err(|_| "Approval unavailable")?;
-        if !answer.ends_with('\n') || answer.trim() != token {
+        let approved = if crate::editor::supported() {
+            crate::editor::confirm(&token)
+                .map_err(|_| "Approval unavailable")?
+                .ok_or(CANCELLED)?
+        } else {
+            eprintln!("Confirm {token} (type the number to apply; anything else declines):");
+            let mut answer = Vec::new();
+            use std::io::BufRead;
+            io::stdin()
+                .lock()
+                .take(32)
+                .read_until(b'\n', &mut answer)
+                .map_err(|_| "Approval unavailable")?;
+            if !answer.ends_with(b"\n") {
+                // Consume the remainder of one oversized approval, never as a new question.
+                io::stdin()
+                    .lock()
+                    .skip_until(b'\n')
+                    .map_err(|_| "Approval unavailable")?;
+                false
+            } else {
+                answer.trim_ascii() == token.as_bytes()
+            }
+        };
+        if !approved {
             return Err("Declined");
         }
         self.check()?;

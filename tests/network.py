@@ -205,6 +205,24 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.invoke().returncode, 4)
         self.assertEqual(len(self.server.requests), 8)
 
+    def test_mixed_text_and_call(self):
+        self.server.responses=[(200,event(dict(content='先读取'),None)+read('a.txt')+DONE),(200,ANSWER)]
+        self.assertEqual(self.invoke().stdout,'蓝色\n'.encode())
+        msgs=self.server.requests[1][2]['messages']
+        self.assertEqual(msgs[1]['content'],'先读取')
+        self.assertEqual(msgs[1]['tool_calls'][0]['id'],msgs[2]['tool_call_id'])
+
+    def test_mixed_text_counts_toward_budget(self):
+        self.env['RCC_CONTEXT_TOKENS']='1024'
+        self.server.responses=[(200,event(dict(content='蓝'*1200),None)+read('a.txt')+DONE),(200,ANSWER)]
+        self.assertEqual(self.invoke().returncode,4)
+        self.assertEqual(len(self.server.requests),1)
+
+    def test_refusal_prevents_tool_dispatch(self):
+        self.server.responses=[(200,event(dict(refusal='declined'),None)+read('a.txt')+DONE)]
+        self.assertEqual(self.invoke().returncode,3)
+        self.assertEqual(len(self.server.requests),1)
+
     def project_command(self):
         return [BIN, '-p', 'summary', '--root', self.root, '--share-project']
 
@@ -347,7 +365,8 @@ class Contracts(unittest.TestCase):
 
     def test_no_preview_in_pipe(self):
         self.server.responses=[(200,event(dict(content='unfinished'),None))]
-        p=subprocess.run([BIN,'--no-save'],env=self.env,input=b'hello\n/exit\n',capture_output=True,timeout=6,check=True)
+        p=subprocess.run([BIN,'--no-save'],env=self.env,input=b'hello\n/exit\n',capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,3)
         self.assertEqual(p.stdout,b'')
         self.assertIn(b'not saved',p.stderr)
 

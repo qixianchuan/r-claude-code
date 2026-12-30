@@ -37,7 +37,7 @@ impl Sink {
         }
     }
     pub fn tool(&self, call: &Call, result: Option<&Outcome>) {
-        let name = call.tool.name();
+        let name = call.kind().name();
         let (marker, event) = match result {
             None => ("·", "start"),
             Some(Outcome::Content(_)) => ("✓", "ok"),

@@ -1,26 +1,27 @@
 use crate::{
-    edit::{Create, Edit, Plan, Target},
+    edit::{Plan, Target},
     files::Files,
     search,
 };
-use rcc::{Call, Kind, Outcome};
-use std::borrow::Cow;
+use rcc::{Call, Kind, Outcome, ToolInput};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // Model arguments have already passed the same parser on both transports.
-pub fn wire_args(call: &Call) -> Cow<'_, str> {
-    match call.tool {
-        Kind::Edit | Kind::Write => Cow::Borrowed(&call.argument),
-        Kind::Read | Kind::Glob | Kind::Grep => {
-            Cow::Owned(json!({(call.tool.field()):call.argument}).to_string())
+pub fn wire_args(call: &Call) -> String {
+    match &call.input {
+        ToolInput::Edit(args) => json!(args),
+        ToolInput::Write(args) => json!(args),
+        ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) => {
+            json!({(call.kind().field()):s})
         }
     }
+    .to_string()
 }
 use serde_json::{Value, json};
 
 pub trait Tool {
     fn name(self) -> &'static str;
     fn field(self) -> &'static str;
-    fn invoke(self, files: &Files, arg: &str) -> Result<String, String>;
 }
 
 const REGISTRY: [Kind; 5] = [Kind::Read, Kind::Glob, Kind::Grep, Kind::Edit, Kind::Write];
@@ -41,30 +42,9 @@ impl Tool for Kind {
             "pattern"
         }
     }
-    fn invoke(self, files: &Files, arg: &str) -> Result<String, String> {
-        match self {
-            Kind::Read => files.get(arg).cloned().ok_or_else(|| "Read denied".into()),
-            Kind::Glob | Kind::Grep => search::search(files, self == Kind::Glob, arg),
-            Kind::Edit | Kind::Write => Err("Requires approval".into()),
-        }
-    }
 }
 
-enum Modification {
-    Edit(Edit),
-    Write(Create),
-}
-impl Modification {
-    fn parse(k: Kind, raw: &str) -> Option<Self> {
-        match k {
-            Kind::Edit => serde_json::from_str(raw).ok().map(Self::Edit),
-            Kind::Write => serde_json::from_str(raw).ok().map(Self::Write),
-            _ => None,
-        }
-    }
-}
-
-pub fn parse(name: &str, args: &str) -> Option<(Kind, String)> {
+pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
     let kind = REGISTRY.into_iter().find(|k| k.name() == name)?;
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -82,15 +62,18 @@ pub fn parse(name: &str, args: &str) -> Option<(Kind, String)> {
     let arg = match kind {
         Kind::Read => serde_json::from_str::<ReadArgs>(args).ok()?.file_path,
         Kind::Glob | Kind::Grep => serde_json::from_str::<SearchArgs>(args).ok()?.pattern,
-        Kind::Edit | Kind::Write => {
-            Modification::parse(kind, args)?;
-            return Some((kind, args.into()));
-        }
+        Kind::Edit => return serde_json::from_str(args).ok().map(ToolInput::Edit),
+        Kind::Write => return serde_json::from_str(args).ok().map(ToolInput::Write),
     };
     if arg.is_empty() || arg.len() > 4096 {
         return None;
     }
-    Some((kind, arg))
+    Some(match kind {
+        Kind::Read => ToolInput::Read(arg),
+        Kind::Grep => ToolInput::Grep(arg),
+        Kind::Glob => ToolInput::Glob(arg),
+        _ => return None,
+    })
 }
 
 pub struct Registry {
@@ -146,38 +129,50 @@ impl Registry {
             }})
         }).collect()
     }
-    fn invoke(&self, call: &Call) -> Outcome {
-        if !self.allowed(call.tool) {
+    fn invoke(&self, call: &Call, stop: &AtomicBool) -> Outcome {
+        if stop.load(Ordering::Relaxed) {
+            return Outcome::Cancelled;
+        }
+        if !self.allowed(call.kind()) {
             return Outcome::Failed("Tool denied".into());
         }
-        let result = call.tool.invoke(&self.files, &call.argument);
+        let result = match &call.input {
+            ToolInput::Read(path) => self
+                .files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| "Read denied".into()),
+            ToolInput::Glob(pattern) => search::cancellable(&self.files, true, pattern, stop),
+            ToolInput::Grep(pattern) => search::cancellable(&self.files, false, pattern, stop),
+            _ => return Outcome::Failed("Requires approval".into()),
+        };
         match result {
             Ok(s) => Outcome::Content(s),
+            Err(_) if stop.load(Ordering::Relaxed) => Outcome::Cancelled,
             Err(e) => Outcome::Failed(e),
         }
     }
     fn modify(&mut self, call: &Call) -> Result<(), &'static str> {
-        if !self.allowed(call.tool) {
+        if !self.allowed(call.kind()) {
             return Err("Tool denied");
         }
         let target = self.target.as_ref().ok_or("No target")?;
-        let plan =
-            match Modification::parse(call.tool, &call.argument).ok_or("Invalid modification")? {
-                Modification::Edit(args) if self.read_first => {
-                    Plan::edit(target, self.files[&target.name].clone(), args)?
-                }
-                Modification::Write(args) => Plan::create(target, args)?,
-                _ => return Err("Read the authorized file first"),
-            };
+        let plan = match &call.input {
+            ToolInput::Edit(args) if self.read_first => {
+                Plan::edit(target, self.files[&target.name].clone(), args.clone())?
+            }
+            ToolInput::Write(args) => Plan::create(target, args.clone())?,
+            _ => return Err("Read the authorized file first"),
+        };
         plan.apply(false)?;
         self.files.insert(target.name.clone(), plan.after.unwrap());
         self.read_first = false;
         Ok(())
     }
-    pub fn batch(&mut self, calls: &[Call]) -> Vec<Outcome> {
+    pub fn batch(&mut self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         if calls
             .iter()
-            .any(|c| matches!(c.tool, Kind::Edit | Kind::Write))
+            .any(|c| matches!(c.kind(), Kind::Edit | Kind::Write))
         {
             if calls.len() != 1 {
                 return calls
@@ -187,29 +182,35 @@ impl Registry {
             }
             return vec![match self.modify(&calls[0]) {
                 Ok(()) => Outcome::Content("Applied".into()),
+                Err(crate::edit::CANCELLED) => Outcome::Cancelled,
                 Err(e) => Outcome::Failed(e.into()),
             }];
         }
+        let results = self.read_batch(calls, stop);
         if let Some(t) = &self.target
-            && calls.iter().any(|c| {
-                c.tool == Kind::Read && c.argument == t.name && self.files.contains_key(&t.name)
+            && calls.iter().zip(&results).any(|(c,r)| {
+                matches!(&c.input,ToolInput::Read(path) if path==&t.name && matches!(r,Outcome::Content(_)))
             })
         {
             self.read_first = true;
         }
-        self.read_batch(calls)
+        results
     }
-    fn read_batch(&self, calls: &[Call]) -> Vec<Outcome> {
+    fn read_batch(&self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         let mut results = Vec::with_capacity(calls.len());
         for group in calls.chunks(4) {
+            if stop.load(Ordering::Relaxed) {
+                results.resize_with(calls.len(), || Outcome::Cancelled);
+                break;
+            }
             if let [single] = group {
-                results.push(self.invoke(single));
+                results.push(self.invoke(single, stop));
                 continue;
             }
             std::thread::scope(|scope| {
                 let handles: Vec<_> = group
                     .iter()
-                    .map(|call| scope.spawn(move || self.invoke(call)))
+                    .map(|call| scope.spawn(move || self.invoke(call, stop)))
                     .collect();
                 for h in handles {
                     results.push(
@@ -237,19 +238,28 @@ mod tests {
                             json!({"file_path":"a","old_string":"b","new_string":text}).to_string()
                         }
                         Kind::Write => json!({"file_path":"a","content":text}).to_string(),
-                        _ => text,
+                        _ => json!({(kind.field()):text}).to_string(),
                     };
                     let call = Call {
                         id: "id".into(),
-                        tool: kind,
-                        argument,
+                        input: parse(kind.name(), &argument).unwrap(),
                     };
-                    assert_eq!(
-                        parse(kind.name(), &wire_args(&call)),
-                        Some((kind, call.argument))
-                    );
+                    assert_eq!(parse(kind.name(), &wire_args(&call)), Some(call.input));
                 }
             }
         }
+    }
+    #[test]
+    fn cancellation_fills_every_slot() {
+        let mut registry = crate::permissions::registry(&[]).unwrap();
+        let calls: Vec<_> = (0..11)
+            .map(|n| Call {
+                id: n.to_string(),
+                input: ToolInput::Grep("text".into()),
+            })
+            .collect();
+        let results = registry.batch(&calls, &AtomicBool::new(true));
+        assert_eq!(results.len(), calls.len());
+        assert!(results.iter().all(|r| r == &Outcome::Cancelled));
     }
 }

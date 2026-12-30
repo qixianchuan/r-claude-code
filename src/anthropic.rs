@@ -2,7 +2,12 @@
 use rcc::{Call, Status, Status::ProtocolError, Stop, Turn};
 use serde_json::{Value, json};
 
-pub fn encode(body: &mut Value, window: usize) -> Result<(), Status> {
+pub fn encode(body: &mut Value, window: usize, history: &[rcc::Message]) -> Result<(), Status> {
+    let mut batches = history.iter().filter_map(|m| match m {
+        rcc::Message::Batch(_) => Some(&[][..]),
+        rcc::Message::AnnotatedBatch(text, _) => Some(text.as_slice()),
+        _ => None,
+    });
     body["max_tokens"] = json!(window.div_ceil(8).min(4096));
     if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
         for tool in tools {
@@ -16,12 +21,24 @@ pub fn encode(body: &mut Value, window: usize) -> Result<(), Status> {
             Some("system") => body["system"] = msg["content"].take(),
             Some("assistant") if msg.get("tool_calls").is_some() => {
                 let mut blocks = Vec::new();
-                for call in msg["tool_calls"].as_array().ok_or(ProtocolError)? {
+                let mut text = batches.next().ok_or(ProtocolError)?.iter().peekable();
+                for (i, call) in msg["tool_calls"]
+                    .as_array()
+                    .ok_or(ProtocolError)?
+                    .iter()
+                    .enumerate()
+                {
+                    while let Some((_, s)) = text.next_if(|(n, _)| *n == i) {
+                        blocks.push(json!({"type":"text","text":s}));
+                    }
                     let function = &call["function"];
                     let input: Value =
                         serde_json::from_str(function["arguments"].as_str().ok_or(ProtocolError)?)
                             .map_err(|_| ProtocolError)?;
                     blocks.push(json!({"type":"tool_use","id":call["id"],"name":function["name"],"input":input}));
+                }
+                for (_, s) in text {
+                    blocks.push(json!({"type":"text","text":s}));
                 }
                 messages.push(json!({"role":"assistant","content":blocks}));
             }
@@ -62,6 +79,7 @@ pub struct Decoder {
     index: u64,
     block: Option<Block>,
     text: String,
+    text_blocks: Vec<(usize, String)>,
     calls: Vec<Call>,
     stop: Option<String>,
     input: Option<u64>,
@@ -97,9 +115,15 @@ impl Decoder {
             "message_stop" if self.block.is_none() => {
                 let stop = match self.stop.as_deref() {
                     Some("end_turn" | "stop_sequence") if self.calls.is_empty() => {
-                        Stop::End(std::mem::take(&mut self.text))
+                        Stop::End(self.text_blocks.drain(..).map(|(_, text)| text).collect())
                     }
-                    Some("tool_use") if !self.calls.is_empty() => Stop::Tools,
+                    Some("tool_use") if !self.calls.is_empty() => {
+                        if self.text_blocks.is_empty() {
+                            Stop::Tools
+                        } else {
+                            Stop::ToolsWithText(std::mem::take(&mut self.text_blocks))
+                        }
+                    }
                     Some("max_tokens") => return Err(Status::OutputLimit),
                     _ => return Err(ProtocolError),
                 };
@@ -166,8 +190,11 @@ impl Decoder {
                     } else {
                         args
                     };
-                    let (tool, argument) = crate::tools::parse(&name, &raw).ok_or(ProtocolError)?;
-                    self.calls.push(Call { id, tool, argument });
+                    let input = crate::tools::parse(&name, &raw).ok_or(ProtocolError)?;
+                    self.calls.push(Call { id, input });
+                } else if !self.text.is_empty() {
+                    self.text_blocks
+                        .push((self.calls.len(), std::mem::take(&mut self.text)));
                 }
                 self.index += 1;
             }

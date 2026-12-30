@@ -14,7 +14,7 @@ mod skills;
 mod stream;
 mod terminal;
 mod tools;
-use rcc::{Call, Kind, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
+use rcc::{Call, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
 use std::process::ExitCode;
 
 fn scripted(history: &[Message]) -> Turn {
@@ -31,9 +31,8 @@ fn scripted(history: &[Message]) -> Turn {
     Turn {
         stop: Stop::Tools,
         calls: vec![Call {
-            tool: Kind::Read,
             id: "c1".into(),
-            argument: "a.txt".into(),
+            input: rcc::ToolInput::Read("a.txt".into()),
         }],
     }
 }
@@ -45,8 +44,11 @@ fn demo() -> Run {
         3,
         scripted,
         |call| {
+            let rcc::ToolInput::Read(path) = &call.input else {
+                return Err("Expected Read".into());
+            };
             files
-                .get(call.argument.as_str())
+                .get(path.as_str())
                 .map(|s| s.to_string())
                 .ok_or_else(|| "找不到文件".into())
         },
@@ -102,8 +104,10 @@ fn ask(
         diagnostics,
     } = engine;
     let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = AtomicBool::new(false);
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
-    Ok(try_run(
+    let run = try_run(
         prompt,
         8,
         |history| {
@@ -140,14 +144,70 @@ fn ask(
             for call in calls {
                 events.tool(call, None);
             }
-            let results = registry.borrow_mut().batch(calls);
+            let mut registry = registry.borrow_mut();
+            let results = if calls
+                .iter()
+                .any(|c| matches!(c.kind(), rcc::Kind::Edit | rcc::Kind::Write))
+            {
+                registry.batch(calls, &stop)
+            } else {
+                let _raw = if live {
+                    editor::Raw::enter().ok()
+                } else {
+                    None
+                };
+                std::thread::scope(|scope| {
+                    let (tx, mut rx) = tokio::sync::oneshot::channel();
+                    let registry = &mut *registry;
+                    let flag = &stop;
+                    let worker = scope.spawn(move || {
+                        let _ = tx.send(registry.batch(calls, flag));
+                    });
+                    let results = runtime.block_on(async {
+                        let outcome = tokio::select! {
+                            result=&mut rx=>Some(result),
+                            _=tokio::signal::ctrl_c()=>None,
+                            _=editor::cancel(), if _raw.is_some()=>None,
+                        };
+                        let result = match outcome {
+                            Some(r) => r,
+                            None => {
+                                stop.store(true, Ordering::Relaxed);
+                                rx.await
+                            }
+                        };
+                        result
+                            .unwrap_or_else(|_| calls.iter().map(|_| Outcome::Cancelled).collect())
+                    });
+                    if worker.join().is_err() {
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    results
+                })
+            };
             for (call, result) in calls.iter().zip(&results) {
                 events.tool(call, Some(result));
             }
             results
         },
-        || false,
-    ))
+        || stop.load(Ordering::Relaxed),
+    );
+    if run.status != Status::Complete
+        && run.history.iter().any(|msg| match msg {
+            Message::Batch(items) | Message::AnnotatedBatch(_, items) => {
+                items.iter().any(|(c, r)| {
+                    matches!(c.kind(), rcc::Kind::Edit | rcc::Kind::Write)
+                        && matches!(r, Outcome::Content(_))
+                })
+            }
+            _ => false,
+        })
+    {
+        eprintln!(
+            "Partial completion: approved changes already applied. Check the checkpoint before retrying."
+        );
+    }
+    Ok(run)
 }
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
@@ -186,7 +246,7 @@ fn main() -> ExitCode {
         )
     }) {
         return match repl::start(&args) {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(code) => ExitCode::from(code),
             Err(msg) => {
                 eprintln!("{msg}");
                 ExitCode::from(2)

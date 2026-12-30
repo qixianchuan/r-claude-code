@@ -4,8 +4,43 @@ use std::collections::HashSet;
 #[derive(Debug, PartialEq, Eq)]
 pub struct Call {
     pub id: String,
-    pub tool: Kind,
-    pub argument: String,
+    pub input: ToolInput,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edit {
+    pub file_path: String,
+    pub old_string: String,
+    pub new_string: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub replace_all: bool,
+}
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Create {
+    pub file_path: String,
+    pub content: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ToolInput {
+    Read(String),
+    Glob(String),
+    Grep(String),
+    Edit(Edit),
+    Write(Create),
+}
+impl Call {
+    pub fn kind(&self) -> Kind {
+        match self.input {
+            ToolInput::Read(_) => Kind::Read,
+            ToolInput::Glob(_) => Kind::Glob,
+            ToolInput::Grep(_) => Kind::Grep,
+            ToolInput::Edit(_) => Kind::Edit,
+            ToolInput::Write(_) => Kind::Write,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,17 +58,21 @@ pub enum Outcome {
     Failed(String),
     Cancelled,
     InvalidStop,
+    BudgetExhausted,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Message {
     User(String),
     Batch(Vec<(Call, Outcome)>),
+    AnnotatedBatch(Vec<(usize, String)>, Vec<(Call, Outcome)>),
     Answer(String),
 }
 
 pub enum Stop {
     Tools,
+    /// Text blocks keyed by the number of tool calls preceding them.
+    ToolsWithText(Vec<(usize, String)>),
     End(String),
 }
 
@@ -167,6 +206,12 @@ pub fn try_run(
             if cancelled() {
                 break Status::Cancelled;
             }
+            if !answer
+                .chars()
+                .any(|c| !c.is_whitespace() && !c.is_control())
+            {
+                break Status::ProtocolError;
+            }
             history.push(Message::Answer(answer));
             break Status::Complete;
         }
@@ -175,6 +220,12 @@ pub fn try_run(
             calls.iter().map(|_| Outcome::InvalidStop).collect()
         } else if cancelled() {
             calls.iter().map(|_| Outcome::Cancelled).collect()
+        } else if remaining == 0
+            && calls
+                .iter()
+                .any(|c| matches!(c.kind(), Kind::Edit | Kind::Write))
+        {
+            calls.iter().map(|_| Outcome::BudgetExhausted).collect()
         } else {
             execute(&calls)
         };
@@ -182,8 +233,13 @@ pub fn try_run(
             break Status::ProtocolError;
         }
         let interrupted = results.contains(&Outcome::Cancelled);
-        history.push(Message::Batch(calls.into_iter().zip(results).collect()));
-        if matches!(stop, Stop::End(_)) {
+        let invalid = matches!(stop, Stop::End(_));
+        let items = calls.into_iter().zip(results).collect();
+        history.push(match stop {
+            Stop::ToolsWithText(text) => Message::AnnotatedBatch(text, items),
+            _ => Message::Batch(items),
+        });
+        if invalid {
             break Status::ProtocolError;
         }
         if interrupted {

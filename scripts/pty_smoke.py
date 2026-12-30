@@ -4,6 +4,7 @@ import os
 import queue
 import sys
 import threading
+import tempfile
 import time
 from winpty import PtyProcess
 
@@ -20,6 +21,10 @@ class Live(mock.Handler):
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream')
         self.end_headers()
+        if question=='propose':
+            call=dict(index=0,id='new',type='function',function=dict(name='Write',arguments=json.dumps(dict(file_path='draft.txt',content='sample'))))
+            self.wfile.write(mock.event(dict(tool_calls=[call]),'tool_calls')+mock.DONE)
+            return
         self.wfile.write(mock.event(dict(content='FIRST-DELTA'),None))
         self.wfile.flush()
         if question=='cancel':
@@ -38,7 +43,11 @@ def smoke():
     threading.Thread(target=server.serve_forever,daemon=True).start()
     env=dict(os.environ,RCC_PROVIDER='openai',OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='pty-model',NO_COLOR='1',
              OPENAI_BASE_URL=f'http://127.0.0.1:{server.server_port}/v1',TERM='xterm-256color')
-    p=PtyProcess.spawn([str(mock.BIN),'chat','--no-save'],env=env,dimensions=(25,100))
+    tmp=tempfile.TemporaryDirectory()
+    work=Path(tmp.name)/'work'
+    work.mkdir()
+    env.update(LOCALAPPDATA=tmp.name,HOME=tmp.name)
+    p=PtyProcess.spawn([str(mock.BIN),'chat','--no-save','--root',str(work),'--allow-edit','draft.txt'],env=env,dimensions=(25,125))
     chunks=queue.Queue()
     def reader():
         try:
@@ -81,20 +90,27 @@ def smoke():
         expect('paste>')
         p.write('part1\rpart2\x1bOQ\r')
         expect('history 3/3')
-        assert server.prompts==['test','cancel','test','part1\npart2'],server.prompts
+        p.write('propose\r')
+        expect('Esc cancels')
+        p.write('\x1b')
+        expect('Cancelled')
+        expect('history 3/3')
+        assert not (work/'draft.txt').exists()
+        assert server.prompts==['test','cancel','test','part1\npart2','propose'],server.prompts
         p.write('/exit\r')
         deadline=time.monotonic()+5
         while p.isalive() and time.monotonic()<deadline:
             time.sleep(0.05)
         if p.isalive():
             raise AssertionError('ConPTY did not exit normally')
-        print('ConPTY: first delta before DONE, ESC, completion, history and multiline paste OK')
+        print('ConPTY: streaming, ESC, completion, history, multiline paste and approval cancellation OK')
     finally:
         server.release.set()
         server.stop.set()
         server.shutdown()
         server.server_close()
         p.close(force=True)
+        tmp.cleanup()
 
 
 if __name__=='__main__':

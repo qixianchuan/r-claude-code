@@ -58,20 +58,25 @@ impl ChatProvider for Provider {
             match msg {
                 Message::User(text) => messages.push(json!({"role":"user","content":text})),
                 Message::Answer(text) => messages.push(json!({"role":"assistant","content":text})),
-                Message::Batch(items) => {
+                Message::Batch(items) | Message::AnnotatedBatch(_, items) => {
                     let calls: Vec<_> = items
                         .iter()
                         .map(|(call, _)| {
                             json!({
                                 "id": call.id, "type": "function",
                                 "function": {
-                                    "name": call.tool.name(),
+                                    "name": call.kind().name(),
                                     "arguments": crate::tools::wire_args(call)
                                 }
                             })
                         })
                         .collect();
-                    messages.push(json!({"role":"assistant","tool_calls":calls}));
+                    let mut assistant = json!({"role":"assistant","tool_calls":calls});
+                    if let Message::AnnotatedBatch(blocks, _) = msg {
+                        assistant["content"] =
+                            Value::String(blocks.iter().map(|(_, s)| s.as_str()).collect());
+                    }
+                    messages.push(assistant);
                     for (call, outcome) in items {
                         let content = match outcome {
                             Outcome::Content(text) | Outcome::Failed(text) => text.as_str(),
@@ -117,7 +122,7 @@ impl ChatProvider for Provider {
         let request = match self.config.protocol {
             Protocol::OpenAi => request.bearer_auth(&self.config.key),
             Protocol::Anthropic => {
-                crate::anthropic::encode(&mut body, self.config.window)?;
+                crate::anthropic::encode(&mut body, self.config.window, history)?;
                 request
                     .header("x-api-key", &self.config.key)
                     .header("anthropic-version", "2023-06-01")

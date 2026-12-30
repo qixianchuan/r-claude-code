@@ -99,6 +99,20 @@ class Providers(unittest.TestCase):
             self.server.responses=[(200,wire)]
             self.assertFalse(self.run_cli('-p','hi',code=code)[0])
 
+    def test_ordered_text_blocks(self):
+        def block(i,s):
+            return event('content_block_start',index=i,content_block=dict(type='text',text=s))+event('content_block_stop',index=i)
+        wire=START+block(0,'before')+tool(1,'Read',{'file_path':'missing'})+block(2,'after')+finish('tool_use')
+        self.server.responses.insert(0,(200,wire))
+        self.run_cli('-p','hi')
+        blocks=self.server.requests[1][2]['messages'][1]['content']
+        self.assertEqual([b['type'] for b in blocks],['text','tool_use','text'])
+        self.assertEqual((blocks[0]['text'],blocks[2]['text']),('before','after'))
+
+    def test_empty_end_turn(self):
+        self.server.responses=[(200,START+finish('end_turn'))]
+        self.assertEqual(self.run_cli('-p','hi',code=3)[0],'')
+
     def test_timeout(self):
         self.env['RCC_TIMEOUT_SECONDS']='1'
         for provider in ['anthropic','openai']:

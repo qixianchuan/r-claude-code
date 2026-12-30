@@ -4,6 +4,19 @@ use regex::RegexBuilder;
 use std::fmt::Write;
 
 pub fn search(files: &Files, glob: bool, pattern: &str) -> Result<String, String> {
+    cancellable(
+        files,
+        glob,
+        pattern,
+        &std::sync::atomic::AtomicBool::new(false),
+    )
+}
+pub fn cancellable(
+    files: &Files,
+    glob: bool,
+    pattern: &str,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Result<String, String> {
     if pattern.is_empty() || pattern.len() > 512 {
         return Err("Expected a pattern of 1..512 bytes".into());
     }
@@ -28,8 +41,13 @@ pub fn search(files: &Files, glob: bool, pattern: &str) -> Result<String, String
             .build()
             .map_err(|_| "Invalid glob")?
             .compile_matcher();
-        for name in files.keys().filter(|name| matcher.is_match(name)) {
-            emit(&|| name.clone());
+        for name in files.keys() {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err("Cancelled".into());
+            }
+            if matcher.is_match(name) {
+                emit(&|| name.clone());
+            }
         }
     } else {
         let re = RegexBuilder::new(pattern)
@@ -39,6 +57,9 @@ pub fn search(files: &Files, glob: bool, pattern: &str) -> Result<String, String
             .map_err(|_| "Invalid or complex regex")?;
         for (name, text) in files {
             for (n, line) in text.lines().enumerate() {
+                if n % 64 == 0 && stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Err("Cancelled".into());
+                }
                 if re.is_match(line) {
                     emit(&|| {
                         let mut chars = line.chars();
@@ -59,4 +80,23 @@ pub fn search(files: &Files, glob: bool, pattern: &str) -> Result<String, String
         let _ = writeln!(output, "[truncated: {shown}/{count}]");
     }
     Ok(output.trim_end_matches('\n').to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cancelled_search_does_not_return_partial_results() {
+        let files = super::Files::from([("a".into(), "abc".into())]);
+        for (glob, pattern) in [(false, "abc"), (true, "*")] {
+            assert_eq!(
+                super::cancellable(
+                    &files,
+                    glob,
+                    pattern,
+                    &std::sync::atomic::AtomicBool::new(true)
+                ),
+                Err("Cancelled".into())
+            );
+        }
+    }
 }

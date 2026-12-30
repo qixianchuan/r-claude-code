@@ -7,9 +7,8 @@ fn tools(ids: &[&str]) -> Turn {
         calls: ids
             .iter()
             .map(|id| Call {
-                tool: Kind::Read,
+                input: ToolInput::Read("a.txt".into()),
                 id: id.to_string(),
-                argument: "a.txt".into(),
             })
             .collect(),
     }
@@ -48,7 +47,7 @@ fn a01_two_requests_and_one_read() {
         },
         |c| {
             reads += 1;
-            assert_eq!(c.argument, "a.txt");
+            assert_eq!(c.input, ToolInput::Read("a.txt".into()));
             Ok("蓝色".into())
         },
         || false,
@@ -116,6 +115,28 @@ fn a04_budget() {
         assert_eq!(count, limit);
         assert_eq!(result.history.len(), limit + 1);
     }
+}
+
+#[test]
+fn last_round_pairs_write_without_dispatch() {
+    let result = run(
+        "create",
+        1,
+        |_| Turn {
+            stop: Stop::Tools,
+            calls: vec![Call {
+                id: "new".into(),
+                input: ToolInput::Write(Create {
+                    file_path: "draft".into(),
+                    content: "text".into(),
+                }),
+            }],
+        },
+        |_| panic!("unexpected dispatch"),
+        || false,
+    );
+    assert_eq!(result.status, Status::Limit);
+    assert_eq!(batch(&result.history)[0].1, Outcome::BudgetExhausted);
 }
 
 #[test]

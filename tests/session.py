@@ -157,6 +157,44 @@ class Session(unittest.TestCase):
         self.assertEqual(self.messages(),['retry'])
         self.assertNotIn('failed',self.log().read_text(encoding='utf-8'))
 
+    def test_refusal_is_visible_in_history(self):
+        wire=mock.event(dict(refusal='not '),None)+mock.event(dict(refusal='available'),'stop')+mock.DONE
+        self.server.responses.insert(0,(200,wire))
+        out,_=self.cli(text='first\nsecond\n')
+        self.assertIn('not available',out)
+        self.assertEqual(self.messages(),['first','not available','second'])
+
+    def test_empty_answer_not_committed(self):
+        self.server.responses.insert(0,(200,mock.event(dict(content='  '),'stop')+mock.DONE))
+        _,err=self.cli(text='empty\nretry\n')
+        self.assertIn('not saved',err)
+        self.assertEqual(self.messages(),['retry'])
+
+    def test_incompatible_switch_is_transactional(self):
+        self.cli(text='old\n')
+        sid=self.log().stem
+        self.env['OPENAI_MODEL']='other'
+        _,err=self.cli(text=f'current\n/resume {sid}\nnext\n')
+        self.assertNotIn('Resumed:',err)
+        self.assertIn('changed',err)
+        self.assertEqual(self.messages(),['current','蓝色','next'])
+
+    def test_pipe_last_task_failure(self):
+        self.server.responses=[(503,b'')]
+        self.cli('--no-save',text='fail\n/exit\n',code=5)
+
+    def test_pipe_oversized_input(self):
+        _,err=self.cli('--no-save',text='x'*65537+'\n',code=2)
+        self.assertIn('64 KiB',err)
+        self.assertFalse(self.server.requests)
+
+    def test_long_denial_not_replayed_as_prompt(self):
+        call=dict(index=0,id='a',type='function',function=dict(name='Write',arguments=json.dumps(dict(file_path='draft',content='draft'))))
+        self.server.responses.insert(0,(200,mock.event(dict(tool_calls=[call]),'tool_calls')+mock.DONE))
+        self.cli('chat','--no-save','--root','.','--allow-edit','draft',text='write\n'+'n'*80+'\n/exit\n')
+        self.assertEqual(len(self.server.requests),2)
+        self.assertFalse((self.root/'draft').exists())
+
     def test_switch(self):
         self.cli(text='old\n')
         sid=self.log().stem

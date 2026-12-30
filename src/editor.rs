@@ -79,8 +79,44 @@ pub async fn cancel() {
     }
 }
 
+pub fn confirm(token: &str) -> io::Result<Option<bool>> {
+    let _raw = Raw::enter()?;
+    let mut answer = String::new();
+    let mut invalid = false;
+    let mut err = io::stderr();
+    write!(err, "Confirm {token} (type the number, Esc cancels): ")?;
+    let result = loop {
+        let event = event::read()?;
+        if matches!(event, Event::Paste(_)) {
+            invalid = true;
+            continue;
+        }
+        let Event::Key(k) = event else { continue };
+        if k.kind == KeyEventKind::Release {
+            continue;
+        }
+        match k.code {
+            Key::Esc => break None,
+            Key::Char('c') if k.modifiers.contains(Mods::CONTROL) => break None,
+            Key::Enter => break Some(!invalid && answer == token),
+            Key::Backspace if !answer.is_empty() => {
+                answer.pop();
+                write!(err, "\x08 \x08")?;
+            }
+            Key::Char(c) if c.is_ascii_digit() && answer.len() < 6 => {
+                answer.push(c);
+                write!(err, "{c}")?;
+            }
+            _ => invalid = true,
+        }
+    };
+    write!(err, "\r\n")?;
+    Ok(result)
+}
+
 #[derive(Default)]
 struct Buffer {
+    overflow: bool,
     paste: bool,
     text: String,
     pos: usize,
@@ -99,6 +135,7 @@ impl Buffer {
     }
     fn insert(&mut self, s: &str) {
         if self.text.len() + s.len() > 65536 {
+            self.overflow = true;
             return;
         }
         self.text.insert_str(self.pos, s);
@@ -137,6 +174,7 @@ impl Buffer {
                     Key::Char('c') if ctrl => *self = Self::default(),
                     Key::Esc => *self = Self::default(),
                     Key::F(2) => self.paste = !self.paste,
+                    Key::Enter if self.overflow => self.overflow = false,
                     Key::Enter if self.paste => self.insert("\n"),
                     Key::Tab if self.paste => self.insert("    "),
                     Key::Enter if k.modifiers.intersects(Mods::SHIFT | Mods::ALT) => {
@@ -235,8 +273,17 @@ pub fn input(history: &[crate::session::Pair]) -> io::Result<Option<String>> {
     let mut buf = Buffer::default();
     let mut err = io::stderr();
     loop {
-        let prefix = if buf.paste { "paste> " } else { "> " };
-        let width = terminal::size()?.0.saturating_sub(prefix.len() as u16 + 1) as usize;
+        let columns = terminal::size()?.0;
+        let prefix = if buf.overflow && columns < 52 {
+            "64K!> "
+        } else if buf.overflow {
+            "[64 KiB limit: input skipped; Enter to review] "
+        } else if buf.paste {
+            "paste> "
+        } else {
+            "> "
+        };
+        let width = columns.saturating_sub(prefix.len() as u16 + 1) as usize;
         let (text, col) = buf.view(width);
         execute!(
             err,
@@ -264,6 +311,16 @@ mod tests {
     use super::*;
     fn key(k: Key) -> Event {
         Event::Key(event::KeyEvent::new(k, Mods::NONE))
+    }
+    #[test]
+    fn oversized_paste_keeps_draft() {
+        let mut b = Buffer::default();
+        b.insert("draft");
+        b.handle(Event::Paste("蓝".repeat(22000)), &[]);
+        assert!(b.overflow);
+        assert_eq!(b.text, "draft");
+        assert!(matches!(b.handle(key(Key::Enter), &[]), Action::Continue));
+        assert!(!b.overflow);
     }
     #[test]
     fn unicode_edit() {

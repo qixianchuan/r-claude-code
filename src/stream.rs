@@ -21,6 +21,7 @@ struct Choice {
 #[derive(Deserialize)]
 struct Delta {
     content: Option<String>,
+    refusal: Option<String>,
     tool_calls: Option<Vec<Fragment>>,
 }
 #[derive(Deserialize)]
@@ -52,6 +53,7 @@ pub struct Stream {
     after_cr: bool,
     data: Vec<u8>,
     text: String,
+    refused: bool,
     calls: BTreeMap<usize, Draft>,
     finish: Option<String>,
 }
@@ -135,9 +137,25 @@ impl Stream {
             return Err(ProtocolError);
         }
         self.finish = choice.finish_reason;
-        if let Some(text) = choice.delta.content {
-            emit(&text);
-            self.text.push_str(&text);
+        for text in choice
+            .delta
+            .content
+            .iter()
+            .chain(choice.delta.refusal.iter())
+        {
+            emit(text);
+            self.text.push_str(text);
+        }
+        self.refused |= choice.delta.refusal.is_some_and(|s| !s.is_empty());
+        if self.refused
+            && (!self.calls.is_empty()
+                || choice
+                    .delta
+                    .tool_calls
+                    .as_ref()
+                    .is_some_and(|v| !v.is_empty()))
+        {
+            return Err(ProtocolError);
         }
         for f in choice.delta.tool_calls.into_iter().flatten() {
             if f.index >= 16 || f.r#type.is_some_and(|t| t != "function") {
@@ -167,6 +185,9 @@ impl Stream {
         use Status::ProtocolError;
         let stop = match self.finish.as_deref() {
             Some("stop") => Stop::End(std::mem::take(&mut self.text)),
+            Some("tool_calls") if !self.text.is_empty() => {
+                Stop::ToolsWithText(vec![(0, std::mem::take(&mut self.text))])
+            }
             Some("tool_calls") => Stop::Tools,
             Some("length") => return Err(Status::OutputLimit),
             _ => return Err(ProtocolError),
@@ -176,15 +197,14 @@ impl Stream {
             if index != calls.len() {
                 return Err(ProtocolError);
             }
-            let (tool, argument) = crate::tools::parse(
+            let input = crate::tools::parse(
                 draft.name.as_deref().ok_or(ProtocolError)?,
                 &draft.arguments,
             )
             .ok_or(ProtocolError)?;
             calls.push(Call {
                 id: draft.id.ok_or(ProtocolError)?,
-                tool,
-                argument,
+                input,
             });
         }
         Ok(Turn { stop, calls })
@@ -237,14 +257,12 @@ data: [DONE]
                     turn.calls,
                     vec![
                         Call {
-                            tool: rcc::Kind::Read,
                             id: "a".into(),
-                            argument: "红色".into()
+                            input: rcc::ToolInput::Read("红色".into())
                         },
                         Call {
-                            tool: rcc::Kind::Read,
                             id: "b".into(),
-                            argument: "蓝色".into()
+                            input: rcc::ToolInput::Read("蓝色".into())
                         }
                     ]
                 );
