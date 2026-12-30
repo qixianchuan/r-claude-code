@@ -1,6 +1,6 @@
 # 19 · 源码导读：从一次问答读 r-claude-code
 
-> 快照说明：本文行号与模块计数以 `c49f2ca`（`0.2.0-dev.9`）为基线。`0.2.1` 的 Shell v0 新增 `src/shell.rs` 并改动 `lib.rs` / `tools.rs` / `permissions.rs` / `main.rs` / `repl.rs` / `skills.rs` / `terminal.rs`；`0.2.2` 的权限判定内核重写 `permissions.rs` 策略部分并改动 `tools.rs` / `main.rs` / `repl.rs` / `lib.rs`。旧行号已后移，读文档时按符号名定位；Shell 与权限相关入口及当前行号见 [22 · Shell v0](22-shell-v0.md)、[23 · 权限判定内核](23-permission-kernel.md)。
+> 快照说明：本文行号与模块计数以 `c49f2ca`（`0.2.0-dev.9`）为基线。`0.2.1` 的 Shell v0 新增 `src/shell.rs` 并改动 `lib.rs` / `tools.rs` / `permissions.rs` / `main.rs` / `repl.rs` / `skills.rs` / `terminal.rs`；`0.2.2` 的权限判定内核重写 `permissions.rs` 策略部分并改动 `tools.rs` / `main.rs` / `repl.rs` / `lib.rs`；`0.2.3` 的上下文模板改动 `context.rs` 与 `repl.rs`。旧行号已后移，读文档时按符号名定位；相关入口及当前行号见 [22 · Shell v0](22-shell-v0.md)、[23 · 权限判定内核](23-permission-kernel.md)、[24 · 上下文预警与结构化压缩模板](24-context-hints-template.md)。
 
 基线：`0.2.0-dev.9`（`c49f2ca`）。本文是一份**读源码用的学习地图**，不是新的行为规格：行号随代码移动，引用前先核对；当前用法以 [README](../README.md) 为准，未结边界见 [OPEN-ITEMS](OPEN-ITEMS.md)。
 

@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.3` Windows x86_64 MSVC：L3 上下文预警与结构化压缩模板验收。`/context` 输出 `context_percent` 与 60%/80% 提示，压缩请求使用 Objective / Details / Completed / Active / Blocked / Next Move / Relevant Files 固定模板且不新增模型调用；Rust 60（49 单测 + 11 离线集成）+ Python 150 = 210。边界见 [CTX-01](OPEN-ITEMS.md) 与 [24 · 上下文预警与结构化压缩模板](24-context-hints-template.md)。
+
 2026-12-30 · `0.2.2` Windows x86_64 MSVC：L2 权限判定内核验收。策略优先级（deny > ask > allow、默认 Deny）、CLI flag 翻译矩阵、同工具同目标连续 3 次拒绝后不再弹确认均由 Rust/Python 覆盖；Rust 59（48 单测 + 11 离线集成）+ Python 149 = 208。边界见 [PERM-01](OPEN-ITEMS.md) 与 [23 · 权限判定内核](23-permission-kernel.md)。
 
 2026-12-30 · `0.2.1` Windows x86_64 MSVC：A11 临时目录验收通过（Shell v0）。`tests/shell.py` 8 项覆盖超时与 Ctrl+C 取消后父子进程均结束、每流 32 KiB 截断、管道关闭；Rust 55（44 单测 + 11 离线集成）+ Python 147 = 202。代码与限制见 [22 · Shell v0](22-shell-v0.md)；Linux/macOS 未运行（REL-01）。

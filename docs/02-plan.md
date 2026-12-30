@@ -1,6 +1,6 @@
 # 02 · Rust 版实施计划（草案）
 
-> 执行状态（2026-12-30，`0.2.2`）：M0–M3 已完成（M3 在 R41–60 落地）；M4 进行中：Shell v0 已落地（A11 Windows 通过，Linux/macOS 未验收，见 [22 · Shell v0](22-shell-v0.md)），权限判定内核（L2：Allow/Ask/Deny 与拒绝计数）已落地（见 [23 · 权限判定内核](23-permission-kernel.md)），Hooks / 子代理 / HTTP 服务尚未开始，“后续”中搜索（09）、内联终端（13）、Anthropic（15）、Skills（16）、内存 MCP（18）已落地。逐项现状以 [OPEN-ITEMS](OPEN-ITEMS.md) 与 [19 · 源码导读](19-source-guide.md) 为准。
+> 执行状态（2026-12-30，`0.2.3`）：M0–M3 已完成（M3 在 R41–60 落地）；M4 进行中：Shell v0 已落地（A11 Windows 通过，Linux/macOS 未验收，见 [22 · Shell v0](22-shell-v0.md)），权限判定内核（L2）已落地（见 [23 · 权限判定内核](23-permission-kernel.md)），上下文预警与结构化压缩模板（L3）已落地（见 [24 · 上下文预警与结构化压缩模板](24-context-hints-template.md)），Hooks / 子代理 / HTTP 服务尚未开始，“后续”中搜索（09）、内联终端（13）、Anthropic（15）、Skills（16）、内存 MCP（18）已落地。逐项现状以 [OPEN-ITEMS](OPEN-ITEMS.md) 与 [19 · 源码导读](19-source-guide.md) 为准。
 
 目标：在 Windows 上先跑通一次可重复的只读编程助手任务，再扩展编辑和交互。Java 版独立保留；不读写现有 Java 会话、配置或凭据文件。性能目标等同机对照后再定。
 

@@ -236,9 +236,12 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                     .preview(window);
                     let last = current.pairs.last().map_or(0, |p| p.usage.last.input);
+                    let limit = crate::context::capacity(window);
+                    let basis = if last > 0 { last } else { preview.input };
+                    let percent = crate::context::budget_percent(basis, limit);
+                    let hint = crate::context::budget_hint(percent);
                     println!(
-                        "window={window} input_limit={} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} trust_rcc={}",
-                        crate::context::capacity(window),
+                        "window={window} input_limit={limit} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={}",
                         if *compact { "compact" } else { "auto" },
                         preview.input,
                         preview.kept,

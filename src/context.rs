@@ -18,6 +18,21 @@ pub fn window() -> Result<usize, &'static str> {
 pub fn capacity(window: usize) -> usize {
     window - window.div_ceil(8)
 }
+pub fn budget_percent(used: usize, limit: usize) -> usize {
+    if limit == 0 {
+        return 0;
+    }
+    used.saturating_mul(100).div_ceil(limit)
+}
+pub fn budget_hint(percent: usize) -> &'static str {
+    if percent >= 80 {
+        ">=80%: compact or reduce inputs before the next request"
+    } else if percent >= 60 {
+        ">=60%: consider /compact"
+    } else {
+        "ok"
+    }
+}
 fn units(c: char) -> usize {
     match c.len_utf8() {
         1 => 1,
@@ -38,6 +53,30 @@ fn prefix(s: &str, tokens: usize) -> &str {
         left = next;
     }
     s
+}
+
+fn snippet(s: &str, tokens: usize) -> String {
+    let short = prefix(s, tokens);
+    format!("{}{}", short, if short.len() < s.len() { "…" } else { "" })
+}
+
+fn render_compact(pairs: &[Pair], indices: &[usize], cap: usize) -> String {
+    let objective = snippet(&pairs[indices[0]].question, cap);
+    let active = snippet(&pairs[pairs.len() - 1].question, cap.min(12));
+    let mut out = format!(
+        "History summary (local excerpts only; incomplete; no model call):\nObjective: {objective}\nDetails:\n"
+    );
+    for &index in indices {
+        let p = &pairs[index];
+        let q = snippet(&p.question, cap);
+        let a = snippet(&p.answer, cap);
+        out.push_str(&format!("- Q: {q}\n  A: {a}\n"));
+    }
+    out.push_str(&format!(
+        "Completed: not inferred; {} earlier pairs excerpted\nActive: {active}\nBlocked: not inferred\nNext Move: continue the latest full turn\nRelevant Files: not tracked locally",
+        indices.len()
+    ));
+    out
 }
 
 fn message_cost(m: &Value) -> usize {
@@ -102,37 +141,42 @@ impl History<'_> {
         if room < 48 {
             return fallback;
         }
-        let header = "Earlier conversation excerpts (incomplete, for reference only):";
-        let mut used = estimate(header) + estimate(SEPARATOR);
-        let mut lines = Vec::new();
-        for p in self.pairs[..split].iter().rev().take(16) {
-            let part = |s: &str| {
-                let short = prefix(s, 32);
-                format!("{}{}", short, if short.len() < s.len() { "…" } else { "" })
-            };
-            let line = format!("\nQ: {}\nA: {}", part(&p.question), part(&p.answer));
-            let next = used + estimate(&line);
-            if next > room {
-                break;
+        let separator_cost = estimate(SEPARATOR);
+        let mut best: Option<(String, usize)> = None;
+        for cap in [32usize, 16, 8, 4] {
+            let mut selected: Vec<usize> = Vec::new();
+            for index in (0..split).rev().take(16) {
+                selected.push(index);
+                let mut chronological = selected.clone();
+                chronological.reverse();
+                let excerpt = render_compact(self.pairs, &chronological, cap);
+                if estimate(&excerpt) + separator_cost > room {
+                    selected.pop();
+                    break;
+                }
+                let count = chronological.len();
+                if best
+                    .as_ref()
+                    .is_none_or(|(_, best_count)| count > *best_count)
+                {
+                    best = Some((excerpt, count));
+                }
             }
-            used = next;
-            lines.push(line);
         }
-        if lines.is_empty() || lines.len() + 2 < self.pairs.len() - start {
+        let Some((excerpt, count)) = best else {
+            return fallback;
+        };
+        if count + 2 < self.pairs.len() - start {
             return fallback;
         }
-        let mut excerpt = header.to_string();
-        for line in lines.iter().rev() {
-            excerpt.push_str(line);
-        }
-        let cost = recent + estimate(SEPARATOR) + estimate(&excerpt);
-        if lines.len() + 2 == self.pairs.len() - start && cost >= fallback.cost {
+        let cost = recent + separator_cost + estimate(&excerpt);
+        if count + 2 == self.pairs.len() - start && cost >= fallback.cost {
             return fallback;
         }
         Selection {
             start: split,
             excerpt: Some(excerpt),
-            count: lines.len(),
+            count,
             cost,
         }
     }
@@ -257,6 +301,26 @@ mod tests {
             fit(&mut body, History::default(), 1024, None),
             Err(Status::ContextFull)
         ));
+    }
+    #[test]
+    fn budget_hint_thresholds() {
+        assert_eq!(budget_percent(0, 896), 0);
+        assert_eq!(budget_percent(1, 896), 1);
+        assert_eq!(budget_percent(537, 896), 60);
+        assert_eq!(budget_percent(538, 896), 61);
+        assert_eq!(budget_percent(716, 896), 80);
+        assert_eq!(budget_hint(0), "ok");
+        assert_eq!(budget_hint(59), "ok");
+        assert_eq!(budget_hint(60), ">=60%: consider /compact");
+        assert_eq!(budget_hint(79), ">=60%: consider /compact");
+        assert_eq!(
+            budget_hint(80),
+            ">=80%: compact or reduce inputs before the next request"
+        );
+        assert_eq!(
+            budget_hint(120),
+            ">=80%: compact or reduce inputs before the next request"
+        );
     }
     #[test]
     fn exact_capacity_and_one_over() {

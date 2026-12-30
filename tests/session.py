@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import threading
@@ -239,17 +240,30 @@ class Session(unittest.TestCase):
         self.assertIn('excerpts=1',out)
         self.assertIn('mode=auto',out)
         self.assertRegex(out,r'last_request_estimate=[1-9]')
+        self.assertRegex(out,r'context_percent=\d+%')
+        self.assertIn('context_hint=',out)
         self.assertEqual(len(self.server.requests),5)
         compact=self.server.requests[3][2]['messages']
-        self.assertIn('Earlier conversation excerpts',compact[0]['content'])
-        self.assertNotIn(original,compact[0]['content'])
-        self.assertIn('second',compact[0]['content'])
+        content=compact[0]['content']
+        self.assertIn('History summary (local excerpts only',content)
+        for field in ['Objective:','Details:','Completed:','Active:','Blocked:','Next Move:','Relevant Files:']:
+            self.assertIn(field,content)
+        self.assertNotIn(original,content)
+        self.assertIn('second',content)
         self.assertEqual(self.messages()[0],original)
         self.assertEqual(json.loads(self.log().read_bytes().splitlines()[1])['question'],original)
 
+    def test_context_percent_warning_at_80(self):
+        self.env['RCC_CONTEXT_TOKENS']='1024'
+        out,_=self.cli(text='x'*2200+'\n/context\n')
+        match=re.search(r'context_percent=(\d+)%',out)
+        self.assertIsNotNone(match,out)
+        self.assertGreaterEqual(int(match[1]),80)
+        self.assertIn('context_hint=>=80%: compact or reduce inputs before the next request',out)
+
     def test_overflow_extracts_old_history(self):
         self.cli('chat','--history-budget','150',text='a'*1500+'\nb\nc\nd\n')
-        self.assertIn('Earlier conversation excerpts',self.messages()[0])
+        self.assertIn('History summary (local excerpts only',self.messages()[0])
         self.assertEqual(self.messages()[-3:],['c','蓝色','d'])
 
     def test_compact_small_budget_fallback(self):
