@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
     tmp=Path(temp)/archive.name
     with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
         z.write(binary,'rcc.exe')
-        for file in [Path('README.md'),Path('Cargo.lock'),*sorted(Path('docs').glob('*.md')),
+        for file in [Path('README.md'),Path('Cargo.lock'),*sorted(Path('docs').rglob('*.md')),
                      Path('skills/learning-driven-development/SKILL.md'),Path('skills/rust-review/SKILL.md'),
                      Path('skills/rust-review/references/checklist.md')]:
             z.write(file,file.as_posix())
