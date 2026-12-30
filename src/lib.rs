@@ -47,6 +47,8 @@ pub enum Status {
     Complete,
     ProtocolError,
     RequestFailed,
+    Http(u16),
+    Timeout,
     Limit,
     Cancelled,
 }
@@ -54,6 +56,41 @@ pub enum Status {
 pub struct Run {
     pub history: Vec<Message>,
     pub status: Status,
+}
+
+impl Status {
+    pub fn exit_code(&self) -> u8 {
+        match self {
+            Self::Complete => 0,
+            Self::ProtocolError => 3,
+            Self::Limit => 4,
+            Self::Http(_) | Self::Timeout | Self::RequestFailed => 5,
+            Self::Cancelled => 130,
+        }
+    }
+}
+
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Http(code) => write!(
+                f,
+                "HTTP {code}: {}",
+                match code {
+                    401 | 403 => "check credentials and access",
+                    429 => "rate limit or quota reached",
+                    400 | 422 => "check model and parameters; for chat try RCC_INCLUDE_USAGE=0",
+                    _ => "model request rejected",
+                }
+            ),
+            Self::Timeout => f.write_str("Model request timed out"),
+            Self::ProtocolError => {
+                f.write_str("ProtocolError: invalid or incomplete model response")
+            }
+            Self::RequestFailed => f.write_str("RequestFailed: check network, endpoint and TLS"),
+            _ => write!(f, "{self:?}"),
+        }
+    }
 }
 
 pub fn run(

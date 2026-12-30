@@ -1,0 +1,21 @@
+"""Shared, fail-fast checks for a checkout with Rust stable and Python 3.12."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+for args in [
+    ['fmt','--check'],
+    ['clippy','--locked','--all-targets','--','-D','warnings'],
+    ['test','--locked'],
+]:
+    subprocess.run(['cargo',*args],check=True)
+for release in [False,True]:
+    args=['cargo','build','--locked']
+    if release:
+        args.append('--release')
+    subprocess.run(args,check=True)
+    env=dict(os.environ,RCC_TEST_RELEASE=str(int(release)),RCC_INCLUDE_USAGE='1')
+    subprocess.run([sys.executable,'-m','unittest','discover','-s','tests','-p','*.py','-q'],env=env,check=True)

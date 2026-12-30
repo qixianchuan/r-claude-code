@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     env,
     fs::{self, File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -56,6 +56,7 @@ struct Log {
 }
 #[derive(Default)]
 pub struct Session {
+    memory_bytes: usize,
     log: Option<Log>,
     pub pairs: Vec<Pair>,
 }
@@ -152,7 +153,7 @@ impl Log {
     }
 }
 
-fn load(id: &str, write: bool) -> Result<Session> {
+fn open(id: &str, write: bool) -> Result<File> {
     if !valid(id) {
         return Err(BAD);
     }
@@ -166,7 +167,12 @@ fn load(id: &str, write: bool) -> Result<Session> {
         .write(write)
         .open(path)
         .map_err(|_| "Session cannot be opened")?;
-    let writer = write.then(|| Log::lock(id)).transpose()?;
+    Ok(file)
+}
+
+fn load(id: &str) -> Result<Session> {
+    let file = open(id, true)?;
+    let writer = Some(Log::lock(id)?);
     let mut data = Vec::new();
     (&file)
         .take(MAX + 1)
@@ -187,12 +193,13 @@ fn load(id: &str, write: bool) -> Result<Session> {
     if pairs.is_empty() {
         return Err(BAD);
     }
-    if write && end + 1 < data.len() {
+    if end + 1 < data.len() {
         // A newline commits a record. Keep the valid prefix before the next append.
         file.set_len((end + 1) as u64).map_err(|_| IO)?;
         eprintln!("Discarded incomplete session tail");
     }
     Ok(Session {
+        memory_bytes: 0,
         log: Some(Log {
             file,
             meta,
@@ -202,7 +209,43 @@ fn load(id: &str, write: bool) -> Result<Session> {
     })
 }
 
-pub fn list() -> Result<Vec<(u64, String, usize, String)>> {
+type Summary = (u64, String, usize, String);
+fn summary(id: &str, project: &std::path::Path) -> Result<Summary> {
+    let mut reader = BufReader::new(open(id, false)?.take(MAX + 1));
+    let mut line = Vec::new();
+    reader.read_until(b'\n', &mut line).map_err(|_| IO)?;
+    let meta: Meta = serde_json::from_slice(&line).map_err(|_| BAD)?;
+    if meta.id != id || meta.version != 1 || meta.cwd != project {
+        return Err(BAD);
+    }
+    let mut count = 0;
+    let mut last = 0;
+    let mut title = String::new();
+    loop {
+        line.clear();
+        reader.read_until(b'\n', &mut line).map_err(|_| IO)?;
+        if !line.ends_with(b"\n") {
+            break;
+        }
+        let pair: Pair = serde_json::from_slice(&line).map_err(|_| BAD)?;
+        if count == 0 {
+            title = pair
+                .question
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(48)
+                .collect();
+        }
+        count += 1;
+        last = pair.at;
+    }
+    if count == 0 {
+        return Err(BAD);
+    }
+    Ok((last, id.into(), count, title))
+}
+pub fn list() -> Result<Vec<Summary>> {
+    let project = cwd()?;
     let folder = dir()?;
     if !folder.exists() {
         return Ok(vec![]);
@@ -216,19 +259,8 @@ pub fn list() -> Result<Vec<(u64, String, usize, String)>> {
         let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        if let Ok(s) = load(id, false) {
-            let summary = s.pairs[0]
-                .question
-                .chars()
-                .filter(|c| !c.is_control())
-                .take(48)
-                .collect();
-            entries.push((
-                s.pairs.last().unwrap().at,
-                id.to_owned(),
-                s.pairs.len(),
-                summary,
-            ));
+        if let Ok(entry) = summary(id, &project) {
+            entries.push(entry);
         }
     }
     entries.sort_by(|a, b| b.cmp(a));
@@ -248,7 +280,7 @@ impl Session {
             Some(id) => id.to_owned(),
             None => Self::latest()?,
         };
-        load(&id, true)
+        load(&id)
     }
     pub fn id(&self) -> &str {
         self.log.as_ref().map_or("(new)", |l| l.meta.id.as_str())
@@ -292,8 +324,57 @@ impl Session {
                 eprintln!("Session: {}", self.id());
             }
             append(&mut self.log.as_mut().unwrap().file, &pair)?;
+        } else {
+            let size = pair.question.len() + pair.answer.len() + std::mem::size_of::<Pair>();
+            if self.memory_bytes + size > MAX as usize {
+                return Err("Memory session full; start a new chat");
+            }
+            self.memory_bytes += size;
         }
         self.pairs.push(pair);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn history_suffix_property() {
+        let mut s = Session::default();
+        for i in 1..50 {
+            s.remember(
+                "蓝".repeat(i),
+                "x".repeat(2 * i),
+                Usage::default(),
+                false,
+                ("", ""),
+            )
+            .unwrap();
+        }
+        for budget in 0..3000 {
+            let selected = s.context(budget);
+            let cost: usize = selected.iter().map(Pair::cost).sum();
+            assert!(cost <= budget);
+            let omitted = s.pairs.len() - selected.len();
+            if omitted > 0 {
+                assert!(s.pairs[omitted - 1].cost() + cost > budget);
+            }
+            assert_eq!(selected.as_ptr(), s.pairs[omitted..].as_ptr());
+        }
+    }
+    #[test]
+    fn usage_saturates() {
+        let mut u = Usage::default();
+        u.record(Some(u64::MAX));
+        u.record(Some(1));
+        u.record(None);
+        assert_eq!((u.tokens, u.missing), (u64::MAX, 1));
+    }
+    #[test]
+    fn rejects_path_ids() {
+        for s in ["../x", "s-123456789012345/", "s-123456789012345.", ""] {
+            assert!(!valid(s));
+        }
     }
 }

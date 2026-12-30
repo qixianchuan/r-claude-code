@@ -1,0 +1,22 @@
+version: '1.0'
+name: rcc-checks
+displayName: 'Rust CLI checks'
+triggers:
+  push:
+    - matchType: PRECISE
+      branch: master
+stages:
+  - stage:
+      name: verify
+      displayName: 'Format, Clippy and regression'
+      failFast: true
+      steps:
+        - step: build@python
+          name: rust_checks
+          displayName: 'Rust stable + Python'
+          pythonVersion: '3.12'
+          commands:
+            - set -eu
+            - command -v cargo
+            - rustc -Vv
+            - python3 scripts/verify.py

@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.1.0-rc.4**。支持交互式多轮对话、会话恢复、Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.1.0-rc.5**。支持交互式多轮对话、会话恢复、Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -34,6 +34,8 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 ## 询问模型
 
+先运行 `rcc doctor`（本地构建使用 `.\target\release\rcc.exe doctor`）。自检只检查目录存在与配置格式，不联网、不打印密钥或服务地址，不验证账号可用性。退出码 2 表示存在配置或目录问题。交互中也可以使用 `/doctor`。
+
 通过环境安全注入 `OPENAI_API_KEY`，设置 `OPENAI_MODEL` 为服务支持的模型 ID。`OPENAI_BASE_URL` 默认为 `https://api.openai.com/v1`，程序追加 `/chat/completions`。可指定可信 HTTPS 地址或本机回环 IP 的 HTTP 地址。客户端不跟随重定向、不读取系统代理。只支持单选 SSE，要求 `finish_reason` 和 `[DONE]`；完整校验后一次打印答案。
 
 ```powershell
@@ -61,13 +63,16 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 |---|---|
 |`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
 |`/history`|查看当前会话成功问答中的用户输入|
+|`/doctor`|离线检查本地目录和环境变量|
 |`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
 |`/clear`|从空白对话开始并清除文件权限，保留原日志|
 |`/usage`|显示已上报的 token 合计、缺失用量的请求数、下轮可发送的历史问答数|
 
 **隐私**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统为 `$HOME/.rcc/sessions`）。记录目录、模型、服务地址、时间、完整问题与最终答案、用量。问答可能包含代码和私密信息。工具结果和授权不单独存入日志；恢复后问答会再次发给模型。`--no-save` 仅保留内存对话，不影响文件修改检查点。日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
 
-`--history-budget` 默认 8192，按每对问答 UTF-8 字节数除以 3 向上取整再加 8 粗估，保留最近连续完整问答。仅限制旧问答，不包括当前问题或当前轮工具数据。单日志上限 16 MiB。交互模式请求 `stream_options.include_usage`，需要服务支持该参数；没有回传 `usage.total_tokens` 的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
+`--history-budget` 默认 8192，按每对问答 UTF-8 字节数除以 3 向上取整再加 8 粗估，保留最近连续完整问答。仅限制旧问答，不包括当前问题或当前轮工具数据。单日志上限 16 MiB，内存模式对问答文本与结构大小之和也设置 16 MiB 限制。交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时，在 PowerShell 设置 `$env:RCC_INCLUDE_USAGE='0'`。没有回传 `usage.total_tokens` 的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
+
+交互终端高亮 Markdown 标题和围栏代码块；设置 `NO_COLOR` 或重定向输出可保留纯文本。HTTP 错误显示状态码和排查方向，不输出响应体，也不自动重试。
 
 ### 可选：共享项目或子目录
 
@@ -110,6 +115,8 @@ $id = Read-Host '输入 Checkpoint 编号'
 检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。请保护此目录；清理后相应恢复功能失效。仅在可信且稳定的目录使用，避免其他程序同时修改。最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[编辑设计与验收](docs/10-edit.md)。
 
 ## 回归测试
+
+安装 Rust stable（含 rustfmt、clippy）及 Python 3.12，运行 `python scripts/verify.py` 可统一执行检查和两种构建的回归。可选覆盖率：先运行 `rustup component add llvm-tools-preview`，再执行 `python scripts/coverage.py`。Windows x64 候选包：`python scripts/package.py`，产物位于 `target/dist/`。解压后直接运行 `rcc.exe demo`。详见[质量与发布记录](docs/12-quality.md)。
 
 ```sh
 cargo fmt --check

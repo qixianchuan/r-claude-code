@@ -99,7 +99,12 @@ pub fn start(args: &[String]) -> Result<()> {
             let words = trimmed.split_whitespace().collect::<Vec<_>>();
             match words.as_slice() {
                 ["/exit"] => break,
-                ["/help"] => println!("{HELP}"),
+                ["/help"] => println!(
+                    "{HELP}\n/doctor  Check local configuration without contacting the model"
+                ),
+                ["/doctor"] => {
+                    crate::config::doctor();
+                }
                 ["/history"] => {
                     for (i, p) in current.pairs.iter().enumerate() {
                         print_safe(&format!("{}: {}", i + 1, p.question));
@@ -149,8 +154,7 @@ pub fn start(args: &[String]) -> Result<()> {
             }
             continue;
         }
-        let provider =
-            Provider::from_env().ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
+        let provider = Provider::from_env()?;
         current.verify(provider.identity())?;
         let mut usage = Usage::default();
         let past = current.context(budget);
@@ -160,10 +164,10 @@ pub fn start(args: &[String]) -> Result<()> {
         let run = ask(&question, &options, &provider, past, Some(&mut usage))?;
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {
-                print_safe(&answer);
+                crate::terminal::answer(&answer);
                 current.remember(question, answer, usage, save, provider.identity())?;
             }
-            (status, _) => eprintln!("{status:?}; turn not saved"),
+            (status, _) => eprintln!("{status}; turn not saved"),
         }
     }
     Ok(())

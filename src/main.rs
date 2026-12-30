@@ -1,10 +1,13 @@
+mod config;
 mod edit;
 mod files;
+mod permissions;
 mod provider;
 mod repl;
 mod search;
 mod session;
 mod stream;
+mod terminal;
 mod tools;
 use rcc::{Call, Kind, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
 use std::process::ExitCode;
@@ -47,64 +50,18 @@ fn demo() -> Run {
 }
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
-    let provider = provider::Provider::from_env()
-        .ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
+    let provider = provider::Provider::from_env()?;
     ask(prompt, options, &provider, &[], None)
 }
 
 fn ask(
     prompt: &str,
     options: &[String],
-    provider: &provider::Provider,
+    provider: &impl provider::ChatProvider,
     past: &[session::Pair],
     mut usage: Option<&mut session::Usage>,
 ) -> Result<Run, &'static str> {
-    let mut root = None;
-    let mut editable = None;
-    let mut names = Vec::new();
-    let (mut project, mut trace) = (false, false);
-    let mut args = options.iter();
-    while let Some(flag) = args.next() {
-        match flag.as_str() {
-            "--root" if root.is_none() => {
-                root = Some(std::path::Path::new(args.next().ok_or(USAGE)?))
-            }
-            "--allow-read" => names.push(args.next().ok_or(USAGE)?.clone()),
-            "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
-            "--share-project" if !project => project = true,
-            "--trace-tools" => trace = true,
-            _ => return Err(USAGE),
-        }
-    }
-    let target = if let Some(name) = editable {
-        if project || !names.is_empty() {
-            return Err(USAGE);
-        }
-        Some(edit::Target::new(root.ok_or(USAGE)?, name)?)
-    } else {
-        None
-    };
-    let files = match (root, project) {
-        _ if target.is_some() => {
-            let t = target.as_ref().unwrap();
-            let mut files = files::Files::new();
-            if let Some(text) = t.read()? {
-                files.insert(t.name.clone(), text);
-            }
-            files
-        }
-        (Some(dir), true) if names.is_empty() => files::project(dir)?,
-        (Some(dir), false) => files::snapshot(dir, names).ok_or("Read authorization rejected")?,
-        (None, false) if names.is_empty() => files::Files::new(),
-        _ => return Err(USAGE),
-    };
-    let registry = std::cell::RefCell::new(tools::Registry {
-        files,
-        project,
-        trace,
-        target,
-        read_first: false,
-    });
+    let registry = std::cell::RefCell::new(permissions::registry(options)?);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -133,7 +90,7 @@ fn ask(
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--resume [ID] | --no-save] [--history-budget N] [file options]
-       rcc sessions | rcc --resume [ID]
+       rcc sessions | rcc --resume [ID] | rcc doctor
        rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project | --allow-edit FILE)]
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
@@ -180,6 +137,13 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd] if cmd == "doctor" => {
+            return if config::doctor() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(2)
+            };
+        }
         [cmd, ..] if matches!(cmd.as_str(), "edit" | "write" | "restore") => {
             return match edit::local(&args) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -226,13 +190,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         (status, _) => {
-            eprintln!("{status:?}");
-            ExitCode::from(match status {
-                Status::Limit => 4,
-                Status::Cancelled => 130,
-                Status::RequestFailed => 5,
-                _ => 3,
-            })
+            eprintln!("{status}");
+            ExitCode::from(status.exit_code())
         }
     }
 }

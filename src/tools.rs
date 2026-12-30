@@ -39,6 +39,20 @@ impl Tool for Kind {
     }
 }
 
+enum Modification {
+    Edit(Edit),
+    Write(Create),
+}
+impl Modification {
+    fn parse(k: Kind, raw: &str) -> Option<Self> {
+        match k {
+            Kind::Edit => serde_json::from_str(raw).ok().map(Self::Edit),
+            Kind::Write => serde_json::from_str(raw).ok().map(Self::Write),
+            _ => None,
+        }
+    }
+}
+
 pub fn parse(name: &str, args: &str) -> Option<(Kind, String)> {
     let kind = REGISTRY.into_iter().find(|k| k.name() == name)?;
     #[derive(serde::Deserialize)]
@@ -57,12 +71,8 @@ pub fn parse(name: &str, args: &str) -> Option<(Kind, String)> {
     let arg = match kind {
         Kind::Read => serde_json::from_str::<ReadArgs>(args).ok()?.file_path,
         Kind::Glob | Kind::Grep => serde_json::from_str::<SearchArgs>(args).ok()?.pattern,
-        Kind::Edit => {
-            serde_json::from_str::<Edit>(args).ok()?;
-            return Some((kind, args.into()));
-        }
-        Kind::Write => {
-            serde_json::from_str::<Create>(args).ok()?;
+        Kind::Edit | Kind::Write => {
+            Modification::parse(kind, args)?;
             return Some((kind, args.into()));
         }
     };
@@ -149,18 +159,14 @@ impl Registry {
             return Err("Tool denied");
         }
         let target = self.target.as_ref().ok_or("No target")?;
-        let plan = match call.tool {
-            Kind::Edit if self.read_first => Plan::edit(
-                target,
-                self.files[&target.name].clone(),
-                serde_json::from_str(&call.argument).map_err(|_| "Invalid edit")?,
-            )?,
-            Kind::Write => Plan::create(
-                target,
-                serde_json::from_str(&call.argument).map_err(|_| "Invalid write")?,
-            )?,
-            _ => return Err("Read the authorized file first"),
-        };
+        let plan =
+            match Modification::parse(call.tool, &call.argument).ok_or("Invalid modification")? {
+                Modification::Edit(args) if self.read_first => {
+                    Plan::edit(target, self.files[&target.name].clone(), args)?
+                }
+                Modification::Write(args) => Plan::create(target, args)?,
+                _ => return Err("Read the authorized file first"),
+            };
         plan.apply(false)?;
         self.files.insert(target.name.clone(), plan.after.unwrap());
         self.read_first = false;

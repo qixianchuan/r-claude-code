@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WIN = os.name == 'nt'
 PROFILE = 'release' if os.environ.get('RCC_TEST_RELEASE') == '1' else 'debug'
-BIN = Path(__file__).resolve().parents[1] / 'target' / PROFILE / ('rcc.exe' if WIN else 'rcc')
+BIN = Path(__file__).resolve().parents[1] / os.environ.get('CARGO_TARGET_DIR','target') / PROFILE / ('rcc.exe' if WIN else 'rcc')
 KEY = 'test-only-sentinel'
 
 
@@ -258,6 +258,43 @@ class Contracts(unittest.TestCase):
         first, second, third=self.server.requests
         self.assertEqual(second[2]['messages'][-1]['content'],'a.txt')
         self.assertEqual(third[2]['messages'][-1]['content'],'蓝色')
+
+    def test_offline_doctor(self):
+        for command in [[BIN,'doctor'],[BIN,'--no-save']]:
+            p=subprocess.run(command,env=self.env,input=b'/doctor\n/exit\n',capture_output=True,check=True,timeout=5)
+            self.assertIn(b'configuration=ok',p.stdout)
+            self.assertNotIn(KEY.encode(),p.stdout+p.stderr)
+            self.assertNotIn(self.env['OPENAI_BASE_URL'].encode(),p.stdout+p.stderr)
+        self.assertFalse(self.server.requests)
+
+    def test_invalid_doctor(self):
+        for k,v in [('OPENAI_API_KEY',''),('OPENAI_MODEL',''),('RCC_INCLUDE_USAGE','false')]:
+            p=subprocess.run([BIN,'doctor'],env={**self.env,k:v},capture_output=True,timeout=5)
+            self.assertEqual(p.returncode,2)
+            self.assertIn(k.encode(),p.stdout)
+            self.assertNotIn(KEY.encode(),p.stdout+p.stderr)
+
+    def test_no_usage_option(self):
+        self.server.responses=[(200,ANSWER)]
+        p=subprocess.run([BIN,'--no-save'],env={**self.env,'RCC_INCLUDE_USAGE':'0'},
+                         input=b'hello\n/usage\n',capture_output=True,check=True,timeout=5)
+        self.assertNotIn('stream_options',self.server.requests[0][2])
+        self.assertIn(b'missing_requests=1',p.stdout)
+
+    def test_http_diagnostic(self):
+        for code in [400,401,403,422,429,503]:
+            self.server.responses=[(code,b'private-response')]
+            p=self.invoke()
+            self.assertEqual(p.returncode,5)
+            self.assertIn(f'HTTP {code}'.encode(),p.stderr)
+            self.assertNotIn(b'private-response',p.stderr)
+        self.assertEqual(len(self.server.requests),6)
+
+    def test_markdown_pipe(self):
+        answer='# Header\n```rust\nfn main() {}\n```'
+        self.server.responses=[(200,event(dict(content=answer),'stop')+DONE)]
+        p=subprocess.run([BIN,'--no-save'],env=self.env,input=b'hello\n',capture_output=True,timeout=5)
+        self.assertEqual(p.stdout,(answer+'\n').encode())
 
     def test_a08_cancel(self):
         self.server.responses = [(200, None)]

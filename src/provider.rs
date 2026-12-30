@@ -1,62 +1,47 @@
+use crate::config::Config;
 use crate::{
     stream::Stream,
     tools::{Registry, Tool},
 };
 use rcc::{Message, Outcome, Status, Turn};
-use reqwest::{Client, Url, redirect::Policy};
+use reqwest::{Client, redirect::Policy};
 use serde_json::{Value, json};
-use std::{env, net::IpAddr, time::Duration};
+use std::time::Duration;
+
+pub trait ChatProvider {
+    async fn request(
+        &self,
+        history: &[Message],
+        registry: &Registry,
+        past: &[crate::session::Pair],
+        usage: Option<&mut crate::session::Usage>,
+    ) -> Result<Turn, Status>;
+}
 
 pub struct Provider {
     client: Client,
-    endpoint: Url,
-    model: String,
-    key: String,
+    config: Config,
 }
 
 impl Provider {
-    pub fn from_env() -> Option<Self> {
-        let base = match env::var("OPENAI_BASE_URL") {
-            Ok(base) if !base.trim().is_empty() => base,
-            Err(env::VarError::NotPresent) => "https://api.openai.com/v1".into(),
-            _ => return None,
-        };
-        let endpoint =
-            Url::parse(&format!("{}/chat/completions", base.trim_end_matches('/'))).ok()?;
-        let host = endpoint.host_str()?.trim_matches(['[', ']']);
-        let local = host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
-        if !(endpoint.scheme() == "https" || endpoint.scheme() == "http" && local)
-            || endpoint.query().is_some()
-            || endpoint.fragment().is_some()
-            || !endpoint.username().is_empty()
-            || endpoint.password().is_some()
-        {
-            return None;
-        }
-        let key = env::var("OPENAI_API_KEY").ok()?;
-        let model = env::var("OPENAI_MODEL").ok()?;
-        if key.trim().is_empty() || model.trim().is_empty() {
-            return None;
-        }
+    pub fn from_env() -> Result<Self, &'static str> {
+        let config = Config::load()?;
         let client = Client::builder()
             .redirect(Policy::none())
             .no_proxy()
             .timeout(Duration::from_secs(90))
             .build()
-            .ok()?;
-        Some(Self {
-            client,
-            endpoint,
-            key,
-            model,
-        })
+            .map_err(|_| "Cannot initialize HTTP client")?;
+        Ok(Self { client, config })
     }
 
     pub fn identity(&self) -> (&str, &str) {
-        (self.endpoint.as_str(), &self.model)
+        (self.config.endpoint.as_str(), &self.config.model)
     }
+}
 
-    pub async fn request(
+impl ChatProvider for Provider {
+    async fn request(
         &self,
         history: &[Message],
         registry: &Registry,
@@ -97,8 +82,8 @@ impl Provider {
                 }
             }
         }
-        let mut body: Value = json!({"model":self.model,"messages":messages,"stream":true});
-        if usage.is_some() {
+        let mut body: Value = json!({"model":self.config.model,"messages":messages,"stream":true});
+        if usage.is_some() && self.config.include_usage {
             body["stream_options"] = json!({"include_usage":true});
         }
         let schemas = registry.schemas();
@@ -107,17 +92,17 @@ impl Provider {
         }
         let mut response = self
             .client
-            .post(self.endpoint.clone())
-            .bearer_auth(&self.key)
+            .post(self.config.endpoint.clone())
+            .bearer_auth(&self.config.key)
             .json(&body)
             .send()
             .await
-            .map_err(|_| Status::RequestFailed)?;
+            .map_err(transport_error)?;
         if !response.status().is_success() {
-            return Err(Status::RequestFailed);
+            return Err(Status::Http(response.status().as_u16()));
         }
         let mut stream = Stream::default();
-        while let Some(bytes) = response.chunk().await.map_err(|_| Status::RequestFailed)? {
+        while let Some(bytes) = response.chunk().await.map_err(transport_error)? {
             if let Some(turn) = stream.push(&bytes)? {
                 if let Some(counter) = usage {
                     counter.record(stream.tokens);
@@ -126,5 +111,13 @@ impl Provider {
             }
         }
         Err(Status::ProtocolError)
+    }
+}
+
+fn transport_error(error: reqwest::Error) -> Status {
+    if error.is_timeout() {
+        Status::Timeout
+    } else {
+        Status::RequestFailed
     }
 }
