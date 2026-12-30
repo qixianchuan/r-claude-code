@@ -1,6 +1,6 @@
 # 当前未结事项
 
-基于 `0.3.0`，本表为当前未结事项唯一清单。早期学习笔记和审查报告保留当时结论。修复时以问题编号、证据、回归测试和提交更新本表及[审查索引](review/00-index.md)。
+基于 `0.3.1`，本表为当前未结事项唯一清单。早期学习笔记和审查报告保留当时结论。修复时以问题编号、证据、回归测试和提交更新本表及[审查索引](review/00-index.md)。
 
 |编号|优先级|剩余边界与关闭条件|
 |---|---|---|
@@ -14,6 +14,6 @@
 |TERM-01|P2|增强输入按字节限制；F2 模式逐键粘贴可能保留前缀。需实机复核中文输入法、窄屏和跨终端显示。|
 |SH-01|扩展前|Shell v0 仅支持单条前台命令、六位确认、无沙箱；不能与文件授权组合、不流式显示/不后台运行、stdin 为 null；非零退出返回 `Content(exit_code)`；输出排空不设总量上限（仅每流保留 32 KiB）；Unix 分支未实测（归 REL-01）。扩展前需单独设计沙箱、后台与会话命令和输出预算。|
 |PERM-03|扩展前|权限规则文件（`--rules FILE`、`--trust-rules DIR`、用户级 `~/.rcc/rules.json`、审计 `--rules-audit FILE`，见 [29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[33](33-user-rules.md)、[35](35-rules-audit.md)）已支持参数级 glob、`Glob`/`Grep` 实际候选文件路径过滤、项目/用户来源、三来源最严格合并与调用级审计 JSONL（写失败闭合）。仍不支持隐式项目规则自动发现、`allow-always` 交互记忆、规则命中来源/审批结果/执行结果审计、审计轮转/跨进程锁、用户规则禁用开关或跨会话信任持久化；`Read` 路径 deny 不会自动扩大为 Glob/Grep 过滤；Shell 不解析语法、Mcp 只匹配工具名不匹配参数；`ask` 仅支持 Edit/Write/Shell/Mcp；规则文件每条问题重新读取。扩展前需设计统一来源/审计事件、更细粒度匹配与交互记忆。|
-|CTX-01|扩展前|本地压缩为固定结构模板 + 截断摘录，不是语义摘要：`Completed` / `Blocked` 标 `not inferred`、`Relevant Files` 标 `not tracked locally`；`/context` 百分比为本地估算且 60%/80% 只提示不自动压缩；未实现旧工具输出 prune、模型摘要或摘要增量合并。扩展前需 opt-in 设计费用与失败回退。|
+|CTX-01|扩展前|`0.3.1` 已落地压缩摘录的用户原话优先逐字（Details 段 `Q` 上限 256 token，不随选择器 `cap` 缩到 4；极小预算放不下时回退旧 `cap` 摘录且不宣称逐字；答案仍截断；见 [42](42-compact-user-words.md)）。剩余：本地压缩仍为固定结构模板 + 截断摘录，不是语义摘要：`Completed` / `Blocked` 标 `not inferred`、`Relevant Files` 标 `not tracked locally`；`/context` 百分比为本地估算且 60%/80% 只提示不自动压缩；未实现旧工具输出 prune、模型摘要或摘要增量合并；`Objective` 段与第一个 `Q` 重复，短问答下会让选择器因摘录比原文大而拒绝压缩（正确但浪费预算），留 [41](41-roadmap.md) 的 L12 级联统一处理。扩展前需 opt-in 设计费用与失败回退。|
 |HOOK-02|扩展前|Hooks v0.3（见 [26](26-hooks-v0.md)、[32](32-hooks-stdin-timeout.md)、[36](36-hook-input-rewrite.md)、[38](38-hook-total-timeout.md)）已支持 `PreToolUse` / `PostToolUse` / `Stop`、显式 `--trust-hooks DIR`、stdin 事件 JSON（字段上限 3800 字符、整体 ≤16 KiB；环境变量 payload 仍 1024 字符）、单 hook `timeout_ms`（100..30000，默认 5000）、顶层可选链总预算 `total_timeout_ms`（100..300000，单次 Pre/Post/Stop 链有效，Pre/Stop fail-closed、Post 单条告警并停止该 tool 后续 hook）以及 `PreToolUse` `updated_input` 同工具参数改写（改写后重新走 `tools::parse`/权限/审计/审批，非法则整批阻断）。仍不支持异步 hooks、跨同批多调用/跨事件共享的总预算、额外事件或 UI 开关；`PreToolUse` 失败关闭会整批跳过只读调用且同步执行，Ctrl+C 要等当前 hook 批次/单 hook 超时/链预算；stdin 超长字段截断无标记；多改写 last-wins 且后续 hook 事件输入不链式更新；`PostToolUse`/`Stop` 的 `updated_input` 被忽略；Unix 分支归 REL-01。扩展前需先设计异步/跨批总预算、改写冲突策略与更多事件。|
 |SUBAGENT-01|扩展前|只读同步子代理 v0 固定内层 4 轮预算；每次调用克隆父只读文件快照（内存复制）；`0.2.16` 起子请求 token 与缺失计数计入父 `/usage` 与持久化 Pair（见 [37](37-subagent-usage.md)），但无流式预览、不注入父 `RCC.md`/不运行项目 Hooks、不拆分输入/输出 token；不支持后台/异步/并发/worktree、模型或工具子集选择、`description` 字段或结构化返回；仅工具级只读约束而非 OS/进程隔离，子工具执行中取消在下一检查点生效；Windows 已实测，Unix 归 REL-01。扩展前需设计异步任务/成本明细与隔离语义。|

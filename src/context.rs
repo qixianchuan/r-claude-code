@@ -60,15 +60,28 @@ fn snippet(s: &str, tokens: usize) -> String {
     format!("{}{}", short, if short.len() < s.len() { "…" } else { "" })
 }
 
+/// User words are the only direct carrier of intent, so the excerpt never shrinks
+/// them to buy coverage; answers, which are compressible, still follow `cap`.
+const USER_WORDS: usize = 256;
+
 fn render_compact(pairs: &[Pair], indices: &[usize], cap: usize) -> String {
+    render_compact_with_q(pairs, indices, cap, USER_WORDS)
+}
+
+fn render_compact_with_q(pairs: &[Pair], indices: &[usize], cap: usize, q_limit: usize) -> String {
     let objective = snippet(&pairs[indices[0]].question, cap);
     let active = snippet(&pairs[pairs.len() - 1].question, cap.min(12));
+    let verbatim_note = if q_limit >= USER_WORDS {
+        "; user words verbatim"
+    } else {
+        ""
+    };
     let mut out = format!(
-        "History summary (local excerpts only; incomplete; no model call):\nObjective: {objective}\nDetails:\n"
+        "History summary (local excerpts only; incomplete; no model call{verbatim_note}):\nObjective: {objective}\nDetails:\n"
     );
     for &index in indices {
         let p = &pairs[index];
-        let q = snippet(&p.question, cap);
+        let q = snippet(&p.question, q_limit);
         let a = snippet(&p.answer, cap);
         out.push_str(&format!("- Q: {q}\n  A: {a}\n"));
     }
@@ -142,27 +155,38 @@ impl History<'_> {
             return fallback;
         }
         let separator_cost = estimate(SEPARATOR);
-        let mut best: Option<(String, usize)> = None;
-        for cap in [32usize, 16, 8, 4] {
-            let mut selected: Vec<usize> = Vec::new();
-            for index in (0..split).rev().take(16) {
-                selected.push(index);
-                let mut chronological = selected.clone();
-                chronological.reverse();
-                let excerpt = render_compact(self.pairs, &chronological, cap);
-                if estimate(&excerpt) + separator_cost > room {
-                    selected.pop();
-                    break;
-                }
-                let count = chronological.len();
-                if best
-                    .as_ref()
-                    .is_none_or(|(_, best_count)| count > *best_count)
-                {
-                    best = Some((excerpt, count));
+        let find = |verbatim: bool| -> Option<(String, usize)> {
+            let mut best: Option<(String, usize)> = None;
+            for cap in [32usize, 16, 8, 4] {
+                let mut selected: Vec<usize> = Vec::new();
+                for index in (0..split).rev().take(16) {
+                    selected.push(index);
+                    let mut chronological = selected.clone();
+                    chronological.reverse();
+                    let excerpt = if verbatim {
+                        render_compact(self.pairs, &chronological, cap)
+                    } else {
+                        render_compact_with_q(self.pairs, &chronological, cap, cap)
+                    };
+                    if estimate(&excerpt) + separator_cost > room {
+                        selected.pop();
+                        break;
+                    }
+                    let count = chronological.len();
+                    if best
+                        .as_ref()
+                        .is_none_or(|(_, best_count)| count > *best_count)
+                    {
+                        best = Some((excerpt, count));
+                    }
                 }
             }
-        }
+            best
+        };
+        // Prefer whole user words; only when even one verbatim excerpt cannot fit
+        // the remaining room (very tight history budgets) fall back to the legacy
+        // cap-following excerpt rather than dropping compaction entirely.
+        let best = find(true).or_else(|| find(false));
         let Some((excerpt, count)) = best else {
             return fallback;
         };
@@ -349,5 +373,83 @@ mod tests {
                 assert_eq!(result.unwrap().shortened, 1);
             }
         }
+    }
+    fn pair(q: &str, a: &str) -> Pair {
+        serde_json::from_value(
+            json!({"question": q, "answer": a, "usage": {"tokens": 0, "missing": 0}, "at": 1}),
+        )
+        .unwrap()
+    }
+    #[test]
+    fn compact_keeps_user_words_whole() {
+        let q = "请把 src/session.rs 里的 retry_save 改成失败时不推进 persisted，并补一个测试覆盖 log 为 None 但 persisted 大于零的情况";
+        // Far longer than the old shared cap of 32 tokens, well under USER_WORDS.
+        assert!(estimate(q) > 32 && estimate(q) < USER_WORDS);
+        let pairs = [pair(q, &"答".repeat(400))];
+        // cap=4 is the tightest value the selector ever passes.
+        let out = render_compact(&pairs, &[0], 4);
+        assert!(
+            out.contains(&format!("- Q: {q}\n")),
+            "user words must survive verbatim"
+        );
+        assert!(!out.contains(&"答".repeat(400)), "answers still follow cap");
+        assert!(
+            out.contains(&format!("Objective: {}…", prefix(q, 4))),
+            "objective stays a short digest"
+        );
+    }
+    #[test]
+    fn compact_still_bounds_a_paste() {
+        let q = "贴".repeat(USER_WORDS * 2);
+        let out = render_compact(&[pair(&q, "a")], &[0], 32);
+        let line = out.lines().find(|l| l.starts_with("- Q: ")).unwrap();
+        assert!(line.ends_with('…'));
+        assert_eq!(
+            estimate(line.trim_start_matches("- Q: ").trim_end_matches('…')),
+            USER_WORDS
+        );
+    }
+    #[test]
+    fn selector_covers_every_compressible_pair_with_whole_words() {
+        // Six compressible pairs: a 100-token question and a 300-token answer each.
+        let pairs: Vec<Pair> = (0..8)
+            .map(|i| pair(&format!("{i}{}", "问".repeat(99)), &"答".repeat(300)))
+            .collect();
+        let history = History {
+            pairs: &pairs,
+            budget: 4096,
+            compact: true,
+        };
+        let s = history.select(8192);
+        let excerpt = s.excerpt.expect("compact mode must produce an excerpt");
+        assert_eq!(s.count, 6, "coverage is still maximised");
+        for i in 0..6 {
+            assert!(
+                excerpt.contains(&format!("- Q: {i}{}", "问".repeat(99))),
+                "pair {i} lost its user words"
+            );
+        }
+    }
+    #[test]
+    fn selector_falls_back_to_legacy_excerpt_only_when_whole_words_do_not_fit() {
+        let pairs = [
+            pair(&"a".repeat(1500), "蓝"),
+            pair("b", "蓝"),
+            pair("c", "蓝"),
+        ];
+        let history = History {
+            pairs: &pairs,
+            budget: 150,
+            compact: false,
+        };
+        let s = history.select(8192);
+        let excerpt = s.excerpt.expect("tight overflow still compacts");
+        assert!(excerpt.contains("- Q: aaaa"));
+        assert!(!excerpt.contains("user words verbatim"));
+        assert!(
+            !excerpt.contains(&"a".repeat(USER_WORDS)),
+            "legacy fallback must shrink Q when 256 tokens cannot fit"
+        );
+        assert_eq!(s.count, 1);
     }
 }

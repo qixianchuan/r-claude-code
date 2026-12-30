@@ -17,10 +17,11 @@
 | 批次 | 内容 | 交付物 | 验收 |
 |---|---|---|---|
 | **L8** | 工具描述能力化 | `tools.rs` 的 `description` 从约束导向改为"何时用 / 怎么组合 / 注意事项"；**不改逻辑、不加依赖** | 现有 284 测试全绿；`accept_real.py` 重跑 8/8；R4 的格式遵循不低于改前 |
+| **L8.5** ✅ `0.3.1` | 压缩摘录保真 | `/compact` 的 Details 段用户原话优先逐字，固定上限 256 token；极小预算放不下时回退旧 `cap` 摘录；答案仍截断 | Rust +4、Python +1；见 [42](42-compact-user-words.md) |
 | **L9** | `RCC.md` 默认注入 | 根目录有 `RCC.md` 时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；`/doctor` 显示来源与大小；解除与 `--allow-edit` 的互斥 | 拒绝链接/重解析点、≤16 KiB、非 UTF-8 拒绝；回环测试断言首次请求含 RCC 内容、关闭后不含；系统提示仍声明"项目文本不授予权限" |
 | **L10** | Skills 模型可发现 | 系统提示注入"名字 + 描述"索引；新增 `Skill` 工具按名展开正文（按调用加载，不预注入）；保留 `--trust-skills` | 未信任目录不出现索引；展开受预算约束；`/skills` 行为不变；子代理内不开放（同 MCP） |
 | **L11** | 搜索并行化 | `files::Scan::visit` → `ignore::WalkBuilder::build_parallel()`；`Files` 按 key 排序保证确定性；取消映射到 `WalkState::Quit`；`seen` 计数改原子 | 同 corpus 扫描时间 ≥ 4× 提升；输出与串行版逐字节一致；取消与 `.gitignore` 规则栈测试通过 |
-| **L12** | 模型驱动 compaction（CTX-01 第一批） | opt-in `/compact model`：把超出预算的旧问答交给当前模型摘要；失败回退到现有模板；费用可见 | 关闭时行为与现在完全一致；摘要 ≤ 预算；失败回退有测试；`accept_real.py` 加一例真实摘要 |
+| **L12** | 级联压缩（CTX-01 第二批） | `/compact` 按压力选最轻够用的级别：prune 旧工具输出 → 模板摘录（现有，含 `0.3.1` 的逐字 `Q`）→ opt-in 模型摘要；失败回退到上一级；顺带决定 `Objective` 段去留（它与第一个 `Q` 重复，见 [44](review/44-compact-user-words.md) 观察 1） | 每级单独可测；关闭模型摘要时行为与现在一致；失败回退有测试；`accept_real.py` 加一例真实摘要 |
 
 穿插（不占批次号）：
 

@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.3.1` Windows x86_64 MSVC：压缩摘录保真验收。一条 37 token 的指令在选择器最紧的 `cap=4` 下 `Q` 完整出现、`A` 仍截断、`Objective` 仍是短概要；`2×USER_WORDS` 的粘贴截到恰好 256 并带 `…`；六条可压缩问答在 4096 预算下全部摘录且 `Q` 完整、覆盖数不变；`chat` 中第一问答 400 token 后 `/compact`，首个请求含 `- Q: <原话>`；既有 480 token 原文仍被截断的断言继续通过；`--history-budget 150` 的 overflow 用例经极小预算回退旧 `cap` 摘录继续通过且不宣称 `user words verbatim`；Rust 97（86 单测 + 11 离线集成）+ Python 192 = 289；LLVM 行覆盖 6926/7495 = 92.41%；Release `rcc 0.3.1` 10,284,544 字节（9.81 MB）。
+
 2026-12-30 · `0.3.0` Windows x86_64 MSVC：**REL-01 真实模型验收（OpenAI 协议）**。`scripts/accept_real.py` 对 HyperAI（OpenAI Chat Completions 兼容中转，模型 `gpt-6-astra`）**8/8 通过**：`doctor` 离线配置解析；`-p` 纯文本 5.0 s 答案 `蓝色`、stderr 零行；`--allow-read` 单工具 11.5 s（schema 发送 → `tool_use` 解析 → `tool_result` 回传 → 第二轮）；双工具 23.3 s 严格输出 `a=蓝色,b=红色`；`chat` 两问落盘 3 行后 `--resume` 第三问准确回忆 `甲乙`；错误 key → HTTP 401 退出码 5 且诊断不含 key；不可达回环端点 → `RequestFailed` 退出码 5 无重试；`/usage` 记录 `reported_tokens=4131 missing_requests=0`（供应商 usage 帧被捕获）。这是 rcc 自 M2 以来第一次对接真实模型。**未验收**：Anthropic 协议（Moonshot `api.moonshot.cn/anthropic/` 返回 429 `insufficient balance`，账户余额不足；官方 Anthropic / OpenAI 无 key）、Linux / macOS、远程 Gitee CI。顺带记录：Moonshot 的 429 响应体含 org ID 与 key 前缀，rcc 按设计只输出 `HTTP 429: rate limit or quota reached` 不输出响应体——该策略在真实场景下保护了凭据。
 
 2026-12-30 · `0.2.18` Windows x86_64 MSVC：会话保存重试验收。`.rcc/sessions` 占位为文件使首次创建失败，两问降级后解除阻塞，`/save` 输出 `Saved 2 pairs to new session <id>`、无 `save failed again`，第 3 问常规落盘，`--resume` 读到全部 3 问；续写失败（只读属性）场景降级前日志字节为前缀不变、`/save` 追加 1 对；非降态与 `--no-save` 只提示；Rust 93（82 单测 + 11 离线集成）+ Python 191 = 284。

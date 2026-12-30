@@ -346,6 +346,19 @@ class Session(unittest.TestCase):
         self.assertTrue(pairs[3]['compressed'])
         self.assertNotIn('compressed',pairs[4])
 
+    def test_compact_keeps_user_words_verbatim(self):
+        # ~37 estimated tokens: above the old 32-token cap, far below USER_WORDS.
+        words='请把 src/session.rs 里的 retry_save 改成失败时不推进 persisted，并补一个 log 为 None 的测试'
+        # A long answer makes compaction worthwhile; with short pairs the selector
+        # correctly declines because the excerpt would exceed the original.
+        self.server.responses[0]=(200,mock.event(dict(content='答'*400),'stop')+mock.DONE)
+        self.cli(text=f'{words}\nsecond\nthird\n/compact\nnext\n')
+        content=self.server.requests[3][2]['messages'][0]['content']
+        self.assertIn('History summary',content)
+        self.assertIn('user words verbatim',content)
+        self.assertIn(f'- Q: {words}\n',content)
+        self.assertNotIn('答'*400,content)
+
     def test_pair_optional_metadata(self):
         (self.root/'a.txt').write_text('x')
         self.server.responses=[(200,mock.read('a.txt')+mock.DONE),(200,mock.ANSWER)]
