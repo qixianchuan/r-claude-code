@@ -113,6 +113,11 @@ class Providers(unittest.TestCase):
         self.server.responses=[(200,START+finish('end_turn'))]
         self.assertEqual(self.run_cli('-p','hi',code=3)[0],'')
 
+    def test_no_new_blocks_after_message_delta(self):
+        late=event('message_delta',delta={},usage={'output_tokens':3})
+        self.server.responses=[(200,START+late+TEXT[len(START):])]
+        self.run_cli('-p','late',code=3)
+
     def test_timeout(self):
         self.env['RCC_TIMEOUT_SECONDS']='1'
         for provider in ['anthropic','openai']:

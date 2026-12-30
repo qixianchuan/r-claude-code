@@ -11,6 +11,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 const IO: &str = "Session storage unavailable";
 const BAD: &str = "Invalid or damaged session";
 const MAX: u64 = 16 * 1024 * 1024;
+const MAX_PAIRS: usize = 100_000;
+const PAIR_LIMIT: &str = "Session exceeds 100000 pairs; start a new session";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Usage {
@@ -227,7 +229,8 @@ fn load(id: &str) -> Result<Session> {
     }
     let writer = Log::lock(id)?;
     let file = open(id, false)?;
-    let observed = file.metadata().map_err(|_| IO)?.len();
+    let initial = file.metadata().map_err(|_| IO)?;
+    let observed = initial.len();
     if observed > MAX {
         return Err(BAD);
     }
@@ -245,16 +248,23 @@ fn load(id: &str) -> Result<Session> {
         if !line.ends_with(b"\n") {
             break;
         }
+        if pairs.len() >= MAX_PAIRS {
+            return Err(PAIR_LIMIT);
+        }
         pairs.push(serde_json::from_slice(&line).map_err(|_| BAD)?);
         committed += line.len() as u64;
     }
     if pairs.is_empty() {
         return Err(BAD);
     }
+    let latest = file.metadata().map_err(|_| IO)?;
+    if latest.len() != observed || latest.modified().ok() != initial.modified().ok() {
+        return Err("Session changed while loading");
+    }
     Ok(Session {
         memory_bytes: 0,
         log: Some(Log {
-            modified: file.metadata().map_err(|_| IO)?.modified().ok(),
+            modified: initial.modified().ok(),
             observed,
             committed,
             meta,
@@ -292,6 +302,9 @@ fn summary(id: &str, project: &std::path::Path) -> Result<Summary> {
                 .collect();
         }
         count += 1;
+        if count > MAX_PAIRS {
+            return Err(PAIR_LIMIT);
+        }
         last = pair.at;
     }
     if count == 0 {
@@ -367,6 +380,9 @@ impl Session {
         save: bool,
         identity: (&str, &str),
     ) -> Result<()> {
+        if self.pairs.len() >= MAX_PAIRS {
+            return Err(PAIR_LIMIT);
+        }
         let pair = Pair {
             question,
             answer,
@@ -389,6 +405,9 @@ impl Session {
         }
         self.pairs.push(pair);
         Ok(())
+    }
+    pub fn full(&self) -> bool {
+        self.pairs.len() >= MAX_PAIRS
     }
 }
 

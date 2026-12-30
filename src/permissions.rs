@@ -1,7 +1,10 @@
 use crate::{USAGE, edit::Target, files, tools::Registry};
 use std::path::Path;
 
-pub fn registry(options: &[String]) -> Result<Registry, &'static str> {
+pub fn registry(
+    options: &[String],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Registry, &'static str> {
     let mut root = None;
     let mut trust = false;
     let mut editable = None;
@@ -44,7 +47,7 @@ pub fn registry(options: &[String]) -> Result<Registry, &'static str> {
             target = Some(t);
             files
         }
-        (Some(dir), true, None, true) => files::project(dir)?,
+        (Some(dir), true, None, true) => files::project_until(dir, cancelled)?,
         (Some(dir), false, None, false) => {
             files::snapshot(dir, names).ok_or("Read authorization rejected")?
         }

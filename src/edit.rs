@@ -40,6 +40,7 @@ fn validate(text: &str) -> Result<()> {
 }
 
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Target {
     root: PathBuf,
     pub name: String,
@@ -103,7 +104,23 @@ impl Target {
     }
 }
 
+// Missing `before` is corruption. Only an explicit null represents a new file.
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Checkpoint {
+    target: Target,
+    #[serde(deserialize_with = "Option::<String>::deserialize")]
+    before: Option<String>,
+    after: String,
+    #[serde(default)]
+    operation: Option<Operation>,
+}
+#[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
+enum Operation {
+    Edit,
+    Create,
+}
+
 pub struct Plan {
     target: Target,
     before: Option<String>,
@@ -234,6 +251,18 @@ impl Plan {
         if !approved {
             return Err("Declined");
         }
+        // Serialize cooperating writers only during commit, never while waiting for approval.
+        let state = store()?.parent().ok_or(STORAGE)?.to_path_buf();
+        fs::create_dir_all(&state).map_err(|_| STORAGE)?;
+        let lock = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(state.join("commit.lock"))
+            .map_err(|_| STORAGE)?;
+        lock.try_lock()
+            .map_err(|_| "Another RCC commit is busy; preview again")?;
         self.check()?;
         let path = self.target.path()?;
         let staged = if let Some(content) = &self.after {
@@ -309,7 +338,17 @@ impl Plan {
             .rand_bytes(16)
             .tempfile_in(dir)
             .map_err(|_| STORAGE)?;
-        serde_json::to_writer(&mut file, self).map_err(|_| STORAGE)?;
+        let checkpoint = Checkpoint {
+            target: self.target.clone(),
+            before: self.before.clone(),
+            after: self.after.clone().ok_or(STORAGE)?,
+            operation: Some(if self.before.is_some() {
+                Operation::Edit
+            } else {
+                Operation::Create
+            }),
+        };
+        serde_json::to_writer(&mut file, &checkpoint).map_err(|_| STORAGE)?;
         file.as_file().sync_all().map_err(|_| STORAGE)?;
         let (_, path) = file.keep().map_err(|_| STORAGE)?;
         Ok((
@@ -324,14 +363,33 @@ impl Plan {
         {
             return Err(STORAGE);
         }
-        let f = fs::File::open(store()?.join(id)).map_err(|_| STORAGE)?;
-        let p: Plan = serde_json::from_reader(f.take(1024 * 1024)).map_err(|_| STORAGE)?;
-        if p.target.root != target.root || p.target.name != target.name || p.after.is_none() {
+        let path = store()?.join(id);
+        let info = path.symlink_metadata().map_err(|_| STORAGE)?;
+        if linked(&info) || !info.is_file() || info.len() > 1024 * 1024 {
             return Err(STORAGE);
+        }
+        let f = fs::File::open(path).map_err(|_| STORAGE)?;
+        let p: Checkpoint =
+            serde_json::from_reader(f.take(1024 * 1024 + 1)).map_err(|_| STORAGE)?;
+        let expected = if p.before.is_some() {
+            Operation::Edit
+        } else {
+            Operation::Create
+        };
+        if p.target.root != target.root
+            || p.target.name != target.name
+            || p.operation.is_some_and(|op| op != expected)
+            || p.before.as_ref() == Some(&p.after)
+        {
+            return Err(STORAGE);
+        }
+        validate(&p.after).map_err(|_| STORAGE)?;
+        if let Some(before) = &p.before {
+            validate(before).map_err(|_| STORAGE)?;
         }
         Ok(Self {
             target: target.clone(),
-            before: p.after,
+            before: Some(p.after),
             after: p.before,
         })
     }

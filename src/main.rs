@@ -89,6 +89,40 @@ impl Engine {
     }
 }
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+// Scoped workers borrow this task's snapshot. Cancel cooperatively and join before returning.
+fn interruptible<T: Send>(
+    runtime: &tokio::runtime::Runtime,
+    live: bool,
+    stop: &AtomicBool,
+    work: impl FnOnce() -> T + Send,
+) -> Option<T> {
+    let raw = if live {
+        editor::Raw::enter().ok()
+    } else {
+        None
+    };
+    std::thread::scope(|scope| {
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        let worker = scope.spawn(move || {
+            let _ = tx.send(work());
+        });
+        let result = runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _=tokio::signal::ctrl_c()=>(),
+                _=editor::cancel(),if raw.is_some()=>(),
+                result=&mut rx=>return result.ok(),
+            }
+            stop.store(true, Ordering::Relaxed);
+            rx.await.ok()
+        });
+        worker.join().ok()?;
+        result
+    })
+}
+
 fn ask(
     prompt: &str,
     options: &[String],
@@ -97,15 +131,32 @@ fn ask(
     mut usage: Option<&mut session::Usage>,
     live: bool,
 ) -> Result<Run, &'static str> {
-    let registry = std::cell::RefCell::new(permissions::registry(options)?);
     let Engine {
         runtime,
         provider,
         diagnostics,
     } = engine;
-    let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
-    use std::sync::atomic::{AtomicBool, Ordering};
     let stop = AtomicBool::new(false);
+    let setup = if options.iter().any(|s| s == "--share-project") {
+        let setup = interruptible(runtime, live, &stop, || {
+            if *diagnostics == events::Level::Trace {
+                eprintln!("snapshot.start");
+            }
+            permissions::registry(options, &|| stop.load(Ordering::Relaxed))
+        })
+        .ok_or("Scan worker failed")?;
+        if stop.load(Ordering::Relaxed) {
+            return Ok(Run {
+                status: Status::Cancelled,
+                history: vec![],
+            });
+        }
+        setup
+    } else {
+        permissions::registry(options, &|| false)
+    };
+    let registry = std::cell::RefCell::new(setup?);
+    let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     let run = try_run(
         prompt,
@@ -151,39 +202,9 @@ fn ask(
             {
                 registry.batch(calls, &stop)
             } else {
-                let _raw = if live {
-                    editor::Raw::enter().ok()
-                } else {
-                    None
-                };
-                std::thread::scope(|scope| {
-                    let (tx, mut rx) = tokio::sync::oneshot::channel();
-                    let registry = &mut *registry;
-                    let flag = &stop;
-                    let worker = scope.spawn(move || {
-                        let _ = tx.send(registry.batch(calls, flag));
-                    });
-                    let results = runtime.block_on(async {
-                        let outcome = tokio::select! {
-                            result=&mut rx=>Some(result),
-                            _=tokio::signal::ctrl_c()=>None,
-                            _=editor::cancel(), if _raw.is_some()=>None,
-                        };
-                        let result = match outcome {
-                            Some(r) => r,
-                            None => {
-                                stop.store(true, Ordering::Relaxed);
-                                rx.await
-                            }
-                        };
-                        result
-                            .unwrap_or_else(|_| calls.iter().map(|_| Outcome::Cancelled).collect())
-                    });
-                    if worker.join().is_err() {
-                        stop.store(true, Ordering::Relaxed);
-                    }
-                    results
-                })
+                let registry = &mut *registry;
+                interruptible(runtime, live, &stop, || registry.batch(calls, &stop))
+                    .unwrap_or_else(|| calls.iter().map(|_| Outcome::Cancelled).collect())
             };
             for (call, result) in calls.iter().zip(&results) {
                 events.tool(call, Some(result));

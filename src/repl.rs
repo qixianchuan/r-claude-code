@@ -274,6 +274,13 @@ pub fn start(args: &[String]) -> Result<u8> {
                 continue;
             }
         }
+        if current.full() {
+            if io::stdin().is_terminal() {
+                eprintln!("Session at 100000 pairs; use /clear");
+                continue;
+            }
+            return Err("Session at 100000 pairs; start a new session");
+        }
         let client = match &engine {
             Some(c) => c,
             None => engine.insert(Engine::new(&selected)?),

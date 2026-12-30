@@ -84,6 +84,46 @@ class Edit(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(),self.original)
         self.assertEqual(list(self.root.iterdir()),[self.file])
 
+    def test_damaged_checkpoint_cannot_turn_edit_into_delete(self):
+        checkpoint=self.apply(self.edit)
+        path=self.home/'.rcc/checkpoints'/checkpoint
+        saved=json.loads(path.read_bytes())
+        original=self.file.read_bytes()
+        for bad in [{k:v for k,v in saved.items() if k!='before'},dict(saved,before=None),
+                    dict(saved,before='a\0b'),dict(saved,before='x'*65537),dict(saved,unknown=True)]:
+            with self.subTest(keys=list(bad)):
+                path.write_bytes(json.dumps(bad).encode())
+                log,_=self.invoke(['restore','a.txt','--root',self.root,checkpoint],2)
+                self.assertNotIn('DELETE',log)
+                self.assertEqual(self.file.read_bytes(),original)
+
+    def test_legacy_checkpoints_require_explicit_before(self):
+        checkpoint=self.apply(self.edit)
+        path=self.home/'.rcc/checkpoints'/checkpoint
+        saved=json.loads(path.read_bytes())
+        legacy={k:saved[k] for k in ('target','before','after')}
+        path.write_bytes(json.dumps(legacy).encode())
+        self.invoke(['restore','a.txt','--root',self.root,checkpoint,'--apply'],approve=True)
+        self.assertEqual(self.file.read_bytes(),self.original)
+
+    def test_concurrent_rcc_commit_lock(self):
+        # A lock owned by another RCC instance must reject the commit before staging.
+        lock=self.home/'.rcc/commit.lock'
+        lock.parent.mkdir()
+        with lock.open('w+b') as stream:
+            stream.write(b'0')
+            stream.seek(0)
+            if mock.WIN:
+                import msvcrt
+                msvcrt.locking(stream.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(stream,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+            self.assertIn('busy',log)
+            self.assertEqual(self.file.read_bytes(),self.original)
+        self.apply(self.edit)
+
     def test_stale_approval(self):
         log,_=self.invoke(self.edit+['--apply'],2,True,lambda:self.file.write_bytes(b'external'))
         self.assertIn('changed',log)

@@ -101,6 +101,20 @@ class Session(unittest.TestCase):
         self.assertEqual(self.messages(),['two','蓝色','end'])
         self.assertEqual(len(self.log().read_bytes().splitlines()),4)
 
+    def test_many_short_pairs(self):
+        self.cli(text='first\n')
+        path=self.log()
+        header=path.read_bytes().splitlines(keepends=True)[0]
+        row=b'{"question":"q","answer":"a","at":1,"usage":{"tokens":0,"missing":0}}\n'
+        path.write_bytes(header+row*100000)
+        self.cli('--resume',path.stem,text='extra\n',code=2)
+        with path.open('ab') as f:
+            f.write(row)
+        _,err=self.cli('--resume',path.stem,text='/exit\n',code=2)
+        self.assertIn('100000',err)
+        self.assertEqual(len(self.server.requests),1)
+        self.assertEqual(path.stat().st_size,len(header)+len(row)*100001)
+
     def test_same_size_change(self):
         self.cli(text='first\n')
         path=self.log()

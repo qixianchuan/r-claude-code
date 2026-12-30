@@ -106,6 +106,7 @@ fn a04_budget() {
             limit,
             |_| {
                 count += 1;
+                assert!(count <= limit, "provider called past budget");
                 tools(&["c"])
             },
             |_| Ok(String::new()),
@@ -115,6 +116,59 @@ fn a04_budget() {
         assert_eq!(count, limit);
         assert_eq!(result.history.len(), limit + 1);
     }
+}
+
+#[test]
+fn final_text_must_be_visible() {
+    for answer in ["", " ", "\r\n", "\u{0007}", "\t\u{001b}"] {
+        let result = run(
+            "q",
+            1,
+            |_| Turn {
+                stop: Stop::End(answer.into()),
+                calls: vec![],
+            },
+            |_| panic!(),
+            || false,
+        );
+        assert_eq!(result.status, Status::ProtocolError);
+        assert_eq!(result.history.len(), 1);
+    }
+}
+
+#[test]
+fn budget_allows_write_before_last_turn() {
+    let mut dispatched = 0;
+    let result = run(
+        "create",
+        2,
+        |h| {
+            if h.len() == 1 {
+                Turn {
+                    stop: Stop::ToolsWithText(vec![(0, "intent".into())]),
+                    calls: vec![Call {
+                        id: "a".into(),
+                        input: ToolInput::Write(Create {
+                            file_path: "a".into(),
+                            content: "x".into(),
+                        }),
+                    }],
+                }
+            } else {
+                done()
+            }
+        },
+        |_| {
+            dispatched += 1;
+            Ok("ok".into())
+        },
+        || false,
+    );
+    assert_eq!(dispatched, 1);
+    assert!(
+        matches!(&result.history[1],Message::AnnotatedBatch(text,items) if text[0].1=="intent" && items.len()==1)
+    );
+    assert_eq!(result.status, Status::Complete);
 }
 
 #[test]

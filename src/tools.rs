@@ -251,7 +251,7 @@ mod tests {
     }
     #[test]
     fn cancellation_fills_every_slot() {
-        let mut registry = crate::permissions::registry(&[]).unwrap();
+        let mut registry = crate::permissions::registry(&[], &|| false).unwrap();
         let calls: Vec<_> = (0..11)
             .map(|n| Call {
                 id: n.to_string(),

@@ -47,6 +47,9 @@ const SCAN_ERR: &str = "Cannot safely scan directory or .gitignore";
 const FULL: &str = "Project exceeds scan budget; choose a smaller --root";
 
 pub fn project(root: &Path) -> Result<Files, &'static str> {
+    project_until(root, &|| false)
+}
+pub fn project_until(root: &Path, cancelled: &dyn Fn() -> bool) -> Result<Files, &'static str> {
     let root = root.canonicalize().map_err(|_| SCAN_ERR)?;
     let mut state = Scan {
         files: Files::new(),
@@ -54,7 +57,7 @@ pub fn project(root: &Path) -> Result<Files, &'static str> {
         bytes: 0,
         rules: Vec::new(),
     };
-    state.visit(&root, &root)?;
+    state.visit(&root, &root, cancelled)?;
     Ok(state.files)
 }
 
@@ -66,7 +69,15 @@ struct Scan {
 }
 
 impl Scan {
-    fn visit(&mut self, root: &Path, dir: &Path) -> Result<(), &'static str> {
+    fn visit(
+        &mut self,
+        root: &Path,
+        dir: &Path,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(), &'static str> {
+        if cancelled() {
+            return Err("Scan cancelled");
+        }
         if self.rules.len() >= 64 {
             return Err(FULL);
         }
@@ -84,6 +95,9 @@ impl Scan {
         }
         self.rules.push(builder.build().map_err(|_| SCAN_ERR)?);
         for entry in fs::read_dir(dir).map_err(|_| SCAN_ERR)? {
+            if cancelled() {
+                return Err("Scan cancelled");
+            }
             self.seen += 1;
             if self.seen > 50000 {
                 return Err(FULL);
@@ -126,7 +140,7 @@ impl Scan {
                 continue;
             }
             if m.is_dir() {
-                self.visit(root, &path)?;
+                self.visit(root, &path, cancelled)?;
                 continue;
             }
             if !m.is_file()

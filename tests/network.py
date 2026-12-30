@@ -417,21 +417,32 @@ class Contracts(unittest.TestCase):
     def test_anthropic_cancel(self):
         self.cancel_request('anthropic')
 
-    def cancel_request(self, provider):
+    def test_project_scan_cancel(self):
+        self.cancel_request('openai',scan=True)
+
+    def cancel_request(self, provider, scan=False):
         self.env.update(RCC_PROVIDER=provider, ANTHROPIC_API_KEY=KEY,ANTHROPIC_MODEL='mock',ANTHROPIC_BASE_URL=self.env['OPENAI_BASE_URL'])
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:
             # Never deliver a console signal to the developer's terminal.
             child = subprocess.run([sys.executable, __file__, '--isolated',self._testMethodName], capture_output=True,
-                                   creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=12)
+                                    creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=35 if scan else 12)
             self.assertEqual(child.returncode, 0, child.stderr.decode(errors='replace'))
             return
         if WIN:
             # Clear an inherited ignore-Ctrl+C flag before spawning the test process.
             self.assertTrue(ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False))
-        with subprocess.Popen(self.command(), env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+        if scan:
+            self.env['RCC_LOG']='trace'
+            for i in range(1024):
+                (self.root/f'{i}.txt').touch()
+        cmd=self.project_command() if scan else self.command()
+        with subprocess.Popen(cmd, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
             try:
-                self.assertTrue(self.server.ready.wait(4), 'waiting for request')
+                if scan:
+                    self.assertEqual(p.stderr.readline().strip(),b'snapshot.start')
+                else:
+                    self.assertTrue(self.server.ready.wait(4), 'waiting for request')
                 start = time.monotonic()
                 if WIN:
                     ids = (ctypes.c_uint * 8)()
@@ -444,7 +455,7 @@ class Contracts(unittest.TestCase):
                 out, err = p.communicate(timeout=2)
                 self.assertLess(time.monotonic()-start, 2)
                 self.assertEqual((p.returncode, out), (130, b''), err)
-                self.assertEqual(len(self.server.requests), 1)
+                self.assertEqual(len(self.server.requests), 0 if scan else 1)
             finally:
                 if p.poll() is None:
                     p.kill()

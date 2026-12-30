@@ -75,6 +75,7 @@ enum Block {
 }
 #[derive(Default)]
 pub struct Decoder {
+    finishing: bool,
     started: bool,
     index: u64,
     block: Option<Block>,
@@ -134,6 +135,10 @@ impl Decoder {
             }
             _ if self.stop.is_some() => return Err(ProtocolError),
             "message_delta" if self.block.is_none() => {
+                self.finishing = true;
+                if !v["delta"].is_object() {
+                    return Err(ProtocolError);
+                }
                 if !v["delta"]["stop_reason"].is_null() {
                     self.stop = Some(string(&v["delta"], "stop_reason")?.into());
                 }
@@ -142,7 +147,9 @@ impl Decoder {
                 }
                 return Ok(None);
             }
-            _ if v["index"].as_u64() != Some(self.index) => return Err(ProtocolError),
+            _ if self.finishing || v["index"].as_u64() != Some(self.index) => {
+                return Err(ProtocolError);
+            }
             "content_block_start" if self.block.is_none() => {
                 let b = &v["content_block"];
                 self.block = Some(match string(b, "type")? {
