@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话保存重试 · 0.2.18
+
+基线 `e467496`（`0.2.17`）。`chat` 新增 `/save`：对 `0.2.13` 降级后的内存会话做一次人发起的重试落盘；续写失败时改为保留 `Log`（id / 锁 / 已落盘字节）而非置空，`Session.persisted` 游标保证首次创建失败写全部、续写失败只追加未落盘部分；成功恢复常规落盘，失败保持降级且不计入退出码。
+
+| 专题 | 结论 |
+|---|---|
+|[43 会话保存重试复核](43-session-save-retry.md)|Rust 93（82 单测 + 11 离线集成）+ Python 191 = 284 测试通过，LLVM 行覆盖 92.32%；`/save` 全部可达分支覆盖；STORE-02“降级后无重试命令”收敛|
+
 ## Hooks 链总时长预算 · 0.2.17
 
 基线 `1b152be`（`0.2.16`）。`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链；每个 hook 超时取 `min(单 hook timeout, 剩余预算)`；耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享。

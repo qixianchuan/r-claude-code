@@ -70,6 +70,85 @@ class Session(unittest.TestCase):
         self.assertEqual((self.home / '.rcc' / 'sessions').read_text(encoding='utf-8'),
                          'not a directory')
 
+    def recover_after_warning(self, proc, block):
+        """Drive `proc` until the save-failure warning lands, then lift the block.
+
+        Returns the stderr consumed so far; `communicate()` only yields the rest."""
+        head = b''
+        timer = threading.Timer(8, proc.kill)
+        timer.start()
+        try:
+            while line := proc.stderr.readline():
+                head += line
+                if b'session save failed' in line:
+                    break
+            block()
+        finally:
+            timer.cancel()
+        return head
+
+    def test_save_retry_creates_log_after_storage_recovers(self):
+        (self.home / '.rcc').mkdir()
+        block = self.home / '.rcc' / 'sessions'
+        block.write_text('not a directory', encoding='utf-8')
+        with subprocess.Popen([mock.BIN], env=self.env, cwd=self.root, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            p.stdin.write(b'first\nsecond\n')
+            p.stdin.flush()
+            def lift():
+                block.unlink()
+                block.mkdir()
+            head = self.recover_after_warning(p, lift)
+            p.stdin.write(b'/save\nthird\n/exit\n')
+            p.stdin.flush()
+            out, tail = p.communicate(timeout=8)
+            out, err = out.decode(), (head + tail).decode()
+        self.assertEqual(p.returncode, 0, err)
+        self.assertEqual(out, '蓝色\n蓝色\n蓝色\n')
+        self.assertEqual(err.count('session save failed'), 1, err)
+        self.assertNotIn('save failed again', err)
+        self.assertRegex(err, r'Saved 2 pairs to new session (s-[0-9A-Za-z]{16})\r?\n')
+        self.assertEqual(len(self.log().read_bytes().splitlines()), 4)
+        self.cli('--resume', text='check\n')
+        self.assertEqual(self.messages(), ['first','蓝色','second','蓝色','third','蓝色','check'])
+
+    def test_save_retry_appends_after_storage_recovers(self):
+        self.cli(text='first\n')
+        path = self.log()
+        before = path.read_bytes()
+        os.chmod(path, 0o444)
+        with subprocess.Popen([mock.BIN, '--resume', path.stem], env=self.env, cwd=self.root,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as p:
+            p.stdin.write(b'second\n')
+            p.stdin.flush()
+            head = self.recover_after_warning(p, lambda: os.chmod(path, 0o666))
+            p.stdin.write(b'/save\nthird\n/exit\n')
+            p.stdin.flush()
+            out, tail = p.communicate(timeout=8)
+            out, err = out.decode(), (head + tail).decode()
+        self.assertEqual(p.returncode, 0, err)
+        self.assertEqual(out, '蓝色\n蓝色\n')
+        self.assertEqual(err.count('session save failed'), 1, err)
+        self.assertNotIn('save failed again', err)
+        self.assertIn(f'Saved 1 pairs to session {path.stem}', err)
+        after = path.read_bytes()
+        self.assertTrue(after.startswith(before))
+        self.assertEqual(len(after.splitlines()), 4)
+        self.cli('--resume', text='check\n')
+        self.assertEqual(self.messages(), ['first','蓝色','second','蓝色','third','蓝色','check'])
+
+    def test_save_without_failure_is_a_no_op(self):
+        out, err = self.cli(text='one\n/save\ntwo\n')
+        self.assertEqual(out, '蓝色\n蓝色\n')
+        self.assertIn('Session is already being saved', err)
+        self.assertNotIn('Saved', err)
+        self.assertEqual(len(self.log().read_bytes().splitlines()), 3)
+        logs = set(self.folder.glob('*.jsonl'))
+        _, err = self.cli('--no-save', text='one\n/save\n')
+        self.assertIn('Saving is disabled by --no-save', err)
+        self.assertEqual(set(self.folder.glob('*.jsonl')), logs)
+
     def test_memory_and_multiline(self):
         out,_ = self.cli('--no-save',text='first\\\nsecond\n/history\n/help\n/exit\nignored\n')
         self.assertIn('1: first\nsecond',out)

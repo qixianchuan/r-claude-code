@@ -9,7 +9,7 @@ use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;
@@ -330,6 +330,16 @@ pub fn start(args: &[String]) -> Result<u8> {
                             eprintln!("Resumed: {} (no file access)", current.id());
                         }
                         Err(e) => eprintln!("{e}"),
+                    }
+                }
+                ["/save"] => {
+                    if !save {
+                        eprintln!("Saving is disabled by --no-save");
+                    } else if !current.degraded() {
+                        eprintln!("Session is already being saved");
+                    } else if let Some(client) = &engine {
+                        // `retry_save` prints the outcome; interactive commands keep the exit code.
+                        let _ = current.retry_save(client.provider.identity());
                     }
                 }
                 _ => eprintln!("Unknown or unavailable command; use /help"),

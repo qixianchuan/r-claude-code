@@ -60,6 +60,10 @@ impl Pair {
     pub fn cost(&self) -> usize {
         crate::context::estimate(&self.question) + crate::context::estimate(&self.answer) + 8
     }
+    /// In-memory footprint charged against `MAX` while a pair is not on disk.
+    fn memory_cost(&self) -> usize {
+        self.question.len() + self.answer.len() + std::mem::size_of::<Pair>()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -83,6 +87,8 @@ pub struct Session {
     memory_bytes: usize,
     log: Option<Log>,
     save_failed: bool,
+    /// Pairs `[..persisted]` are complete on disk; `[persisted..]` exist only in memory.
+    persisted: usize,
     pub pairs: Vec<Pair>,
 }
 
@@ -180,7 +186,10 @@ impl Log {
         file.try_lock().map_err(|_| "Session busy")?;
         Ok(file)
     }
-    fn create((endpoint, model): (&str, &str), pair: &Pair) -> Result<Self> {
+    fn create((endpoint, model): (&str, &str), pairs: &[Pair]) -> Result<Self> {
+        if pairs.is_empty() {
+            return Err(BAD);
+        }
         let folder = dir()?;
         fs::create_dir_all(&folder).map_err(|_| IO)?;
         let mut temp = tempfile::Builder::new()
@@ -205,7 +214,9 @@ impl Log {
         };
         let writer = Self::lock(&meta.id)?;
         append(temp.as_file_mut(), &meta)?;
-        append(temp.as_file_mut(), pair)?;
+        for pair in pairs {
+            append(temp.as_file_mut(), pair)?;
+        }
         let observed = temp.as_file().metadata().map_err(|_| IO)?.len();
         temp.keep().map_err(|_| IO)?;
         Ok(Self {
@@ -294,6 +305,7 @@ fn load(id: &str) -> Result<Session> {
             _writer: writer,
         }),
         save_failed: false,
+        persisted: pairs.len(),
         pairs,
     })
 }
@@ -428,25 +440,25 @@ impl Session {
             result_summary: meta.result_summary,
             compressed: meta.compressed,
         };
-        let mut persisted = false;
+        let mut on_disk = false;
         if save && !self.save_failed {
             if let Some(log) = &mut self.log {
                 match log.record(&pair) {
-                    Ok(()) => persisted = true,
+                    Ok(()) => on_disk = true,
+                    // Keep the log (id, lock, observed bytes) so `/save` can resume it.
                     Err(error) if storage_failure(error) => {
                         eprintln!(
                             "Warning: session save failed ({error}); continuing in memory without saving"
                         );
-                        self.log = None;
                         self.save_failed = true;
                     }
                     Err(error) => return Err(error),
                 }
             } else {
-                match Log::create(identity, &pair) {
+                match Log::create(identity, std::slice::from_ref(&pair)) {
                     Ok(log) => {
                         self.log = Some(log);
-                        persisted = true;
+                        on_disk = true;
                         eprintln!("Session: {}", self.id());
                     }
                     Err(error) if storage_failure(error) => {
@@ -459,18 +471,90 @@ impl Session {
                 }
             }
         }
-        if !persisted {
-            let size = pair.question.len() + pair.answer.len() + std::mem::size_of::<Pair>();
+        if !on_disk {
+            let size = pair.memory_cost();
             if self.memory_bytes + size > MAX as usize {
                 return Err("Memory session full; start a new chat");
             }
             self.memory_bytes += size;
         }
         self.pairs.push(pair);
+        if on_disk {
+            self.persisted += 1;
+        }
         Ok(())
     }
     pub fn full(&self) -> bool {
         self.pairs.len() >= MAX_PAIRS
+    }
+    pub fn degraded(&self) -> bool {
+        self.save_failed
+    }
+    /// Pairs that exist only in memory because a save failed.
+    pub fn pending(&self) -> usize {
+        self.pairs.len() - self.persisted
+    }
+    fn memory_cost(&self) -> usize {
+        self.pairs[self.persisted..]
+            .iter()
+            .map(Pair::memory_cost)
+            .sum()
+    }
+    /// Re-attempt writing pairs that only exist in memory after a save failure.
+    /// Returns `(created_log, pairs_written)`. A failure writes what it can, keeps
+    /// the session degraded and returns the reason.
+    pub fn retry_save(&mut self, identity: (&str, &str)) -> Result<(bool, usize)> {
+        if !self.save_failed {
+            return Ok((false, 0));
+        }
+        let pending = self.pending();
+        let mut written = 0;
+        let mut created = false;
+        let mut log = self.log.take();
+        // Without a log nothing from this session is on disk; a new one holds every pair.
+        if log.is_none() {
+            self.persisted = 0;
+        }
+        let failure = match &mut log {
+            Some(log) => {
+                let mut failure = None;
+                for pair in &self.pairs[self.persisted..] {
+                    match log.record(pair) {
+                        Ok(()) => written += 1,
+                        Err(error) => {
+                            failure = Some(error);
+                            break;
+                        }
+                    }
+                }
+                failure
+            }
+            None => match Log::create(identity, &self.pairs) {
+                Ok(new) => {
+                    log = Some(new);
+                    created = true;
+                    written = self.pairs.len();
+                    None
+                }
+                Err(error) => Some(error),
+            },
+        };
+        self.log = log;
+        self.persisted += written;
+        self.memory_bytes = self.memory_cost();
+        if let Some(reason) = failure {
+            eprintln!(
+                "Warning: session save failed again ({reason}); {written} of {pending} pairs saved, still in memory"
+            );
+            return Err(reason);
+        }
+        self.save_failed = false;
+        eprintln!(
+            "Saved {written} pairs to {}session {}",
+            if created { "new " } else { "" },
+            self.id()
+        );
+        Ok((created, written))
     }
 }
 
@@ -523,6 +607,128 @@ mod tests {
         fs::write(&file, other).unwrap();
         assert!(load(&id).is_err());
         fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn save_retry_contract() {
+        // Same child-process isolation as `isolated_resume_contract`.
+        if std::env::var_os("RCC_RESUME_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "session::tests::save_retry_contract"])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_RESUME_CHILD", "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let home = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+        fs::create_dir_all(home.join(".rcc")).unwrap();
+        let block = home.join(".rcc").join("sessions");
+        let identity = ("mock", "m");
+        let lines = |path: &std::path::Path| {
+            fs::read(path)
+                .unwrap()
+                .iter()
+                .filter(|b| **b == b'\n')
+                .count()
+        };
+        let readonly = |path: &std::path::Path, on: bool| {
+            let mut perm = fs::metadata(path).unwrap().permissions();
+            perm.set_readonly(on);
+            fs::set_permissions(path, perm).unwrap();
+        };
+
+        // A · first create failed: retry creates a new log with every in-memory pair.
+        fs::write(&block, b"not a directory").unwrap();
+        let mut s = Session::default();
+        s.remember("q1".into(), "a1".into(), Usage::default(), true, identity)
+            .unwrap();
+        s.remember("q2".into(), "a2".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert!(s.degraded());
+        assert_eq!(s.pending(), 2);
+        assert!(s.log.is_none());
+        assert_eq!(s.retry_save(identity), Err(IO));
+        assert!(s.degraded());
+        assert_eq!(s.pending(), 2);
+        fs::remove_file(&block).unwrap();
+        assert_eq!(s.retry_save(identity), Ok((true, 2)));
+        assert!(!s.degraded());
+        assert_eq!((s.pending(), s.memory_bytes), (0, 0));
+        let path = dir_path(s.id()).unwrap();
+        assert_eq!(lines(&path), 3);
+        assert_eq!(s.retry_save(identity), Ok((false, 0)));
+        s.remember("q3".into(), "a3".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert_eq!(lines(&path), 4);
+        drop(s);
+        fs::remove_file(path).unwrap();
+
+        // B · append failed: the log is kept and retry appends only the pending pairs.
+        let mut s = Session::default();
+        s.remember("q1".into(), "a1".into(), Usage::default(), true, identity)
+            .unwrap();
+        let id = s.id().to_owned();
+        let path = dir_path(&id).unwrap();
+        let before = fs::read(&path).unwrap();
+        readonly(&path, true);
+        s.remember("q2".into(), "a2".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert!(s.degraded());
+        assert!(s.log.is_some());
+        assert_eq!(s.id(), id.as_str());
+        assert_eq!(s.pending(), 1);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        readonly(&path, false);
+        assert_eq!(s.retry_save(identity), Ok((false, 1)));
+        assert!(!s.degraded());
+        let after = fs::read(&path).unwrap();
+        assert!(after.starts_with(&before));
+        assert_eq!(lines(&path), 3);
+        s.remember("q3".into(), "a3".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert_eq!(lines(&path), 4);
+        drop(s);
+        fs::remove_file(path).unwrap();
+
+        // C · the log changed externally while degraded: retry fails closed and stays in memory.
+        let mut s = Session::default();
+        s.remember("q1".into(), "a1".into(), Usage::default(), true, identity)
+            .unwrap();
+        let path = dir_path(s.id()).unwrap();
+        readonly(&path, true);
+        s.remember("q2".into(), "a2".into(), Usage::default(), true, identity)
+            .unwrap();
+        readonly(&path, false);
+        let mut tampered = fs::read(&path).unwrap();
+        tampered.extend_from_slice(b"{}\n");
+        fs::write(&path, &tampered).unwrap();
+        assert_eq!(
+            s.retry_save(identity),
+            Err("Session changed externally; reopen before continuing")
+        );
+        assert!(s.degraded());
+        assert_eq!(s.pending(), 1);
+        s.remember("q3".into(), "a3".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), tampered);
+        assert_eq!(s.pending(), 2);
+        drop(s);
+        fs::remove_file(path).unwrap();
+
+        // Not degraded: nothing to do, nothing touched.
+        let mut s = Session::default();
+        s.remember("q1".into(), "a1".into(), Usage::default(), true, identity)
+            .unwrap();
+        let path = dir_path(s.id()).unwrap();
+        assert_eq!(s.retry_save(identity), Ok((false, 0)));
+        assert_eq!(lines(&path), 2);
+        drop(s);
+        fs::remove_file(path).unwrap();
+        assert_eq!(Log::create(identity, &[]).err(), Some(BAD));
     }
     #[test]
     fn history_suffix_property() {

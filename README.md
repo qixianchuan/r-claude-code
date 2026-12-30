@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-280%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.07%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.2.17-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-284%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.32%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.2.18-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -52,13 +52,13 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`，项目需 `--trust-skills`）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 5 s 超时 · 每流 32 KiB |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 280 项测试（Rust 81 单测 + 11 离线集成 + 188 Python）· LLVM 行覆盖 92.07% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 284 项测试（Rust 82 单测 + 11 离线集成 + 191 Python）· LLVM 行覆盖 92.32% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.2.17` | `280` | `7` / `15` | `2` | `92.07%` | `9.87 MB` |
+| `0.2.18` | `284` | `7` / `16` | `2` | `92.32%` | `9.81 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 92 + Python 188） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 93 + Python 191） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -72,7 +72,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.2.17` · 280 项测试（Rust 81 单测 + 11 离线集成 + 188 Python）· LLVM 行覆盖 92.07%（6668/7242）· Windows x86_64 MSVC 本机验收。
+> **项目状态**：`0.2.18` · 284 项测试（Rust 82 单测 + 11 离线集成 + 191 Python）· LLVM 行覆盖 92.32%（6848/7418）· Windows x86_64 MSVC 本机验收。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -89,7 +89,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 280 项测试 · LLVM 行覆盖 92.07% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）与链总预算（42 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 284 项测试 · LLVM 行覆盖 92.32% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）与会话保存重试（43 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -277,6 +277,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `/usage` | 显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数 |
 | `/sessions`、`/resume [ID]` | 列出本目录的会话或切换；成功切换后清除文件权限 |
 | `/clear` | 从空白对话开始并清除文件权限，保留原日志 |
+| `/save` | 会话因存储失败降级为内存后，重试写回磁盘：首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级继续交互；不改变退出码。非降级会话或 `--no-save` 只打印提示 |
 | `/doctor` | 离线检查本地目录和环境变量 |
 | `/context` | 离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算、预算百分比 `context_percent` 与 60%/80% 提示 `context_hint` |
 | `/compact`、`/compact off` | 尝试把早期问答压成固定结构本地模板（Objective / Details / Completed / Active / Blocked / Next Move / Relevant Files），或回到自动模式；不调用模型，不修改日志 |
@@ -412,7 +413,7 @@ $env:RCC_CONTEXT_TOKENS='32768'
 
 同一模型连续提问复用 Tokio 运行时和 HTTP 客户端；切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
 
-- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量；成功问答可选记录 `tools`（执行过的工具名）、`result_summary`（最多 16 条工具状态）与 `compressed`（末次请求是否使用本地摘录），空字段不写入，旧日志可直接读取。工具参数/结果正文和授权不存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。存储不可用时打印一次 `session save failed` 警告并降级为内存会话继续交互（后续不再落盘，退出即丢失）；外改/锁冲突等完整性错误仍退出码 2；详见 [25 · 会话元数据与清理策略](docs/25-session-metadata.md) 与 [34 · 会话保存失败降级](docs/34-session-save-fallback.md)。
+- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量；成功问答可选记录 `tools`（执行过的工具名）、`result_summary`（最多 16 条工具状态）与 `compressed`（末次请求是否使用本地摘录），空字段不写入，旧日志可直接读取。工具参数/结果正文和授权不存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。存储不可用时打印一次 `session save failed` 警告并降级为内存会话继续交互（后续不再自动落盘）；存储恢复后可用 `/save` 人发起一次重试——首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答，成功即恢复常规落盘，失败保持降级且不改变退出码；外改/锁冲突等完整性错误仍退出码 2；详见 [25 · 会话元数据与清理策略](docs/25-session-metadata.md)、[34 · 会话保存失败降级](docs/34-session-save-fallback.md) 与 [39 · 会话保存重试](docs/39-session-save-retry.md)。
 - **恢复**：`--resume [ID]` 选择当前目录最近有效会话或指定 ID；恢复只允许沿用原模型和服务地址，不能附带文件授权；不带 `--no-save` 时可用 `/resume [ID]` 切换。恢复逐行读取，遇到未以换行结尾的尾行时，只查看或取消不会改写原日志；首次追加用同目录临时文件保留有效前缀并写入新记录；检测到日志长度或修改时间变化则停止写入并退出。
 - **上限**：单日志 16 MiB；`--no-save` 内存模式对问答文本与结构大小之和也设 16 MiB；每会话最多 100,000 对完整问答，达到上限后请 `/clear`；旧版本超出条数的日志不会被列出，显式恢复会拒绝并保留原文件。
 - **用量**：OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时设 `RCC_INCLUDE_USAGE=0`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
@@ -674,6 +675,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/36-hook-input-rewrite.md](docs/36-hook-input-rewrite.md) — Hooks v0.3：`PreToolUse` `updated_input` 改写同一工具参数、重新授权与失败闭合
 - [docs/37-subagent-usage.md](docs/37-subagent-usage.md) — 子代理 token 与缺失计数计入父 `/usage` 与持久化 Pair
 - [docs/38-hook-total-timeout.md](docs/38-hook-total-timeout.md) — Hooks 链总时长预算：`total_timeout_ms` 封顶单次 Pre/Post/Stop 链与失败闭合语义
+- [docs/39-session-save-retry.md](docs/39-session-save-retry.md) — 会话保存重试：`/save` 对降级会话新建或追加写回，成功恢复常规落盘
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
 - [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - [docs/26-hooks-v0.md](docs/26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
@@ -707,15 +709,17 @@ Hooks stdin 与超时（`0.2.11`）：[36 Hooks stdin 事件与单 hook 超时�
 PreToolUse 输入改写（`0.2.15`）：[40 PreToolUse 输入改写复核](docs/review/40-hook-input-rewrite.md) — 同工具 `updated_input` 解析、权限/审计后置、last-wins 与非法参数整批阻断的改前 / 改后复核。
 子代理用量（`0.2.16`）：[41 子代理 token 计入父用量复核](docs/review/41-subagent-usage.md) — `Usage::merge` 饱和累加、子请求 token/缺失计数汇入父 `/usage` 且不覆盖父 `last` 的改前 / 改后复核。
 Hooks 链总预算（`0.2.17`）：[42 Hooks 链总时长预算复核](docs/review/42-hook-total-timeout.md) — `total_timeout_ms` 范围校验、单链剩余预算截短、Pre/Stop fail-closed 与 Post 单条告警停止链的改前 / 改后复核。
+会话保存重试（`0.2.18`）：[43 会话保存重试复核](docs/review/43-session-save-retry.md) — 续写失败保留 `Log`、`persisted` 游标防重复、新建/追加两路径、部分成功推进与外改失败闭合的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.2.17（当前）**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
+- **0.2.18（当前）**: 会话保存重试：`chat` 新增 `/save`，对 `0.2.13` 降级后的内存会话做一次人发起的重试落盘；首次创建失败则新建日志写入全部内存问答，续写失败则保留 `Log`（id/锁/已落盘字节）并对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级且不改变退出码；非降级会话或 `--no-save` 只打印提示；见 [39](docs/39-session-save-retry.md)
+- **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）
 - **后续**: MCP HTTP/SSE 与连接复用（MCP-02）· HTTP 服务 · Shell 沙箱/后台任务 · 隐式项目规则/allow-always/审计扩展（PERM-03）· Hooks 异步/更多事件/跨批与跨事件总预算/多改写合并（HOOK-02）· 子代理后台/异步/并发/成本明细 · 会话旧超限日志迁移/自动清理（STORE-02）· 真实模型与 Linux/macOS 验收 · 许可与签名发布
 
 ---
