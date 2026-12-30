@@ -7,13 +7,13 @@
 
 ### 🦀 rClaudeCode（rcc）— 纯 Rust 终端 AI 编程助手
 
-> 以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考、独立编写：在本地仓库里跑 **「模型 → 工具 → 结果」** 的多轮循环，读代码、搜索、精确改单个文件，带请求预算、审批与检查点。
+> 以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考、独立编写：在本地仓库里跑 **「模型 → 工具 → 结果」** 的多轮循环，读代码、搜索、精确改单个文件，或经确认执行一条前台命令，带请求预算、审批与检查点。
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-189%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.51%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.2.0--dev.9-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-202%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-90.36%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.2.0--dev.10-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -45,18 +45,18 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 模块 | 能做什么 |
 |---|---|
 | 🤖 **自主 Agent 循环** | 最多 8 轮「模型 → 整批校验 → 工具 → 结果」；只读工具最多 4 个并行、按原序回填；Ctrl+C / ESC 协作取消；退出码 0/2/3/4/5/130 |
-| 🧩 **工具与文件** | 5 个内置工具（Read / Glob / Grep / Edit / Write）· `.gitignore` 过滤快照 · 修改先预览 → 六位确认码 → 检查点 → `restore` |
+| 🧩 **工具与文件** | 6 个内置工具（Read / Glob / Grep / Edit / Write / Shell）· `.gitignore` 过滤快照 · 修改先预览 → 六位确认码 → 检查点 → `restore` · Shell 经确认后前台执行，超时/取消清理进程树 |
 | 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
 | 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
 | 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 旧工具输出截短 · 本地摘录压缩 · 根目录 `RCC.md`（需 `--trust-rcc`） |
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`，项目需 `--trust-skills`）· `rmcp 3.17.1` 进程内 MCP 演示（discover / initialize）· 每次调用独立审批 |
-| ✅ **质量纪律** | 189 项测试（Rust 40 单测 + 10 离线集成 + 139 Python）· LLVM 行覆盖 93.51% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 202 项测试（Rust 44 单测 + 11 离线集成 + 147 Python）· LLVM 行覆盖 90.36% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.2.0-dev.9` | `189` | `5` / `15` | `2` | `93.51%` | `9.5 MB` |
+| `0.2.0-dev.10` | `202` | `6` / `15` | `2` | `90.36%` | `9.18 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 50 + Python 139） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 55 + Python 147） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -70,7 +70,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.2.0-dev.9` · 189 项测试（Rust 40 单测 + 10 离线集成 + 139 Python）· LLVM 行覆盖 93.51%（3732/3991）· Windows x86_64 MSVC 本机验收。
+> **项目状态**：`0.2.0-dev.10` · 202 项测试（Rust 44 单测 + 11 离线集成 + 147 Python）· LLVM 行覆盖 90.36%（3854/4265）· Windows x86_64 MSVC 本机验收。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -79,12 +79,12 @@ export RCC_PROVIDER=openai                # 或 anthropic
 |---|---|
 | **交互** | `rcc chat` 交互循环 · 内联终端编辑（字素移动 / 历史 / Tab 补全 / F2 多行粘贴）· SSE 流式预览 · 状态行 · `--plain` 逐行回退 |
 | **斜杠命令** | 15 条：`/help` `/history` `/usage` `/sessions` `/resume` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill` |
-| **文件与搜索** | 5 个内置工具（`Read` `Glob` `Grep` `Edit` `Write`）· `.gitignore` 过滤快照 · 只读工具 4 路并行 · 写操作单调用轮审批 |
+| **文件与搜索** | 6 个内置工具（`Read` `Glob` `Grep` `Edit` `Write` `Shell`）· `.gitignore` 过滤快照 · 只读工具 4 路并行 · 写操作 / Shell 单调用轮审批 |
 | **模型协议** | OpenAI Chat Completions · Anthropic Messages · 双协议 SSE 严格校验 · `RCC_PROVIDER` / `/model` 切换（成功会新开会话并清权限） |
 | **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 从最旧工具输出开始截短 · 本地历史摘录（不调模型）· `--history-budget` · `RCC.md`（`--trust-rcc`） |
-| **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · 六位确认码 · 提交锁 · 检查点与 `restore` |
+| **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · `--allow-shell` 单条前台命令（需 `--root`，与文件模式互斥）· 六位确认码 · 提交锁 · 检查点与 `restore` |
 | **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
-| **质量与演进** | 189 项测试 · LLVM 行覆盖 93.51% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 202 项测试 · LLVM 行覆盖 90.36% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）与 Shell v0 复核（26 号）；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -101,7 +101,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
   - [模型切换](#模型切换)
   - [MCP 离线演示](#mcp-离线演示)
 - [核心功能](#核心功能)
-  - [5 个内置工具](#5-个内置工具)
+  - [6 个内置工具](#6-个内置工具)
   - [快照与本地搜索](#快照与本地搜索)
   - [上下文预算与本地摘录](#上下文预算与本地摘录)
   - [会话与恢复](#会话与恢复)
@@ -160,6 +160,10 @@ export RCC_PROVIDER=openai                # 或 anthropic
 # 交互对话（项目快照只读）
 ./target/release/rcc chat --root src --share-project --history-budget 4096
 
+# Shell：经六位确认码后在 root 前台执行一条命令（无沙箱；不能与文件模式混用）
+./target/release/rcc -p "运行测试并总结失败原因" --root . --allow-shell
+./target/release/rcc chat --root . --allow-shell
+
 # 会话列表 / 恢复最近会话
 ./target/release/rcc sessions
 ./target/release/rcc --resume
@@ -180,10 +184,10 @@ git clone https://gitee.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 40 + 离线集成 10
+cargo test --locked              # Rust 单测 44 + 离线集成 11
 ```
 
-`rcc --version` 输出 `rcc 0.2.0-dev.9`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.2.0-dev.10`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -195,7 +199,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 ### 回归测试与质量脚本
 
-安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（139 项）。
+安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（147 项）。
 
 ```bash
 cargo fmt --check
@@ -209,6 +213,7 @@ python tests/skills.py -v
 python tests/search.py -v
 python tests/edit.py -v
 python tests/session.py -v
+python tests/shell.py -v
 ```
 
 Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改测 release 程序。网络测试在回环地址启动模拟服务，Windows 取消用例会启动独立控制台；**无需真实 API Key**。
@@ -243,7 +248,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | ↑ ↓ | 浏览本会话已完成的问题，返回末尾恢复草稿 |
 | Tab | 补全 `/` 命令，多个匹配时列出候选 |
 | F2 | 切换多行粘贴模式。Windows 请先按 F2，看到 `paste>` 再粘贴；再按 F2 返回，检查后按 Enter 提交 |
-| Esc / Ctrl+C | 输入时清空草稿；增强终端中可取消模型等待、只读批次及确认码输入。写入提交开始后不强制中断 |
+| Esc / Ctrl+C | 输入时清空草稿；增强终端中可取消模型等待、只读批次、Shell 执行及确认码输入。写入提交开始后不强制中断 |
 | Ctrl+D | 输入为空时退出 |
 
 交互预览按 SSE 文本片段刷新，可能出现工具轮说明。中断前已显示的内容不会撤回，未完成回答不写入会话。状态行显示模型、文件授权模式、当前可携带问答数和服务上报的累计 token；工具进度只显示名称与状态。代码围栏提供基础关键字高亮，Diff 标色。`NO_COLOR` 或重定向输出保留纯文本。详见[终端设计和验证](docs/13-terminal.md)。
@@ -284,10 +289,12 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `--root DIR --share-project` | 整目录只读快照 | 与 `--allow-read` 互斥；发送路径、匹配行与文件内容；`--trace-tools` 只显示工具名与状态 |
 | `--root DIR --allow-edit FILE` | 单个文件修改 | 不能与 `--share-project` / `--allow-read` 混用；已有文件必须先 Read，才可 Edit；不存在时只开放 Write |
 | `--root DIR --trust-rcc` | 项目约定 | 读取根目录 `RCC.md`（1..16384 字节）作为项目偏好发送给模型；不能与 `--allow-edit` 同用 |
+| `--root DIR --allow-shell` | 单条前台命令 | 与 `--allow-read` / `--share-project` / `--allow-edit` 互斥；可与 `--trust-rcc` 同用；命令在 root 下执行，**无沙箱**，每次调用六位确认码，默认 10 s、最长 60 s 超时 |
 
 - **数据边界**：问题与授权的相对文件名会发送给所配置的服务；工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据；`.gitignore` 无法排除所有敏感信息。
 - **共享项目扫描**：与本地 `glob`/`grep` 同一规则——分层 `.gitignore`、跳过点文件/链接/常见构建目录/部分密钥文件/>64 KiB 文件，UTF-8 或带 BOM UTF-16 LE/BE；上限 10,000 文件 / 16 MiB 解码文本 / 50,000 遍历项 / 64 层目录。
 - **写操作审批**：模型模式每次修改独立审批，不支持自动通过；审批时直接回车拒绝；支持原始键盘事件的终端可按 ESC / Ctrl+C 取消该轮；管道审批读取整行，EOF 拒绝。六位数字确认码必须精确输入后接 LF/CRLF，多余空格或制表符会被拒绝。
+- **Shell 审批与执行**：`--allow-shell` 启用时只暴露 `Shell` 工具，每次命令先显示 `SHELL <root>`、命令文本与 timeout 再要求当次六位码；拒绝不启动进程。执行期间 Ctrl+C / ESC 会结束整个进程树；非零退出码以 `exit_code: N` 返回给模型。`--allow-shell` 下 `/skill` 展开被禁用，状态行显示 `shell:confirm`。
 - `--trace-tools` 在 stderr 显示工具名及结果状态，不打印参数和内容。项目授权不持久化；`/clear`、成功切换模型、恢复会话清除文件权限。
 
 ### 模型切换
@@ -333,7 +340,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 
 ## 核心功能
 
-### 5 个内置工具
+### 6 个内置工具
 
 | 工具 | 说明 | 参数 |
 |---|---|---|
@@ -342,10 +349,12 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 | `Grep` | 按 Rust 正则逐行匹配（行号从 1 开始，单行最多 200 字符） | `pattern`（必需） |
 | `Edit` | 精确替换已 Read 的授权文件 | `file_path`、`old_string`、`new_string`、`replace_all`（可选） |
 | `Write` | 新建授权文件（不覆盖） | `file_path`、`content` |
+| `Shell` | 在授权 root 前台执行一条命令（需 `--allow-shell`） | `command`（必需，≤4096 字节、非空白、无 NUL）、`timeout_ms`（可选，100..60000，默认 10000） |
 
 - `Glob` 最多显示前 200 个路径、`Grep` 最多前 100 行，输出约 32 KB 封顶，截断时标 `[truncated: shown/total]`；模式 1–512 字节；无匹配显示 `No matches`。
-- 只读工具每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write` 的批次要求只有一个调用，否则整批拒绝。
-- 最后一轮（第 8 次请求）若提出 `Edit`/`Write`，全部结果记为 `BudgetExhausted`，不进入审批。
+- 只读工具每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write`/`Shell` 的批次要求只有一个调用，否则整批拒绝（Shell 与其它工具混批返回 `Submit Shell alone`）。
+- 最后一轮（第 8 次请求）若提出 `Edit`/`Write`/`Shell`，全部结果记为 `BudgetExhausted`，不进入审批。
+- `Shell` 的输出格式为 `exit_code: N\nstdout:\n…\nstderr:\n…`；每流最多保留 32 KiB（超出标 `[truncated: shown/total bytes]`），默认 10 s、最长 60 s 超时，超时或取消会结束整个进程树。它不能与文件授权参数同时使用，`--allow-shell` 时模型只能看到 `Shell`；非零退出码以 `exit_code` 返回而不记为工具失败。详见 [22 · Shell v0](docs/22-shell-v0.md)。
 - 路径使用 `/`；父目录须存在；拒绝点开头段、链接/重解析点、二进制或 >64 KiB；只支持 UTF-8 文件编辑，保留 BOM 与统一 LF/CRLF，拒绝混合换行。
 
 ### 快照与本地搜索
@@ -442,7 +451,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 .\target\release\rcc.exe chat --trust-skills .
 ```
 
-在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 与 `--root` 独立；授权技能不会自动提供文件工具；`/clear`、成功切换模型或恢复会话会撤销项目技能信任；`--allow-edit` 模式禁用技能调用。
+在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 与 `--root` 独立；授权技能不会自动提供文件工具；`/clear`、成功切换模型或恢复会话会撤销项目技能信任；`--allow-edit` / `--allow-shell` 模式禁用技能调用。
 
 支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾连续使用连字符；描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB；`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB；每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。对话记录保存原始 `/skill` 命令及模型答案，答案可能复述技能内容。详见[技能设计与验收](docs/16-skills.md)。
 
@@ -465,16 +474,16 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 
 | 限制 | 影响 | 说明 |
 |---|---|---|
-| **暂无 Shell / 子进程工具** | 不能执行命令或运行测试 | 计划中的 M4 尚未开始；目前五个工具都是文件与搜索 |
+| **Shell v0 无沙箱且只支持前台单命令** | 命令会以当前用户权限执行，可访问授权 root 之外的路径与网络；一次只能审批/执行一条命令，无后台、无流式输出、stdin 为 null | `--allow-shell` 与文件授权互斥；每流仅保留 32 KiB 输出，超时/取消结束进程树但不回滚已发生的副作用；见 [SH-01](docs/OPEN-ITEMS.md) 与 [22 · Shell v0](docs/22-shell-v0.md) |
 | **真实模型服务未验收** | 供应商兼容性未验证 | 全部端到端测试用回环模拟 SSE；没有用真实 API Key 调用；只支持普通文本与客户端工具块 |
-| **只在 Windows x64 验收** | Linux / macOS 未验收 | 测试与 ConPTY 都在 Windows x86_64 MSVC 上跑；其他平台未跑 |
+| **只在 Windows x64 验收** | Linux / macOS 未验收 | 测试与 ConPTY 都在 Windows x86_64 MSVC 上跑；Shell 的 Unix 分支（`/bin/sh` + 进程组）仅按平台条件编译实现，未实测（REL-01）；其他平台未跑 |
 | **MCP 仅内存演示** | 不启动 stdio 子进程、不连 HTTP、不把工具注册给聊天模型 | 只有 `memory` 传输：`rmcp` 客户端 + 进程内 `mock.rs`；固定 `echo`/`count` 工具 |
 | **token 用量是本地估算** | `/usage`、`/context` 不是账单 | 按 UTF-8 字节近似（ASCII 约 3 字节/token，中文约 1 字/token）；不接真实 tokenizer；上报值与估算分开计 |
 | **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
 | **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
 | **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理 |
 | **`--trust-rcc` 会把 `RCC.md` 发给模型** | 内容对外发送 | 只有 `--root DIR --trust-rcc` 才读取根目录 `RCC.md`（≤16 KiB）；每次问题重读；不能与 `--allow-edit` 同用 |
-| **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write | 含写工具的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的写操作返回 `BudgetExhausted` |
+| **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
 | **取消有边界（CR-008）** | 单个阻塞文件操作、非 TTY 审批等仍不可中断 | 见 [OPEN-ITEMS](docs/OPEN-ITEMS.md) |
 | **许可证未定** | 尚不能再分发 | 仓库暂无 `LICENSE`；[04-research](docs/04-research.md) 记录“新仓库许可证待项目所有者确定” |
 
@@ -545,8 +554,8 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 │ provider.rs → OpenAI SSE / Anthropic SSE       │
 │   stream.rs · anthropic.rs · context.rs（预算） │
 ├────────────────────────────────────────────────┤
-│ tools.rs  Read / Glob / Grep / Edit / Write    │
-│   files.rs · search.rs · permissions.rs        │
+│ tools.rs  Read / Glob / Grep / Edit / Write / Shell │
+│   shell.rs · files.rs · search.rs · permissions.rs │
 │   edit.rs（检查点）· approval.rs · session.rs  │
 ├────────────────────────────────────────────────┤
 │ repl.rs · editor.rs · terminal.rs · skills.rs  │
@@ -566,10 +575,10 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 |---|---|
 | [docs/README.md](docs/README.md) | **文档分层导航**：权威层 / 学习与设计 / 阶段记录 / 审查记录入口与维护规则 |
 | [docs/19-source-guide.md](docs/19-source-guide.md) | **源码导读**：模块地图、主调用链、Rust 语言点、不变量与读码练习 |
-| [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) | **当前未结事项唯一清单**（CR-008、REL-01/02、FS-01、STORE-01、RUN-01、MCP-01、TERM-01） |
+| [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) | **当前未结事项唯一清单**（CR-008、REL-01/02、FS-01、STORE-01、RUN-01、MCP-01、TERM-01、SH-01） |
 | [docs/QUALITY.md](docs/QUALITY.md) | 质量检查与发布约定（入口脚本、覆盖率门槛、打包） |
 | [docs/03-acceptance.md](docs/03-acceptance.md) | 验收案例（A01–A12）与当前验收结论 |
-| [docs/review/00-index.md](docs/review/00-index.md) | 代码审查与文档轮索引（01–25 专题与复核结论） |
+| [docs/review/00-index.md](docs/review/00-index.md) | 代码审查与文档轮索引（01–26 专题与复核结论） |
 
 **阶段记录与设计层**
 
@@ -582,6 +591,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/08-rounds.md](docs/08-rounds.md) — M2 20 轮记录
 - [docs/20-harness-study.md](docs/20-harness-study.md) — Harness 研读：Claude Code / OpenCode / yak harness 与 rcc 的对照
 - [docs/21-harness-5-rounds.md](docs/21-harness-5-rounds.md) — Harness 五轮学习：从源码机制收敛到 rcc 决策与批次顺序
+- [docs/22-shell-v0.md](docs/22-shell-v0.md) — M4 第一步/L1：Shell v0 授权、审批、超时与进程树清理
 - 阶段记录：[09-search](docs/09-search.md) · [10-edit](docs/10-edit.md) · [11-session](docs/11-session.md) · [12-quality](docs/12-quality.md) · [13-terminal](docs/13-terminal.md) · [14-context](docs/14-context.md) · [15-providers](docs/15-providers.md) · [16-skills](docs/16-skills.md) · [17-reliability](docs/17-reliability.md) · [18-mcp](docs/18-mcp.md)
 
 **三批代码审查（`docs/review/`）**
@@ -593,14 +603,15 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [00-index](docs/review/00-index.md) |
 
 文档轮（`0.2.0-dev.9`）：[25 文档与 README 复核](docs/review/25-doc-round.md) — README 重构与源码导读的改前 / 改后 review 记录。
+Shell v0（`0.2.0-dev.10`）：[26 Shell v0 复核](docs/review/26-shell-v0.md) — 改前风险清单与改后修复记录（Windows 引号 / 取消控制台 / 审批取消映射）。
 
 ---
 
 ## 路线图
 
-- **0.2.0-dev.9（当前）**: R201–220 进程内 MCP 协议验证；三批 Code Review（CR-001～CR-015）与定向变异 / soak / 打包脚本；未结边界见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md)
+- **0.2.0-dev.10（当前）**: M4 第一步 / L1：Shell v0（`--allow-shell` 单条前台命令审批、默认 10 s/上限 60 s 超时、每流 32 KiB 输出、超时/取消清理进程树）；未结边界见 [SH-01](docs/OPEN-ITEMS.md)
 - **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示
-- **后续**: M4 进程（Shell/超时/子进程管理）· 真实 MCP stdio/HTTP · Hooks · 子代理 · HTTP 服务 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
+- **后续**: M4 余项（权限判定内核 Allow/Ask/Deny、上下文预警与结构化压缩、Hooks v0、只读子代理）· 真实 MCP stdio/HTTP · HTTP 服务 · Shell 沙箱/后台任务 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
 
 ---
 

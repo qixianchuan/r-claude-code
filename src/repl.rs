@@ -110,7 +110,9 @@ pub fn start(args: &[String]) -> Result<u8> {
                 options.push(flag.clone());
                 options.push(args.next().ok_or(USAGE)?.clone());
             }
-            "--trace-tools" | "--share-project" | "--trust-rcc" => options.push(flag.clone()),
+            "--trace-tools" | "--share-project" | "--trust-rcc" | "--allow-shell" => {
+                options.push(flag.clone())
+            }
             _ => return Err(USAGE),
         }
     }

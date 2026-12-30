@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell v0 · 0.2.0-dev.10
+
+基线 `6e53e33`。按 `docs/21` 的 L1 路线实现最小 Shell（授权、审批、超时、进程树清理），含改前风险清单与改后修复记录；未结边界登记为 SH-01。
+
+| 专题 | 结论 |
+|---|---|
+|[26 Shell v0 复核](26-shell-v0.md)|Windows 命令引号、取消控制台、审批取消映射已修；Rust 55 + Python 147 = 202 测试通过；Windows A11 通过，Unix 未实测（REL-01）|
+
 ## 文档轮 · 0.2.0-dev.9
 
 基线 `c49f2ca`。README 重构（HERO / 三步上手 / 能力一览 / 数字速览 / 完整文档折叠）、`docs/19-source-guide.md` 与 `docs/README.md` 的改前 / 改后复核；不改 `src/` 与 `tests/`。

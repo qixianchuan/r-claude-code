@@ -9,7 +9,7 @@ pub fn registry(
     let mut trust = false;
     let mut editable = None;
     let mut names = Vec::new();
-    let (mut project, mut trace) = (false, false);
+    let (mut project, mut trace, mut shell) = (false, false, false);
     let mut args = options.iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -17,11 +17,24 @@ pub fn registry(
             "--allow-read" => names.push(args.next().ok_or(USAGE)?.clone()),
             "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
             "--share-project" if !project => project = true,
+            "--allow-shell" if !shell => shell = true,
             "--trace-tools" => trace = true,
             "--trust-rcc" if !trust => trust = true,
             _ => return Err(USAGE),
         }
     }
+    if shell && (project || editable.is_some() || !names.is_empty()) {
+        return Err("--allow-shell cannot be combined with file access flags");
+    }
+    let shell_root = if shell {
+        let dir = root.ok_or(USAGE)?.canonicalize().map_err(|_| USAGE)?;
+        if !dir.is_dir() {
+            return Err(USAGE);
+        }
+        Some(dir)
+    } else {
+        None
+    };
     let instructions = if trust {
         if editable.is_some() {
             return Err("--trust-rcc cannot be combined with --allow-edit");
@@ -52,7 +65,7 @@ pub fn registry(
             files::snapshot(dir, names).ok_or("Read authorization rejected")?
         }
         (None, false, None, true) => files::Files::new(),
-        (Some(_), false, None, true) if trust => files::Files::new(),
+        (Some(_), false, None, true) if trust || shell => files::Files::new(),
         _ => return Err(USAGE),
     };
     Ok(Registry {
@@ -61,6 +74,7 @@ pub fn registry(
         project,
         trace,
         target,
+        shell: shell_root,
         read_first: false,
     })
 }

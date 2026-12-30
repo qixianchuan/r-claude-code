@@ -237,6 +237,9 @@ pub fn expand(project: Option<&Path>, invocation: &str, options: &[String]) -> R
     if options.iter().any(|s| s == "--allow-edit") {
         return Err("Skills unavailable with --allow-edit");
     }
+    if options.iter().any(|s| s == "--allow-shell") {
+        return Err("Skills unavailable with --allow-shell");
+    }
     let (id, rest) = split(invocation);
     if id.is_empty() {
         return Err("Usage: /skill NAME [--ref NAME.md] [task]");

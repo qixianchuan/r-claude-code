@@ -12,6 +12,7 @@ mod provider;
 mod repl;
 mod search;
 mod session;
+mod shell;
 mod skills;
 mod stream;
 mod terminal;
@@ -203,6 +204,21 @@ fn ask(
                 .any(|c| matches!(c.kind(), rcc::Kind::Edit | rcc::Kind::Write))
             {
                 registry.batch(calls, &stop)
+            } else if calls.iter().any(|c| c.kind() == rcc::Kind::Shell) {
+                match registry.prepare_shell(calls) {
+                    Err(e) if e == crate::approval::CANCELLED => {
+                        calls.iter().map(|_| Outcome::Cancelled).collect()
+                    }
+                    Err(e) => calls.iter().map(|_| Outcome::Failed(e.into())).collect(),
+                    Ok(()) => {
+                        let registry = &*registry;
+                        interruptible(runtime, live, &stop, || {
+                            registry.execute_shell(&calls[0], &stop)
+                        })
+                        .map(|outcome| vec![outcome])
+                        .unwrap_or_else(|| calls.iter().map(|_| Outcome::Cancelled).collect())
+                    }
+                }
             } else {
                 let registry = &mut *registry;
                 interruptible(runtime, live, &stop, || registry.batch(calls, &stop))
@@ -230,6 +246,18 @@ fn ask(
             "Partial completion: approved changes already applied. Check the checkpoint before retrying."
         );
     }
+    if run.status != Status::Complete
+        && run.history.iter().any(|msg| match msg {
+            Message::Batch(items) | Message::AnnotatedBatch(_, items) => items
+                .iter()
+                .any(|(c, r)| c.kind() == rcc::Kind::Shell && matches!(r, Outcome::Content(_))),
+            _ => false,
+        })
+    {
+        eprintln!(
+            "Partial completion: an approved Shell command already ran; review its output before retrying."
+        );
+    }
     Ok(run)
 }
 
@@ -240,12 +268,13 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR]    (enable project skills for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE]]
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE | --allow-shell]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
 --share-project shares a read-only snapshot. --allow-edit shares one file and prompts before each change.
+--allow-shell runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream); no sandbox.
 Local edit/write/restore preview only unless --apply is given.";
 fn print_safe(text: &str) {
     let safe: String = text

@@ -1,0 +1,321 @@
+"""Shell v0 contracts: explicit authorization, approval, bounds and process-tree cleanup."""
+import ctypes
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+import network as mock
+
+
+def frame(name, args, index=0):
+    return dict(index=index, id=f'm{index}', type='function',
+                function=dict(name=name, arguments=json.dumps(args)))
+
+
+def tools(*calls):
+    return mock.event(dict(tool_calls=list(calls)), 'tool_calls') + mock.DONE
+
+
+def alive(pid):
+    if mock.WIN:
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+class Shell(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / 'work'
+        self.root.mkdir()
+        self.home = Path(temp.name)
+        self.env = dict(os.environ, LOCALAPPDATA=str(self.home), HOME=str(self.home))
+        self.server = mock.ThreadingHTTPServer(('127.0.0.1', 0), mock.Handler)
+        self.server.ready = threading.Event()
+        self.server.responses = []
+        self.server.requests = []
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        self.env.update(RCC_PROVIDER='openai', OPENAI_API_KEY=mock.KEY, OPENAI_MODEL='mock',
+                        OPENAI_BASE_URL=f'http://127.0.0.1:{self.server.server_port}/v1')
+
+    def command(self):
+        return [str(mock.BIN), '-p', 'run', '--root', str(self.root), '--allow-shell']
+
+    def approve(self, proc):
+        log = b''
+        while line := proc.stderr.readline():
+            log += line
+            match = re.match(rb'^Confirm (\d{6}) ', line)
+            if match:
+                proc.stdin.write(match[1] + b'\n')
+                proc.stdin.flush()
+                return match[1], log
+        return None, log
+
+    def run_approved(self, *commands):
+        self.server.responses = [(200, tools(*commands)), (200, mock.ANSWER)]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=10)
+                return proc.returncode, log + err, out
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+
+    def test_explicit_flag_requires_root_and_excludes_file_modes(self):
+        for cmd in [
+            [str(mock.BIN), '-p', 'x', '--allow-shell'],
+            self.command() + ['--allow-read', 'a.txt'],
+            self.command() + ['--share-project'],
+            self.command() + ['--allow-edit', 'a.txt'],
+        ]:
+            p = subprocess.run(cmd, env=self.env, capture_output=True, timeout=6)
+            self.assertEqual(p.returncode, 2, cmd)
+        self.assertFalse(self.server.requests)
+
+    def test_schema_approval_and_result(self):
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo hello')))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(10, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                self.assertIn(b'SHELL ', log)
+                self.assertIn(b'$ echo hello', log)
+                self.assertIn(b'timeout 10000 ms', log)
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=8)
+                self.assertEqual(proc.returncode, 0, log + err)
+                self.assertEqual(out, '蓝色\n'.encode())
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        first, second = self.server.requests
+        exposed = first[2]['tools']
+        self.assertEqual([t['function']['name'] for t in exposed], ['Shell'])
+        params = exposed[0]['function']['parameters']
+        self.assertEqual(params['required'], ['command'])
+        self.assertEqual(params['properties']['timeout_ms']['minimum'], 100)
+        self.assertEqual(params['properties']['timeout_ms']['maximum'], 60000)
+        result = second[2]['messages'][-1]['content']
+        self.assertIn('exit_code: 0', result)
+        self.assertIn('hello', result)
+
+    def test_declined_command_never_runs(self):
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo ran> marker.txt')))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(10, proc.kill)
+            timer.start()
+            try:
+                log = b''
+                while line := proc.stderr.readline():
+                    log += line
+                    if re.match(rb'^Confirm \d{6} ', line):
+                        break
+                proc.stdin.write(b'no\n')
+                proc.stdin.flush()
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=8)
+                self.assertEqual(proc.returncode, 0, log + err)
+                self.assertEqual(out, '蓝色\n'.encode())
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.assertFalse((self.root / 'marker.txt').exists())
+        self.assertIn('Declined', self.server.requests[1][2]['messages'][-1]['content'])
+
+    def test_invalid_arguments_rejected_before_approval(self):
+        for args in [dict(command=''), dict(command='   '), dict(command='x', timeout_ms=99),
+                     dict(command='x', timeout_ms=60001), dict(command='x', extra=True),
+                     dict(command='x\0y')]:
+            self.server.requests = []
+            self.server.responses = [(200, tools(frame('Shell', args)))]
+            with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+                timer = threading.Timer(8, proc.kill)
+                timer.start()
+                try:
+                    out, err = proc.communicate(timeout=6)
+                finally:
+                    timer.cancel()
+                    if proc.poll() is None:
+                        proc.kill()
+            self.assertEqual(proc.returncode, 3, (args, out, err))
+            self.assertNotIn(b'Confirm', err)
+            self.assertEqual(len(self.server.requests), 1)
+
+    def test_parallel_shell_with_other_tool_rejected(self):
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo hi')),
+                        frame('Read', dict(file_path='a.txt'), 1))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(10, proc.kill)
+            timer.start()
+            try:
+                out, err = proc.communicate(input=b'', timeout=8)
+                self.assertEqual(proc.returncode, 0, err)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.assertNotIn(b'Confirm', err)
+        messages = self.server.requests[1][2]['messages']
+        results = [m['content'] for m in messages if m['role'] == 'tool']
+        self.assertEqual(results, ['Submit Shell alone', 'Submit Shell alone'])
+
+    def test_output_is_bounded(self):
+        (self.root / 'big.py').write_text(
+            "import sys\nsys.stdout.write('x'*70000)\nsys.stderr.write('y'*40000)\n")
+        command = f'"{sys.executable}" big.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('exit_code: 0', result)
+        self.assertIn('[truncated: 32768/70000 bytes]', result)
+        self.assertIn('[truncated: 32768/40000 bytes]', result)
+        self.assertLess(len(result), 70_000)
+
+    def write_spawner(self):
+        (self.root / 'spawn.py').write_text(
+            "import os, subprocess, sys, time\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            "with open('pids.txt', 'w') as f:\n"
+            "    f.write(f'{os.getpid()} {child.pid}')\n"
+            "while True:\n"
+            "    print('spam', flush=True)\n"
+            "    time.sleep(0.05)\n")
+
+    def wait_pids(self):
+        pids_file = self.root / 'pids.txt'
+        for _ in range(100):
+            if pids_file.exists() and pids_file.read_text().strip():
+                return [int(x) for x in pids_file.read_text().split()]
+            time.sleep(0.05)
+        self.fail('spawner did not write pids')
+
+    def wait_dead(self, pids):
+        for _ in range(100):
+            if not any(alive(pid) for pid in pids):
+                return
+            time.sleep(0.05)
+        self.fail(f'processes still alive: {[pid for pid in pids if alive(pid)]}')
+
+    def test_timeout_kills_process_tree(self):
+        self.write_spawner()
+        command = f'"{sys.executable}" spawn.py'
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command=command, timeout_ms=600)))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                pids = self.wait_pids()
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, log + err)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.wait_dead(pids)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('timed out after 600 ms', result)
+        self.assertIn('process tree terminated', result)
+
+    def test_cancel_kills_process_tree(self):
+        if mock.WIN and '--isolated' not in sys.argv:
+            # Never deliver a console signal to the developer's terminal.
+            child = subprocess.run(
+                [sys.executable, __file__, '--isolated', self._testMethodName],
+                capture_output=True, creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=35)
+            self.assertEqual(child.returncode, 0, child.stderr.decode(errors='replace'))
+            return
+        if mock.WIN:
+            self.assertTrue(ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False))
+        self.write_spawner()
+        command = f'"{sys.executable}" spawn.py'
+        self.server.responses = [(200, tools(frame('Shell', dict(command=command))))]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                pids = self.wait_pids()
+                if mock.WIN:
+                    ids = (ctypes.c_uint * 8)()
+                    count = ctypes.windll.kernel32.GetConsoleProcessList(ids, 8)
+                    self.assertGreater(count, 0)
+                    listed = set(ids[:count])
+                    self.assertIn(os.getpid(), listed)
+                    self.assertIn(proc.pid, listed)
+                    signal.signal(signal.SIGINT, signal.SIG_IGN)
+                    self.assertTrue(ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0, 0))
+                else:
+                    proc.send_signal(signal.SIGINT)
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 130, log + err)
+                self.assertEqual(out, b'')
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.wait_dead(pids)
+        self.assertEqual(len(self.server.requests), 1)
+
+
+if __name__ == '__main__':
+    unittest.main(argv=[sys.argv[0], 'Shell.' + sys.argv[-1]] if '--isolated' in sys.argv else None)

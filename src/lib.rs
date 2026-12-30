@@ -22,6 +22,13 @@ pub struct Create {
     pub file_path: String,
     pub content: String,
 }
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shell {
+    pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_ms: Option<u64>,
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ToolInput {
@@ -30,6 +37,7 @@ pub enum ToolInput {
     Grep(String),
     Edit(Edit),
     Write(Create),
+    Shell(Shell),
 }
 impl Call {
     pub fn kind(&self) -> Kind {
@@ -39,6 +47,7 @@ impl Call {
             ToolInput::Grep(_) => Kind::Grep,
             ToolInput::Edit(_) => Kind::Edit,
             ToolInput::Write(_) => Kind::Write,
+            ToolInput::Shell(_) => Kind::Shell,
         }
     }
 }
@@ -50,6 +59,12 @@ pub enum Kind {
     Grep,
     Edit,
     Write,
+    Shell,
+}
+impl Kind {
+    pub fn side_effecting(self) -> bool {
+        matches!(self, Self::Edit | Self::Write | Self::Shell)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -220,11 +235,7 @@ pub fn try_run(
             calls.iter().map(|_| Outcome::InvalidStop).collect()
         } else if cancelled() {
             calls.iter().map(|_| Outcome::Cancelled).collect()
-        } else if remaining == 0
-            && calls
-                .iter()
-                .any(|c| matches!(c.kind(), Kind::Edit | Kind::Write))
-        {
+        } else if remaining == 0 && calls.iter().any(|c| c.kind().side_effecting()) {
             calls.iter().map(|_| Outcome::BudgetExhausted).collect()
         } else {
             execute(&calls)

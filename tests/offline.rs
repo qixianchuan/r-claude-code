@@ -194,6 +194,28 @@ fn last_round_pairs_write_without_dispatch() {
 }
 
 #[test]
+fn last_round_pairs_shell_without_dispatch() {
+    let result = run(
+        "run",
+        1,
+        |_| Turn {
+            stop: Stop::Tools,
+            calls: vec![Call {
+                id: "shell".into(),
+                input: ToolInput::Shell(rcc::Shell {
+                    command: "echo hi".into(),
+                    timeout_ms: None,
+                }),
+            }],
+        },
+        |_| panic!("unexpected dispatch"),
+        || false,
+    );
+    assert_eq!(result.status, Status::Limit);
+    assert_eq!(batch(&result.history)[0].1, Outcome::BudgetExhausted);
+}
+
+#[test]
 fn a05_reject_whole_batch() {
     for ids in [vec!["a", "a"], vec!["a", ""], vec![" "], vec![]] {
         let result = run("", 1, |_| tools(&ids), |_| panic!(), || false);

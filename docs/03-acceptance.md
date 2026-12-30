@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.0-dev.10` Windows x86_64 MSVC：A11 临时目录验收通过（Shell v0）。`tests/shell.py` 8 项覆盖超时与 Ctrl+C 取消后父子进程均结束、每流 32 KiB 截断、管道关闭；Rust 55（44 单测 + 11 离线集成）+ Python 147 = 202。代码与限制见 [22 · Shell v0](22-shell-v0.md)；Linux/macOS 未运行（REL-01）。
+
 2026-12-30 · R60 Windows x64：A10 临时目录验收通过。编辑、创建、确认、冲突和跨进程恢复共 17 项新增测试；独立测试总数 50。[记录](10-edit.md)。A11 尚未开始。
 
 2026-12-30 · M2 Windows x86_64 MSVC：A06–A09 本地验收通过，含 Windows Junction、独立控制台 Ctrl+C 和本机 HTTP 服务。Rust 8 项、Python 15 项通过。A10、A11 未开始；真实模型服务与其他操作系统尚未验收。[轮次记录](08-rounds.md)。

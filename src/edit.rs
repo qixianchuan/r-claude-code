@@ -18,7 +18,7 @@ pub use crate::approval::CANCELLED;
 
 use rcc::{Create, Edit};
 
-fn visible(s: &str) -> String {
+pub(crate) fn visible(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         if (c.is_control() && c != '\n' && c != '\t')

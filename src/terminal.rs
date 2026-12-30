@@ -10,6 +10,8 @@ pub fn status(session: &crate::session::Session, options: &[String], budget: usi
     let model: String = model.chars().filter(|c| !c.is_control()).take(36).collect();
     let mode = if options.iter().any(|v| v == "--allow-edit") {
         "edit:confirm"
+    } else if options.iter().any(|v| v == "--allow-shell") {
+        "shell:confirm"
     } else if options.iter().any(|v| v == "--share-project") {
         "project:read"
     } else if options.iter().any(|v| v == "--allow-read") {
