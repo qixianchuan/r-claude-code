@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## PreToolUse 输入改写 · 0.2.15
+
+基线 `0e2fc37`（`0.2.14`）。`PreToolUse` allow 输出支持 `updated_input`（同工具参数对象；Mcp 为 arguments）；多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `invalid updated_input`；`PostToolUse`/`Stop` 忽略；模型历史保留原参数。
+
+| 专题 | 结论 |
+|---|---|
+|[40 PreToolUse 输入改写复核](40-hook-input-rewrite.md)|同工具改写、重新授权/审计、非法失败闭合与 last-wins；Rust 87 + Python 186 = 273 测试通过，LLVM 行覆盖 91.86%；HOOK-02 剩余异步/总预算/更多事件|
+
 ## 权限审计日志 · 0.2.14
 
 基线 `bf9b399`（`0.2.13`）。新增显式 `--rules-audit FILE`：`Registry::precheck` 每次追加一行 JSONL（`time_ms/tool/target/base/decision/repeated_denial`），目标前 256 字符（Mcp 仅工具名）；启动校验链接/非普通文件与可写性；运行时写失败使调用失败闭合；子代理不继承审计。

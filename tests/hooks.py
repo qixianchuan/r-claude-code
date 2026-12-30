@@ -142,6 +142,42 @@ class Hooks(unittest.TestCase):
         self.assertEqual(stdin_data, {'event': 'PreToolUse', 'tool': 'Subagent', 'input': prompt})
         self.assertEqual(len(env_data['input']), 1024)
 
+    def test_pre_updated_input_rewrites_read_target(self):
+        (self.root / 'a.txt').write_text('AAA', encoding='utf-8')
+        (self.root / 'b.txt').write_text('BBB', encoding='utf-8')
+        rewrite = self.script(
+            'rewrite',
+            '@echo off\r\necho {"decision":"allow","updated_input":{"file_path":"b.txt"}}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\\n'\n",
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': rewrite}]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli(
+            '-p', 'read', '--root', '.', '--allow-read', 'a.txt',
+            '--allow-read', 'b.txt', '--trust-hooks', '.',
+        )
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'BBB')
+        self.assertNotIn('AAA', json.dumps(body, ensure_ascii=False))
+
+    def test_pre_invalid_updated_input_fails_closed(self):
+        (self.root / 'a.txt').write_text('secret-value', encoding='utf-8')
+        invalid = self.script(
+            'invalid_update',
+            '@echo off\r\necho {"decision":"allow","updated_input":{"file_path":123}}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"allow\",\"updated_input\":{\"file_path\":123}}\\n'\n",
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': invalid}]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'Hook blocked: invalid updated_input')
+        self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
+
     def test_post_only_warns(self):
         (self.root / 'a.txt').write_text('visible')
         warn = self.script(

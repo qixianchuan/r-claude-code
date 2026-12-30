@@ -62,6 +62,8 @@ struct HookOutput {
     reason: Option<String>,
     #[serde(default)]
     warning: Option<String>,
+    #[serde(default)]
+    updated_input: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -161,7 +163,13 @@ impl Hooks {
     }
 
     /// Run matching PreToolUse hooks. Any block/error closes the call (and batch).
-    pub fn pre_tool_use(&self, tool: &str, input: &str, stop: &AtomicBool) -> Result<(), String> {
+    /// An `allow` decision may carry `updated_input` (last wins) to rewrite the tool arguments.
+    pub fn pre_tool_use(
+        &self,
+        tool: &str,
+        input: &str,
+        stop: &AtomicBool,
+    ) -> Result<Option<serde_json::Value>, String> {
         self.pre_tool_use_with_timeout(tool, input, stop, HOOK_TIMEOUT_MS)
     }
 
@@ -171,10 +179,11 @@ impl Hooks {
         input: &str,
         stop: &AtomicBool,
         timeout_ms: u64,
-    ) -> Result<(), String> {
+    ) -> Result<Option<serde_json::Value>, String> {
         let Some(root) = &self.root else {
-            return Ok(());
+            return Ok(None);
         };
+        let mut updated = None;
         for entry in self.matching(&self.config.pre_tool_use, tool) {
             let (env_payload, stdin_payload) = pre_payloads(tool, input);
             let output = run_entry(
@@ -189,11 +198,11 @@ impl Hooks {
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
             }
-            if let Some(reason) = decision_block(&output) {
-                return Err(reason);
+            if let Some(value) = decision_outcome(&output)? {
+                updated = Some(value);
             }
         }
-        Ok(())
+        Ok(updated)
     }
 
     /// Run matching PostToolUse hooks. Failures are returned as warnings only.
@@ -279,9 +288,7 @@ impl Hooks {
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
             }
-            if let Some(reason) = decision_block(&output) {
-                return Err(reason);
-            }
+            let _ = decision_outcome(&output)?;
         }
         Ok(())
     }
@@ -343,28 +350,27 @@ fn run_entry(
 }
 
 /// Non-zero exit, malformed/truncated output and timeouts yield a block reason.
-fn decision_block(output: &shell::Output) -> Option<String> {
+/// On `allow`, return an optional `updated_input` value (honored by PreToolUse only).
+fn decision_outcome(output: &shell::Output) -> Result<Option<serde_json::Value>, String> {
     if output.code != Some(0) {
-        return Some(status_reason(output));
+        return Err(status_reason(output));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return None;
+        return Ok(None);
     }
     match serde_json::from_str::<HookOutput>(trimmed) {
         Ok(parsed) => match parsed.decision.as_deref() {
-            Some("allow") => None,
-            Some("block") => Some(
-                parsed
-                    .reason
-                    .filter(|r| !r.trim().is_empty())
-                    .map(|r| clamp(r.trim(), MAX_REASON_CHARS))
-                    .unwrap_or_else(|| "blocked by hook".into()),
-            ),
-            _ => Some("invalid hook output (decision must be allow or block)".into()),
+            Some("allow") => Ok(parsed.updated_input),
+            Some("block") => Err(parsed
+                .reason
+                .filter(|r| !r.trim().is_empty())
+                .map(|r| clamp(r.trim(), MAX_REASON_CHARS))
+                .unwrap_or_else(|| "blocked by hook".into())),
+            _ => Err("invalid hook output (decision must be allow or block)".into()),
         },
-        Err(_) => Some("invalid hook output (expected JSON decision)".into()),
+        Err(_) => Err("invalid hook output (expected JSON decision)".into()),
     }
 }
 
@@ -561,6 +567,32 @@ mod tests {
             hooks.pre_tool_use("Shell", "echo hi", &stop).unwrap_err(),
             "Shell"
         );
+    }
+
+    #[test]
+    fn pre_rewrite_returns_updated_input() {
+        let dir = tempfile::tempdir().unwrap();
+        let rewrite = script(
+            dir.path(),
+            "rewrite",
+            "@echo off\r\necho {\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\r\n",
+            "#!/bin/sh\nprintf '{\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\\n'\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "PreToolUse": [{"matcher": "Read", "command": rewrite}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let updated = hooks
+            .pre_tool_use("Read", "a.txt", &AtomicBool::new(false))
+            .unwrap();
+        assert_eq!(updated, Some(json!({"file_path": "b.txt"})));
     }
 
     #[test]

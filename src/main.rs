@@ -220,17 +220,40 @@ fn ask(
                 events.tool(call, None);
             }
             let mut registry = registry.borrow_mut();
+            let mut effective: Vec<Call> = calls.to_vec();
             let mut blocked: Option<(usize, String)> = None;
+            let mut rewrites: Vec<(usize, serde_json::Value)> = Vec::new();
             for (index, call) in calls.iter().enumerate() {
-                if let Err(reason) =
-                    registry
-                        .hooks
-                        .pre_tool_use(call.kind().name(), &hook_input(call), &stop)
+                match registry
+                    .hooks
+                    .pre_tool_use(call.kind().name(), &hook_input(call), &stop)
                 {
-                    blocked = Some((index, reason));
-                    break;
+                    Err(reason) => {
+                        blocked = Some((index, reason));
+                        break;
+                    }
+                    Ok(Some(updated)) => rewrites.push((index, updated)),
+                    Ok(None) => {}
                 }
             }
+            if blocked.is_none() {
+                for (index, updated) in rewrites {
+                    let original = &calls[index];
+                    let serialized = updated.to_string();
+                    let parsed = match &original.input {
+                        rcc::ToolInput::Mcp { name, .. } => tools::parse(name, &serialized),
+                        _ => tools::parse(original.kind().name(), &serialized),
+                    };
+                    match parsed {
+                        Some(input) => effective[index].input = input,
+                        None => {
+                            blocked = Some((index, "invalid updated_input".into()));
+                            break;
+                        }
+                    }
+                }
+            }
+            let calls: &[Call] = &effective;
             let results = if let Some((blocked_index, reason)) = &blocked {
                 calls
                     .iter()
@@ -408,7 +431,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]    (enable project skills/hooks or rules for this chat)
        rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
---trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; 32 KiB output cap).
+--trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).

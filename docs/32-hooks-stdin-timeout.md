@@ -2,6 +2,8 @@
 
 日期：2026-12-30 · 版本：`0.2.11` · 平台：Windows x86_64 MSVC（实测）
 
+> 后续变更：`0.2.15` 为 `PreToolUse` 增加 `updated_input` 输入改写，见 [36 · Hooks v0.3](36-hook-input-rewrite.md)；本文保留 `0.2.11` 事件通道/超时快照。
+
 对应 [26 · Hooks v0](26-hooks-v0.md) 的后续：保留 `PreToolUse / PostToolUse / Stop` 三事件与显式 `--trust-hooks DIR` 信任模型，新增两条能力：
 
 1. **事件 JSON 写入 stdin**：不再只依赖截断到 1024 字符的环境变量；兼容保留 `RCC_HOOK_EVENT` / `RCC_HOOK_TOOL` / `RCC_HOOK_PAYLOAD`（`RCC_HOOK_PAYLOAD` 仍截断到 1024 字符）。

@@ -1,7 +1,7 @@
 //! Agent loop: validate a whole turn before admitting a tool batch.
 use std::collections::HashSet;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub id: String,
     pub input: ToolInput,
@@ -30,7 +30,7 @@ pub struct Shell {
     pub timeout_ms: Option<u64>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ToolInput {
     Read(String),
     Glob(String),
