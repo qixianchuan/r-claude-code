@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.1.0-rc.3**。支持 Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell 或持久化聊天会话。
+**当前：0.1.0-rc.4**。支持交互式多轮对话、会话恢复、Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -42,6 +42,32 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 ```
 
 **数据边界**：问题与授权的相对文件名会发送给所配置的服务，工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据。不传文件参数时不提供工具。可重复 `--allow-read`，最多 8 个 UTF-8 文件，每个不超过 64 KiB。启动时读取快照，拒绝父路径、子目录链接和 Windows 重解析点。请选择稳定可信的根目录，避免授权期间并发替换路径。
+
+## 连续对话与恢复
+
+配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式。新会话首次成功后显示 `Session: s-...`。
+
+```powershell
+.\target\release\rcc.exe
+.\target\release\rcc.exe chat --no-save
+.\target\release\rcc.exe chat --root src --share-project --history-budget 4096
+.\target\release\rcc.exe sessions
+.\target\release\rcc.exe --resume
+```
+
+`--resume` 选择当前启动目录中最近的有效会话，也可追加列表中的 ID。恢复只允许沿用原模型和服务地址，不能附带文件授权。交互模式的文件参数跟在 `chat` 之后，每个问题重新读取快照。单次 `-p` 不记录聊天。
+
+|命令|行为|
+|---|---|
+|`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
+|`/history`|查看当前会话成功问答中的用户输入|
+|`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
+|`/clear`|从空白对话开始并清除文件权限，保留原日志|
+|`/usage`|显示已上报的 token 合计、缺失用量的请求数、下轮可发送的历史问答数|
+
+**隐私**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统为 `$HOME/.rcc/sessions`）。记录目录、模型、服务地址、时间、完整问题与最终答案、用量。问答可能包含代码和私密信息。工具结果和授权不单独存入日志；恢复后问答会再次发给模型。`--no-save` 仅保留内存对话，不影响文件修改检查点。日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
+
+`--history-budget` 默认 8192，按每对问答 UTF-8 字节数除以 3 向上取整再加 8 粗估，保留最近连续完整问答。仅限制旧问答，不包括当前问题或当前轮工具数据。单日志上限 16 MiB。交互模式请求 `stream_options.include_usage`，需要服务支持该参数；没有回传 `usage.total_tokens` 的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
 
 ### 可选：共享项目或子目录
 
@@ -93,6 +119,7 @@ cargo build --locked
 python tests/network.py -v
 python tests/search.py -v
 python tests/edit.py -v
+python tests/session.py -v
 ```
 
 Python 3 标准库测试默认调用 debug 程序。网络测试在回环地址启动模拟服务；设置 `RCC_TEST_RELEASE=1` 可改测 release 程序。Windows 取消用例会启动独立控制台。无需真实 API Key。

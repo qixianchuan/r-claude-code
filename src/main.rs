@@ -1,7 +1,9 @@
 mod edit;
 mod files;
 mod provider;
+mod repl;
 mod search;
+mod session;
 mod stream;
 mod tools;
 use rcc::{Call, Kind, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
@@ -45,6 +47,18 @@ fn demo() -> Run {
 }
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
+    let provider = provider::Provider::from_env()
+        .ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
+    ask(prompt, options, &provider, &[], None)
+}
+
+fn ask(
+    prompt: &str,
+    options: &[String],
+    provider: &provider::Provider,
+    past: &[session::Pair],
+    mut usage: Option<&mut session::Usage>,
+) -> Result<Run, &'static str> {
     let mut root = None;
     let mut editable = None;
     let mut names = Vec::new();
@@ -95,8 +109,6 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
         .enable_all()
         .build()
         .map_err(|_| "Runtime unavailable")?;
-    let provider = provider::Provider::from_env()
-        .ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     Ok(try_run(
         prompt,
@@ -110,7 +122,7 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
                         Ok(()) => Err(Status::Cancelled),
                         Err(_) => Err(Status::RequestFailed),
                     },
-                    result = provider.request(history,&registry) => result,
+                    result = provider.request(history,&registry,past,usage.as_deref_mut()) => result,
                 }
             })
         },
@@ -120,6 +132,8 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
 }
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
+       rcc [chat] [--resume [ID] | --no-save] [--history-budget N] [file options]
+       rcc sessions | rcc --resume [ID]
        rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project | --allow-edit FILE)]
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
@@ -134,11 +148,26 @@ fn print_safe(text: &str) {
     println!("{safe}");
 }
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os()
+    let Ok(args): Result<Vec<_>, _> = std::env::args_os()
         .skip(1)
         .map(|arg| arg.into_string())
         .collect::<Result<_, _>>()
-        .unwrap_or_default();
+    else {
+        eprintln!("Invalid argument");
+        return ExitCode::from(2);
+    };
+    if args
+        .first()
+        .is_none_or(|cmd| matches!(cmd.as_str(), "chat" | "--resume" | "sessions" | "--no-save"))
+    {
+        return match repl::start(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(msg) => {
+                eprintln!("{msg}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let result = match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
             println!(

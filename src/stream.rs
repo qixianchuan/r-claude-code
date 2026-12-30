@@ -5,6 +5,11 @@ use std::collections::BTreeMap;
 #[derive(Deserialize)]
 struct Chunk {
     choices: Vec<Choice>,
+    usage: Option<Usage>,
+}
+#[derive(Deserialize)]
+struct Usage {
+    total_tokens: Option<u64>,
 }
 #[derive(Deserialize)]
 struct Choice {
@@ -39,6 +44,7 @@ struct Draft {
 
 #[derive(Default)]
 pub struct Stream {
+    pub tokens: Option<u64>,
     bytes: usize,
     line: Vec<u8>,
     after_cr: bool,
@@ -100,6 +106,9 @@ impl Stream {
 
     fn merge(&mut self, mut chunk: Chunk) -> Result<(), Status> {
         use Status::ProtocolError;
+        if let Some(total) = chunk.usage.and_then(|u| u.total_tokens) {
+            self.tokens = Some(total);
+        }
         let Some(choice) = chunk.choices.pop() else {
             return Ok(());
         };

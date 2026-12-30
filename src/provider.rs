@@ -52,8 +52,22 @@ impl Provider {
         })
     }
 
-    pub async fn request(&self, history: &[Message], registry: &Registry) -> Result<Turn, Status> {
+    pub fn identity(&self) -> (&str, &str) {
+        (self.endpoint.as_str(), &self.model)
+    }
+
+    pub async fn request(
+        &self,
+        history: &[Message],
+        registry: &Registry,
+        past: &[crate::session::Pair],
+        usage: Option<&mut crate::session::Usage>,
+    ) -> Result<Turn, Status> {
         let mut messages = vec![];
+        for pair in past {
+            messages.push(json!({"role":"user","content":pair.question}));
+            messages.push(json!({"role":"assistant","content":pair.answer}));
+        }
         for msg in history {
             match msg {
                 Message::User(text) => messages.push(json!({"role":"user","content":text})),
@@ -84,6 +98,9 @@ impl Provider {
             }
         }
         let mut body: Value = json!({"model":self.model,"messages":messages,"stream":true});
+        if usage.is_some() {
+            body["stream_options"] = json!({"include_usage":true});
+        }
         let schemas = registry.schemas();
         if !schemas.is_empty() {
             body["tools"] = Value::Array(schemas);
@@ -102,6 +119,9 @@ impl Provider {
         let mut stream = Stream::default();
         while let Some(bytes) = response.chunk().await.map_err(|_| Status::RequestFailed)? {
             if let Some(turn) = stream.push(&bytes)? {
+                if let Some(counter) = usage {
+                    counter.record(stream.tokens);
+                }
                 return Ok(turn);
             }
         }

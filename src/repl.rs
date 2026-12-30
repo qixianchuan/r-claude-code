@@ -1,0 +1,170 @@
+use crate::{
+    USAGE, ask, print_safe,
+    provider::Provider,
+    session::{self, Session, Usage},
+};
+use rcc::{Message, Status};
+use std::io::{self, IsTerminal, Write};
+
+type Result<T> = std::result::Result<T, &'static str>;
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /clear  /exit\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+
+fn sessions() -> Result<()> {
+    let entries = session::list()?;
+    if entries.is_empty() {
+        println!("No sessions");
+    }
+    for (_, id, count, summary) in entries {
+        print_safe(&format!("{id}\t{count}\t{summary}"));
+    }
+    Ok(())
+}
+
+fn input() -> Result<Option<String>> {
+    let mut text = String::new();
+    loop {
+        if io::stdin().is_terminal() {
+            eprint!("{}", if text.is_empty() { "> " } else { "... " });
+            io::stderr().flush().map_err(|_| "Cannot prompt")?;
+        }
+        let mut line = String::new();
+        if io::stdin()
+            .read_line(&mut line)
+            .map_err(|_| "Input error")?
+            == 0
+        {
+            return Ok(None);
+        }
+        let line = line.trim_end_matches(['\r', '\n']);
+        if let Some(part) = line.strip_suffix('\\') {
+            text.push_str(part);
+            text.push('\n');
+        } else {
+            text.push_str(line);
+            return Ok(Some(text));
+        }
+    }
+}
+
+pub fn start(args: &[String]) -> Result<()> {
+    if args == ["sessions"] {
+        return sessions();
+    }
+    let mut args = args.iter().peekable();
+    if args.peek().is_some_and(|s| s.as_str() == "chat") {
+        args.next();
+    }
+    let mut save = true;
+    let mut resume = None;
+    let mut budget = 8192;
+    let mut options = vec![];
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--no-save" => save = false,
+            "--resume" if resume.is_none() => {
+                resume = Some(args.next_if(|id| !id.starts_with('-')).map(String::as_str))
+            }
+            "--history-budget" => budget = args.next().ok_or(USAGE)?.parse().map_err(|_| USAGE)?,
+            "--root" | "--allow-read" | "--allow-edit" => {
+                options.push(flag.clone());
+                options.push(args.next().ok_or(USAGE)?.clone());
+            }
+            "--trace-tools" | "--share-project" => options.push(flag.clone()),
+            _ => return Err(USAGE),
+        }
+    }
+    let mut current = if let Some(id) = resume {
+        if !save || !options.is_empty() {
+            return Err("Resume without file flags or --no-save");
+        }
+        Session::resume(id)?
+    } else {
+        Session::default()
+    };
+    if save {
+        eprintln!("Chat saved locally as plaintext. Use --no-save for memory only.");
+    }
+    if resume.is_some() {
+        eprintln!("Resumed: {} (no file access)", current.id());
+    }
+    if io::stdin().is_terminal() {
+        eprintln!("rcc · /help");
+    }
+    while let Some(question) = input()? {
+        let trimmed = question.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with('/') {
+            let words = trimmed.split_whitespace().collect::<Vec<_>>();
+            match words.as_slice() {
+                ["/exit"] => break,
+                ["/help"] => println!("{HELP}"),
+                ["/history"] => {
+                    for (i, p) in current.pairs.iter().enumerate() {
+                        print_safe(&format!("{}: {}", i + 1, p.question));
+                    }
+                }
+                ["/usage"] => {
+                    let mut tokens = 0u64;
+                    let mut missing = 0u64;
+                    for p in &current.pairs {
+                        tokens = tokens.saturating_add(p.usage.tokens);
+                        missing = missing.saturating_add(p.usage.missing);
+                    }
+                    println!(
+                        "reported_tokens={tokens} missing_requests={missing} history_pairs={}/{} estimated_budget={budget}",
+                        current.context(budget).len(),
+                        current.pairs.len()
+                    );
+                }
+                ["/clear"] => {
+                    current = Session::default();
+                    options.clear();
+                    eprintln!("Cleared; no file access");
+                }
+                ["/sessions"] => sessions()?,
+                ["/resume"] | ["/resume", _] if save => {
+                    let latest = if words.len() == 1 {
+                        Session::latest().ok()
+                    } else {
+                        None
+                    };
+                    let id = words.get(1).copied().or(latest.as_deref());
+                    if id == Some(current.id()) {
+                        options.clear();
+                        eprintln!("Current session; no file access");
+                        continue;
+                    }
+                    match Session::resume(id) {
+                        Ok(next) => {
+                            current = next;
+                            options.clear();
+                            eprintln!("Resumed: {} (no file access)", current.id());
+                        }
+                        Err(e) => eprintln!("{e}"),
+                    }
+                }
+                _ => eprintln!("Unknown or unavailable command; use /help"),
+            }
+            continue;
+        }
+        let provider =
+            Provider::from_env().ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
+        current.verify(provider.identity())?;
+        let mut usage = Usage::default();
+        let past = current.context(budget);
+        if past.len() < current.pairs.len() {
+            eprintln!("History shortened: {} complete pairs sent", past.len());
+        }
+        let run = ask(&question, &options, &provider, past, Some(&mut usage))?;
+        match (run.status, run.history.into_iter().last()) {
+            (Status::Complete, Some(Message::Answer(answer))) => {
+                print_safe(&answer);
+                current.remember(question, answer, usage, save, provider.identity())?;
+            }
+            (status, _) => eprintln!("{status:?}; turn not saved"),
+        }
+    }
+    Ok(())
+}
