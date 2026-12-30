@@ -713,7 +713,7 @@ PreToolUse 输入改写（`0.2.15`）：[40 PreToolUse 输入改写复核](docs/
 子代理用量（`0.2.16`）：[41 子代理 token 计入父用量复核](docs/review/41-subagent-usage.md) — `Usage::merge` 饱和累加、子请求 token/缺失计数汇入父 `/usage` 且不覆盖父 `last` 的改前 / 改后复核。
 Hooks 链总预算（`0.2.17`）：[42 Hooks 链总时长预算复核](docs/review/42-hook-total-timeout.md) — `total_timeout_ms` 范围校验、单链剩余预算截短、Pre/Stop fail-closed 与 Post 单条告警停止链的改前 / 改后复核。
 会话保存重试（`0.2.18`）：[43 会话保存重试复核](docs/review/43-session-save-retry.md) — 续写失败保留 `Log`、`persisted` 游标防重复、新建/追加两路径、部分成功推进与外改失败闭合的改前 / 改后复核。
-压缩摘录保真（`0.3.1`）：[44 压缩摘录保真复核](docs/review/44-compact-user-words.md) — `Q` 脱离选择器 `cap`、超长粘贴仍界于 256、覆盖数不变、`Objective` 冗余转 L12 的改前 / 改后复核。
+压缩摘录保真（`0.3.1`）：[44 压缩摘录保真复核](docs/review/44-compact-user-words.md) — `Q` 优先脱离选择器 `cap`、超长粘贴仍界于 256、极小预算回退旧 `cap`、覆盖数不变、`Objective` 冗余转 L12 的改前 / 改后复核。
 
 ---
 
