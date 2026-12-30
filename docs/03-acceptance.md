@@ -1,6 +1,6 @@
 # 03 · 验收案例
 
-状态：全部待实现、待执行。阶段见[实施计划](02-plan.md)。测试使用合成数据、临时目录与本机模拟服务。日志不得包含密钥或真实用户文件内容。
+2026-12-30 · M1 首次验收（本文件同次提交）：Windows x86_64 MSVC，rustc / cargo 1.101.0。`cargo fmt --check`、`cargo clippy --locked --offline --all-targets -- -D warnings`、`cargo test --locked --offline` 均通过。A01–A05、A12 和 CLI 输出与参数错误共 7 个集成测试通过。A06–A11 留待后续阶段；Linux 尚未运行。阶段见[实施计划](02-plan.md)。日志不得包含密钥或真实用户文件内容。
 
 | 编号 | 输入或操作 | 预期可观察结果 |
 |---|---|---|
