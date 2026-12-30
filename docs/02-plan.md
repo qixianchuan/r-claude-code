@@ -1,6 +1,6 @@
 # 02 · Rust 版实施计划（草案）
 
-> 执行状态（2026-12-30，`0.2.7`）：M0–M3 已完成（M3 在 R41–60 落地）；M4 进行中：Shell v0（L1）、权限判定内核（L2）、上下文预警与结构化压缩模板（L3）、Pair 可选元数据与清理策略（L4）、Hooks v0（L5：PreToolUse / PostToolUse / Stop，需 `--trust-hooks DIR`）、只读同步子代理（L6：`Subagent`，需 `--allow-subagent` + 只读授权）、MCP stdio（L7：`rcc mcp` stdio + Agent `--mcp-config` 动态工具/审批/预算/远端取消）均已落地，HTTP 服务等尚未开始，“后续”中搜索（09）、内联终端（13）、Anthropic（15）、Skills（16）、内存 MCP（18）已落地；MCP 扩展面见 MCP-02。逐项现状以 [OPEN-ITEMS](OPEN-ITEMS.md) 与 [19 · 源码导读](19-source-guide.md) 为准。
+> 执行状态（2026-12-30，`0.2.8`）：M0–M3 已完成（M3 在 R41–60 落地）；M4 进行中：Shell v0（L1）、权限判定内核（L2）、上下文预警与结构化压缩模板（L3）、Pair 可选元数据与清理策略（L4）、Hooks v0（L5：PreToolUse / PostToolUse / Stop，需 `--trust-hooks DIR`）、只读同步子代理（L6：`Subagent`，需 `--allow-subagent` + 只读授权）、MCP stdio（L7：`rcc mcp` stdio + Agent `--mcp-config` 动态工具/审批/预算/远端取消）、权限规则文件 v0（`0.2.8`：`--rules FILE` 参数级 glob，CLI 硬下限/Deny 优先）均已落地，HTTP 服务等尚未开始，“后续”中搜索（09）、内联终端（13）、Anthropic（15）、Skills（16）、内存 MCP（18）已落地；MCP 扩展面见 MCP-02，权限规则剩余面见 PERM-02。逐项现状以 [OPEN-ITEMS](OPEN-ITEMS.md) 与 [19 · 源码导读](19-source-guide.md) 为准。
 
 目标：在 Windows 上先跑通一次可重复的只读编程助手任务，再扩展编辑和交互。Java 版独立保留；不读写现有 Java 会话、配置或凭据文件。性能目标等同机对照后再定。
 

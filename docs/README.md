@@ -7,8 +7,8 @@
 | 文档 | 用途 |
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
-| [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-01 / CTX-01 / HOOK-01 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理与 MCP stdio 改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)） |
+| [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-02 / CTX-01 / HOOK-01 / SUBAGENT-01） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio 与权限规则改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -43,6 +43,7 @@
 - [26-hooks-v0.md](26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
 - [27-subagent-v0.md](27-subagent-v0.md) — L6：只读同步子代理（`Subagent`、`--allow-subagent`、独立上下文、8 KiB 摘要与边界）
 - [28-mcp-stdio.md](28-mcp-stdio.md) — L7：MCP stdio、Agent 动态工具（`--mcp-config`）、审批、16 KiB 结果预算与远端取消
+- [29-permission-rules.md](29-permission-rules.md) — PERM-01/02：`--rules FILE` 参数级规则、allow/ask/deny、硬下限与审批跳过边界
 
 ## 4. 审查与复核（review/）
 
@@ -61,10 +62,11 @@
 | Hooks v0 `0.2.5` | L5 显式信任、配置校验、Pre 失败关闭、Post 告警与 Stop meta 重试的改前 / 改后复核 | [30-hooks-v0.md](review/30-hooks-v0.md) |
 | 只读子代理 `0.2.6` | L6 默认关闭、只读子注册表、独立上下文、8 KiB 摘要与不可递归/预算边界的改前 / 改后复核 | [31-subagent-v0.md](review/31-subagent-v0.md) |
 | MCP stdio `0.2.7` | L7 stdio 传输、外部 schema 校验、动态注册/审批、16 KiB 结果预算与远端取消通知的改前 / 改后复核 | [32-mcp-stdio.md](review/32-mcp-stdio.md) |
+| 权限规则文件 `0.2.8` | 参数级 glob、CLI 硬下限、Deny 优先、Edit/Write/Shell/Mcp 跳过审批与子代理继承的改前 / 改后复核 | [33-permission-rules.md](review/33-permission-rules.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.7` / 246 测试 / LLVM 行覆盖 90.81%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.8` / 255 测试 / LLVM 行覆盖 91.51%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

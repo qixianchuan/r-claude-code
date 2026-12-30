@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.8` Windows x86_64 MSVC：权限规则文件 v0 验收。`--rules FILE` 显式加载严格 JSON（≤16 KiB、1..64 条），按工具参数原文 glob 匹配；CLI 授权硬下限、Deny > Ask > Allow；`Edit`/`Write`/`Shell`/`Mcp` 的 allow 跳过六位确认但保留预览，子代理继承 Read/Glob/Grep 目标规则；非法/重复规则文件联网前退出码 2。Rust 78（67 单测 + 11 离线集成）+ Python 177 = 255。
+
 2026-12-30 · `0.2.7` Windows x86_64 MSVC：L7 MCP stdio 验收。`rcc mcp --config` 支持 `stdio` 传输；Agent `--mcp-config FILE` 启动发现/校验外部 schema 并动态注册 `mcp__server__tool`；逐次六位审批、单调用、16 KiB 结果预算、超时/取消发送 `notifications/cancelled` 并清理子进程；Rust 74（63 单测 + 11 离线集成）+ Python 172 = 246。
 
 2026-12-30 · `0.2.6` Windows x86_64 MSVC：L6 只读同步子代理验收。`Subagent` 默认关闭，仅在 `--allow-subagent` + `--share-project`/`--allow-read` 时暴露；独立上下文内层 4 轮、复用父只读文件快照（无写/Shell/递归）、摘要 ≤8 KiB；Rust 71（60 单测 + 11 离线集成）+ Python 164 = 235。

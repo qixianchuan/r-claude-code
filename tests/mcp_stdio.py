@@ -263,6 +263,34 @@ class McpStdio(unittest.TestCase):
         results = [m['content'] for m in second['messages'] if m['role'] == 'tool']
         self.assertEqual(results, ['hello mcp'])
 
+    def test_agent_mcp_rules_allow_skips_approval_and_deny_blocks(self):
+        cfg = self.config()
+        rules = self.root / 'rules.json'
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Mcp', 'match': 'mcp__demo__echo', 'decision': 'allow'},
+            {'tool': 'Mcp', 'match': 'mcp__demo__big', 'decision': 'deny'},
+        ]}), encoding='utf-8')
+        self.server.responses = [
+            (200, call_event('mcp__demo__big', {})),
+            (200, call_event('mcp__demo__echo', {'text': 'hello via rule'})),
+            (200, answer('done')),
+        ]
+        proc = subprocess.run(
+            [str(mock.BIN), '-p', 'use mcp', '--mcp-config', cfg, '--rules', str(rules)],
+            env=self.env, cwd=self.root, input=b'', capture_output=True, timeout=15,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors='replace'))
+        err = proc.stderr.decode(errors='replace')
+        self.assertNotIn('Confirm', err)
+        self.assertEqual(proc.stdout.decode(errors='replace'), 'done\n')
+        self.assertNotIn('call:big', self.log_text())
+        self.assertIn('call:echo', self.log_text())
+        results = [
+            m['content'] for m in self.server.requests[-1][2]['messages']
+            if m['role'] == 'tool'
+        ]
+        self.assertEqual(results, ['Tool denied', 'hello via rule'])
+
     def test_agent_mcp_declined_call_is_not_sent(self):
         cfg = self.config()
         self.server.responses = [

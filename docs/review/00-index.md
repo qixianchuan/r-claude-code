@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 权限规则文件 · 0.2.8
+
+基线 `47a5725`（`0.2.7`）。按 PERM-01/02 新增显式 `--rules FILE` 参数级规则（严格 JSON ≤16 KiB、1..64 条）；CLI flag 授权硬下限、Deny > Ask > Allow；`Edit`/`Write`/`Shell`/`Mcp` 的 allow 跳过六位确认但保留预览，子代理继承只读目标规则；剩余边界转 PERM-02。
+
+| 专题 | 结论 |
+|---|---|
+|[33 权限规则文件复核](33-permission-rules.md)|参数级 glob、硬下限、Deny 优先、审批跳过与子代理继承；Rust 78 + Python 177 = 255 测试通过，LLVM 行覆盖 91.51%|
+
 ## MCP stdio · 0.2.7
 
 基线 `8290520`（`0.2.6`）。按 `docs/21` 的 L7 路线让 `rcc mcp` 支持 stdio，新增 `--mcp-config FILE` 动态注册 `mcp__server__tool`、六位审批、16 KiB 结果预算与超时/取消远端通知；stdio 范围内关闭 MCP-01，剩余面转 MCP-02。

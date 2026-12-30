@@ -253,9 +253,12 @@ fn ask(
                         .collect();
                 }
                 let call = &calls[0];
+                let decision = registry.decision_call(call);
                 let outcome = match registry.precheck(call) {
                     Err(outcome) => outcome,
-                    Ok(()) => match registry.prepare_mcp(calls) {
+                    Ok(()) => match registry
+                        .prepare_mcp(calls, decision != permissions::Decision::Allow)
+                    {
                         Err(e) if e == crate::approval::CANCELLED => Outcome::Cancelled,
                         Err(e) => Outcome::Failed(e.into()),
                         Ok(()) => {
@@ -304,9 +307,12 @@ fn ask(
                     registry.batch(calls, &stop)
                 } else {
                     let call = &calls[0];
+                    let decision = registry.decision_call(call);
                     let outcome = match registry.precheck(call) {
                         Err(outcome) => outcome,
-                        Ok(()) => match registry.prepare_shell(calls) {
+                        Ok(()) => match registry
+                            .prepare_shell(calls, decision != permissions::Decision::Allow)
+                        {
                             Err(e) if e == crate::approval::CANCELLED => Outcome::Cancelled,
                             Err(e) => Outcome::Failed(e.into()),
                             Ok(()) => {
@@ -399,12 +405,13 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
-       rcc chat [--trust-skills DIR] [--trust-hooks DIR]    (enable project skills/hooks for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR]]
+       rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE]    (enable project skills/hooks or rules for this chat)
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop, 5s timeout, 32 KiB output cap).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
+--rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

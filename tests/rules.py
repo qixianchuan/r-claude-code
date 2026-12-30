@@ -1,0 +1,154 @@
+"""Permission rule file v0: target-scoped allow/deny, approval bypass and config errors."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import unittest
+
+import network as mock
+
+
+def frame(name, args, index=0):
+    return dict(index=index, id=f'm{index}', type='function',
+                function=dict(name=name, arguments=json.dumps(args)))
+
+
+def tools(*calls):
+    return mock.event(dict(tool_calls=list(calls)), 'tool_calls') + mock.DONE
+
+
+class Rules(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.root = self.dir / 'work'
+        self.root.mkdir()
+        self.home = self.dir
+        self.env = dict(os.environ, LOCALAPPDATA=str(self.home), HOME=str(self.home))
+        self.server = mock.ThreadingHTTPServer(('127.0.0.1', 0), mock.Handler)
+        self.server.ready = threading.Event()
+        self.server.responses = []
+        self.server.requests = []
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
+        self.env.update(
+            RCC_PROVIDER='openai',
+            OPENAI_API_KEY=mock.KEY,
+            OPENAI_MODEL='mock',
+            OPENAI_BASE_URL=f'http://127.0.0.1:{self.server.server_port}/v1',
+        )
+
+    def rules(self, entries):
+        path = self.dir / 'rules.json'
+        path.write_text(json.dumps({'rules': entries}), encoding='utf-8')
+        return str(path)
+
+    def run_plain(self, *flags):
+        command = [str(mock.BIN), '-p', 'run', *flags]
+        return subprocess.run(
+            command, env=self.env, input=b'', capture_output=True, timeout=15
+        )
+
+    def tool_results(self, request):
+        return [
+            m['content']
+            for m in request[2]['messages']
+            if m['role'] == 'tool'
+        ]
+
+    def test_shell_allow_skips_confirmation_and_deny_blocks_execution(self):
+        rules = self.rules([
+            {'tool': 'Shell', 'match': 'echo allowed*', 'decision': 'allow'},
+            {'tool': 'Shell', 'match': 'echo denied*', 'decision': 'deny'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo allowed')))),
+            (200, tools(frame('Shell', dict(command='echo denied > marker.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--allow-shell', '--rules', rules
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn(b'Confirm', proc.stderr)
+        self.assertIn(b'SHELL ', proc.stderr)
+        self.assertFalse((self.root / 'marker.txt').exists())
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(len(results), 2)
+        self.assertIn('exit_code: 0', results[0])
+        self.assertIn('allowed', results[0])
+        self.assertEqual(results[1], 'Tool denied')
+
+    def test_read_deny_rule_blocks_matching_path(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        (self.root / 'secret.txt').write_text('hidden', encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Read', 'match': 'secret.txt', 'decision': 'deny'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='secret.txt')))),
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules', rules
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(results, ['Tool denied', 'hello'])
+
+    def test_edit_allow_skips_confirmation(self):
+        path = self.root / 'a.txt'
+        path.write_text('before', encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Edit', 'match': 'a.txt', 'decision': 'allow'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='a.txt')))),
+            (200, tools(frame('Edit', dict(
+                file_path='a.txt', old_string='before', new_string='after',
+                replace_all=False)))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--allow-edit', 'a.txt', '--rules', rules
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn(b'Confirm', proc.stderr)
+        self.assertEqual(path.read_text(encoding='utf-8'), 'after')
+        self.assertEqual(self.tool_results(self.server.requests[-1])[-1], 'Applied')
+
+    def test_invalid_and_duplicate_rules_fail_before_network(self):
+        bad = self.rules([
+            {'tool': 'Read', 'match': '*', 'decision': 'ask'},
+        ])
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules', bad
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'Ask is only supported', proc.stderr)
+        self.assertFalse(self.server.requests)
+
+        good = self.rules([
+            {'tool': 'Read', 'match': 'ok.txt', 'decision': 'deny'},
+        ])
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules', good, '--rules', good
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(self.server.requests)
+
+        proc = subprocess.run(
+            [str(mock.BIN), 'chat', '--resume', 'abc', '--rules', good],
+            env=self.env, input=b'', capture_output=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(self.server.requests)
+
+
+if __name__ == '__main__':
+    unittest.main()

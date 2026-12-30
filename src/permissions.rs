@@ -1,6 +1,8 @@
 use crate::{USAGE, edit::Target, files, hooks::Hooks, tools::Registry};
+use globset::GlobBuilder;
 use rcc::{Call, Kind, ToolInput};
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,14 +18,49 @@ pub struct Rule {
     pub decision: Decision,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TargetRule {
+    kind: Kind,
+    pattern: String,
+    decision: Decision,
+    path_mode: bool,
+}
+
+impl TargetRule {
+    fn matches(&self, target: &str) -> bool {
+        GlobBuilder::new(&self.pattern)
+            .literal_separator(self.path_mode)
+            .backslash_escape(true)
+            .build()
+            .is_ok_and(|glob| glob.compile_matcher().is_match(target))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Policy {
     rules: Vec<Rule>,
+    target_rules: Vec<TargetRule>,
 }
 
 impl Policy {
     pub fn new(rules: Vec<Rule>) -> Self {
-        Self { rules }
+        Self {
+            rules,
+            target_rules: Vec::new(),
+        }
+    }
+
+    pub(crate) fn with_target_rules(mut self, target_rules: Vec<TargetRule>) -> Self {
+        self.target_rules = target_rules;
+        self
+    }
+
+    pub(crate) fn target_rules_for(&self, kinds: &[Kind]) -> Vec<TargetRule> {
+        self.target_rules
+            .iter()
+            .filter(|rule| kinds.contains(&rule.kind))
+            .cloned()
+            .collect()
     }
 
     pub fn set_kind(&mut self, kind: Kind, decision: Option<Decision>) {
@@ -57,6 +94,143 @@ impl Policy {
         } else {
             Decision::Deny
         }
+    }
+
+    /// Base CLI capabilities are a hard floor: target rules only tune calls
+    /// whose tool kind is already enabled. Matching rules combine Deny > Ask > Allow.
+    pub fn decide_call(&self, call: &Call) -> Decision {
+        let base = self.decide(call.kind());
+        if base == Decision::Deny {
+            return Decision::Deny;
+        }
+        let target = target_of(call);
+        let mut matched = None;
+        for rule in &self.target_rules {
+            if rule.kind != call.kind() || !rule.matches(target) {
+                continue;
+            }
+            matched = Some(match (matched, rule.decision) {
+                (Some(Decision::Deny), _) | (_, Decision::Deny) => Decision::Deny,
+                (Some(Decision::Ask), _) | (_, Decision::Ask) => Decision::Ask,
+                _ => Decision::Allow,
+            });
+        }
+        matched.unwrap_or(base)
+    }
+}
+
+fn target_of(call: &Call) -> &str {
+    match &call.input {
+        ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) => s,
+        ToolInput::Edit(edit) => &edit.file_path,
+        ToolInput::Write(create) => &create.file_path,
+        ToolInput::Shell(shell) => &shell.command,
+        ToolInput::Subagent(prompt) => prompt,
+        ToolInput::Mcp { name, .. } => name,
+    }
+}
+
+pub const MAX_RULES: usize = 64;
+pub const MAX_RULES_BYTES: usize = 16 * 1024;
+pub const MAX_RULE_PATTERN_BYTES: usize = 512;
+
+#[derive(Clone, Debug, Default)]
+pub struct Rules {
+    target_rules: Vec<TargetRule>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RulesFile {
+    rules: Vec<RawRule>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRule {
+    tool: String,
+    #[serde(rename = "match")]
+    pattern: String,
+    decision: String,
+}
+
+impl Rules {
+    pub fn load(path: &Path) -> Result<Self, &'static str> {
+        let meta = std::fs::metadata(path).map_err(|_| "Cannot read rules file")?;
+        if !meta.is_file() {
+            return Err("Rules file must be a regular file");
+        }
+        if meta.len() > MAX_RULES_BYTES as u64 {
+            return Err("Rules file exceeds 16 KiB");
+        }
+        let mut text = String::new();
+        std::fs::File::open(path)
+            .and_then(|file| {
+                file.take((MAX_RULES_BYTES + 1) as u64)
+                    .read_to_string(&mut text)
+            })
+            .map_err(|_| "Cannot read rules file")?;
+        if text.len() > MAX_RULES_BYTES {
+            return Err("Rules file exceeds 16 KiB");
+        }
+        Self::parse(&text)
+    }
+
+    fn parse(text: &str) -> Result<Self, &'static str> {
+        if text.contains('\0') {
+            return Err("Invalid rules file");
+        }
+        let file: RulesFile = serde_json::from_str(text).map_err(|_| "Invalid rules file")?;
+        if file.rules.is_empty() || file.rules.len() > MAX_RULES {
+            return Err("Rules file requires 1..64 rules");
+        }
+        let mut target_rules = Vec::with_capacity(file.rules.len());
+        for raw in file.rules {
+            let kind = match raw.tool.as_str() {
+                "Read" => Kind::Read,
+                "Glob" => Kind::Glob,
+                "Grep" => Kind::Grep,
+                "Edit" => Kind::Edit,
+                "Write" => Kind::Write,
+                "Shell" => Kind::Shell,
+                "Subagent" => Kind::Subagent,
+                "Mcp" => Kind::Mcp,
+                _ => return Err("Invalid tool name in rules file"),
+            };
+            let decision = match raw.decision.as_str() {
+                "allow" => Decision::Allow,
+                "ask" => Decision::Ask,
+                "deny" => Decision::Deny,
+                _ => return Err("Invalid decision in rules file"),
+            };
+            if decision == Decision::Ask
+                && !matches!(kind, Kind::Edit | Kind::Write | Kind::Shell | Kind::Mcp)
+            {
+                return Err("Ask is only supported for Edit, Write, Shell and Mcp rules");
+            }
+            if raw.pattern.is_empty()
+                || raw.pattern.len() > MAX_RULE_PATTERN_BYTES
+                || raw.pattern.contains('\0')
+            {
+                return Err("Invalid match pattern in rules file");
+            }
+            let path_mode = matches!(
+                kind,
+                Kind::Read | Kind::Glob | Kind::Grep | Kind::Edit | Kind::Write
+            );
+            GlobBuilder::new(&raw.pattern)
+                .literal_separator(path_mode)
+                .backslash_escape(true)
+                .build()
+                .map_err(|_| "Invalid glob in rules file")?;
+            target_rules.push(TargetRule {
+                kind,
+                pattern: raw.pattern,
+                decision,
+                path_mode,
+            });
+        }
+        Ok(Self { target_rules })
     }
 }
 
@@ -105,6 +279,7 @@ pub fn registry(
     let mut editable = None;
     let mut hooks_dir = None;
     let mut mcp_config = None;
+    let mut rules_path = None;
     let mut names = Vec::new();
     let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
     let mut args = options.iter();
@@ -122,6 +297,9 @@ pub fn registry(
                 hooks_dir = Some(Path::new(args.next().ok_or(USAGE)?))
             }
             "--mcp-config" if mcp_config.is_none() => mcp_config = Some(args.next().ok_or(USAGE)?),
+            "--rules" if rules_path.is_none() => {
+                rules_path = Some(Path::new(args.next().ok_or(USAGE)?))
+            }
             _ => return Err(USAGE),
         }
     }
@@ -185,6 +363,10 @@ pub fn registry(
         Some(path) => crate::mcp::Bridge::load(path).map_err(|e| e.message())?,
         None => crate::mcp::Bridge::empty(),
     };
+    let rule_file = match rules_path {
+        Some(path) => Rules::load(path)?,
+        None => Rules::default(),
+    };
     let mut rules = Vec::new();
     if project {
         for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
@@ -245,7 +427,7 @@ pub fn registry(
         hooks,
         mcp,
         read_first: false,
-        policy: Policy::new(rules),
+        policy: Policy::new(rules).with_target_rules(rule_file.target_rules),
         denials: DenialTracker::default(),
     })
 }
@@ -484,5 +666,222 @@ mod tests {
         }
         assert!(tracker.blocked(&shell_other_timeout));
         assert!(!tracker.blocked(&shell_other_command));
+    }
+
+    fn call(id: &str, input: ToolInput) -> Call {
+        Call {
+            id: id.into(),
+            input,
+        }
+    }
+
+    fn rules(json: &str) -> Rules {
+        Rules::parse(json).unwrap()
+    }
+
+    #[test]
+    fn target_rules_tune_only_enabled_tools_and_keep_precedence() {
+        let base = vec![
+            Rule {
+                kind: Some(Kind::Read),
+                decision: Decision::Allow,
+            },
+            Rule {
+                kind: Some(Kind::Shell),
+                decision: Decision::Ask,
+            },
+            Rule {
+                kind: Some(Kind::Write),
+                decision: Decision::Ask,
+            },
+        ];
+        let target = rules(
+            r#"{"rules":[
+                {"tool":"Read","match":"secret/**","decision":"deny"},
+                {"tool":"Read","match":"ok.txt","decision":"allow"},
+                {"tool":"Shell","match":"git *","decision":"allow"},
+                {"tool":"Shell","match":"git push*","decision":"ask"},
+                {"tool":"Shell","match":"git push --force*","decision":"deny"},
+                {"tool":"Write","match":"ok.txt","decision":"allow"}
+            ]}"#,
+        );
+        let policy = Policy::new(base).with_target_rules(target.target_rules);
+        let read = |path: &str| call("r", ToolInput::Read(path.into()));
+        let shell = |command: &str| {
+            call(
+                "s",
+                ToolInput::Shell(rcc::Shell {
+                    command: command.into(),
+                    timeout_ms: None,
+                }),
+            )
+        };
+        let write = |path: &str| {
+            call(
+                "w",
+                ToolInput::Write(rcc::Create {
+                    file_path: path.into(),
+                    content: "x".into(),
+                }),
+            )
+        };
+
+        assert_eq!(policy.decide_call(&read("secret/a.txt")), Decision::Deny);
+        assert_eq!(policy.decide_call(&read("secret/a/b.txt")), Decision::Deny);
+        assert_eq!(policy.decide_call(&read("ok.txt")), Decision::Allow);
+        assert_eq!(policy.decide_call(&read("other.txt")), Decision::Allow);
+        assert_eq!(
+            policy.decide_call(&shell("git status --short")),
+            Decision::Allow
+        );
+        assert_eq!(
+            policy.decide_call(&shell("git status /tmp/x")),
+            Decision::Allow
+        );
+        assert_eq!(policy.decide_call(&shell("git push origin")), Decision::Ask);
+        assert_eq!(
+            policy.decide_call(&shell("git push --force origin")),
+            Decision::Deny
+        );
+        assert_eq!(policy.decide_call(&shell("echo hi")), Decision::Ask);
+        assert_eq!(policy.decide_call(&write("ok.txt")), Decision::Allow);
+
+        // A target rule cannot grant a tool that CLI flags left unavailable.
+        let floor = Policy::new(Vec::new()).with_target_rules(
+            rules(r#"{"rules":[{"tool":"Read","match":"*","decision":"allow"}]}"#).target_rules,
+        );
+        assert_eq!(floor.decide_call(&read("ok.txt")), Decision::Deny);
+    }
+
+    #[test]
+    fn rules_file_validation_and_load_bounds() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let write = |name: &str, text: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let ok = write(
+            "ok.json",
+            r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"ask"}]}"#,
+        );
+        assert_eq!(Rules::load(&ok).unwrap().target_rules.len(), 1);
+        assert_eq!(
+            Rules::load(dir).unwrap_err(),
+            "Rules file must be a regular file"
+        );
+        assert_eq!(
+            Rules::load(&dir.join("missing.json")).unwrap_err(),
+            "Cannot read rules file"
+        );
+
+        for (name, text, expected) in [
+            ("bad-json", "{", "Invalid rules file"),
+            (
+                "unknown-field",
+                r#"{"rules":[],"extra":1}"#,
+                "Invalid rules file",
+            ),
+            (
+                "empty",
+                r#"{"rules":[]}"#,
+                "Rules file requires 1..64 rules",
+            ),
+            (
+                "tool",
+                r#"{"rules":[{"tool":"Nope","match":"*","decision":"deny"}]}"#,
+                "Invalid tool name in rules file",
+            ),
+            (
+                "decision",
+                r#"{"rules":[{"tool":"Read","match":"*","decision":"maybe"}]}"#,
+                "Invalid decision in rules file",
+            ),
+            (
+                "ask-read",
+                r#"{"rules":[{"tool":"Read","match":"*","decision":"ask"}]}"#,
+                "Ask is only supported for Edit, Write, Shell and Mcp rules",
+            ),
+            (
+                "ask-glob",
+                r#"{"rules":[{"tool":"Glob","match":"*","decision":"ask"}]}"#,
+                "Ask is only supported for Edit, Write, Shell and Mcp rules",
+            ),
+            (
+                "empty-pattern",
+                r#"{"rules":[{"tool":"Read","match":"","decision":"deny"}]}"#,
+                "Invalid match pattern in rules file",
+            ),
+            (
+                "bad-glob",
+                r#"{"rules":[{"tool":"Read","match":"[","decision":"deny"}]}"#,
+                "Invalid glob in rules file",
+            ),
+            (
+                "nul-pattern",
+                r#"{"rules":[{"tool":"Read","match":"a\u0000b","decision":"deny"}]}"#,
+                "Invalid match pattern in rules file",
+            ),
+        ] {
+            let path = write(name, text);
+            assert_eq!(Rules::load(&path).unwrap_err(), expected, "{name}");
+        }
+        let long_pattern = "a".repeat(MAX_RULE_PATTERN_BYTES + 1);
+        let path = write(
+            "long-pattern",
+            &format!(
+                r#"{{"rules":[{{"tool":"Read","match":"{long_pattern}","decision":"deny"}}]}}"#
+            ),
+        );
+        assert_eq!(
+            Rules::load(&path).unwrap_err(),
+            "Invalid match pattern in rules file"
+        );
+        let many = (0..=MAX_RULES)
+            .map(|i| format!(r#"{{"tool":"Read","match":"f{i}","decision":"deny"}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let path = write("many", &format!(r#"{{"rules":[{many}]}}"#));
+        assert_eq!(
+            Rules::load(&path).unwrap_err(),
+            "Rules file requires 1..64 rules"
+        );
+        let path = write("large", &" ".repeat(MAX_RULES_BYTES + 1));
+        assert_eq!(Rules::load(&path).unwrap_err(), "Rules file exceeds 16 KiB");
+    }
+
+    #[test]
+    fn rules_file_wires_into_registry_and_readonly_child() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("ok.txt"), "hello").unwrap();
+        std::fs::write(dir.join("secret.txt"), "hidden").unwrap();
+        let rules_file = dir.join("rules.json");
+        std::fs::write(
+            &rules_file,
+            r#"{"rules":[{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let options = vec![
+            "--root".into(),
+            root,
+            "--share-project".into(),
+            "--allow-subagent".into(),
+            "--rules".into(),
+            rules_file.to_str().unwrap().into(),
+        ];
+        let reg = registry(&options, &|| false).unwrap();
+        let read = |path: &str| call("r", ToolInput::Read(path.into()));
+        assert_eq!(reg.decision_call(&read("ok.txt")), Decision::Allow);
+        assert_eq!(reg.decision_call(&read("secret.txt")), Decision::Deny);
+        let child = reg.readonly_child();
+        assert_eq!(child.decision_call(&read("ok.txt")), Decision::Allow);
+        assert_eq!(child.decision_call(&read("secret.txt")), Decision::Deny);
+        let mut dup = options.clone();
+        dup.push("--rules".into());
+        dup.push(rules_file.to_str().unwrap().into());
+        assert!(registry(&dup, &|| false).is_err());
     }
 }

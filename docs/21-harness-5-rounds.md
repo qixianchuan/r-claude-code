@@ -67,7 +67,7 @@
 
 - D2.1：抽 `Decision { Allow, Ask, Deny }`；规则匹配 `deny > ask > allow`，无规则默认拒绝自动执行（继续由现有 flag 映射产生 Allow 规则）。
 - D2.2：现有 CLI flag 等价翻译：`--allow-read` / `--share-project` → 只读工具 Allow；`--allow-edit` → Read Allow + Edit/Write Ask；未授权 → Deny。
-- D2.3：新增会话内拒绝计数（同工具同目标连续 3 次拒绝 → 后续同调用直接 Deny，文案告知模型）；只记内存，不落盘。
+- D2.3：新增会话内拒绝计数（同工具同目标连续 3 次拒绝 → 后续同调用直接 Deny，文案告知模型）；只记内存，不落盘。D2 的显式规则文件与参数级 glob 子项已由 `0.2.8` 落地（见 [29 · 权限规则文件](29-permission-rules.md)），实际文件集合过滤与来源优先级留 PERM-02。
 - 不抄：auto 分类器、七级规则来源、policy 中心、权限持久化。
 - 遗留：判定入口与 `Registry::allowed` 双轨期如何避免漏判，建议单入口 + 现有测试守护。
 

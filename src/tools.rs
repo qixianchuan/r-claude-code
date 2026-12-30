@@ -175,6 +175,9 @@ impl Registry {
     pub fn decision(&self, kind: Kind) -> Decision {
         self.policy.decide(kind)
     }
+    pub fn decision_call(&self, call: &Call) -> Decision {
+        self.policy.decide_call(call)
+    }
     pub fn precheck(&self, call: &Call) -> Result<(), Outcome> {
         if self.denials.blocked(call) {
             return Err(Outcome::Failed(format!(
@@ -183,7 +186,7 @@ impl Registry {
                 crate::permissions::DENIAL_LIMIT
             )));
         }
-        if self.decision(call.kind()) == Decision::Deny {
+        if self.decision_call(call) == Decision::Deny {
             return Err(Outcome::Failed("Tool denied".into()));
         }
         Ok(())
@@ -256,7 +259,7 @@ impl Registry {
         if stop.load(Ordering::Relaxed) {
             return Outcome::Cancelled;
         }
-        if self.decision(call.kind()) == Decision::Deny {
+        if self.decision_call(call) == Decision::Deny {
             return Outcome::Failed("Tool denied".into());
         }
         let result = match &call.input {
@@ -276,7 +279,8 @@ impl Registry {
         }
     }
     fn modify(&mut self, call: &Call) -> Result<(), &'static str> {
-        if self.decision(call.kind()) == Decision::Deny {
+        let decision = self.decision_call(call);
+        if decision == Decision::Deny {
             return Err("Tool denied");
         }
         let target = self.target.as_ref().ok_or("No target")?;
@@ -287,7 +291,7 @@ impl Registry {
             ToolInput::Write(args) => Plan::create(target, args.clone())?,
             _ => return Err("Read the authorized file first"),
         };
-        plan.apply(false)?;
+        plan.apply(false, decision != Decision::Allow)?;
         self.files.insert(target.name.clone(), plan.after.unwrap());
         self.read_first = false;
         if call.kind() == Kind::Write {
@@ -297,7 +301,7 @@ impl Registry {
         }
         Ok(())
     }
-    pub fn prepare_shell(&self, calls: &[Call]) -> Result<(), &'static str> {
+    pub fn prepare_shell(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
         if calls.len() != 1 || calls[0].kind() != Kind::Shell {
             return Err("Submit Shell alone");
         }
@@ -314,7 +318,11 @@ impl Registry {
             crate::edit::visible(&root.display().to_string()),
             crate::edit::visible(&args.command)
         );
-        crate::approval::confirm(&format!("shell:{}", args.command))
+        if approve {
+            crate::approval::confirm(&format!("shell:{}", args.command))
+        } else {
+            Ok(())
+        }
     }
     pub fn execute_shell(&self, call: &Call, stop: &AtomicBool) -> Outcome {
         let Some(root) = self.shell.as_ref() else {
@@ -347,6 +355,9 @@ impl Registry {
                 });
             }
         }
+        let target_rules = self
+            .policy
+            .target_rules_for(&[Kind::Read, Kind::Glob, Kind::Grep]);
         Registry {
             instructions: None,
             files: self.files.clone(),
@@ -357,11 +368,11 @@ impl Registry {
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
             read_first: false,
-            policy: Policy::new(rules),
+            policy: Policy::new(rules).with_target_rules(target_rules),
             denials: DenialTracker::default(),
         }
     }
-    pub fn prepare_mcp(&self, calls: &[Call]) -> Result<(), &'static str> {
+    pub fn prepare_mcp(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
         if calls.len() != 1 || calls[0].kind() != Kind::Mcp {
             return Err("Submit MCP call alone");
         }
@@ -380,7 +391,11 @@ impl Registry {
             );
         }
         eprintln!("MCP {name}\nargs {shown}");
-        crate::approval::confirm(&format!("mcp:{name}:{arguments}"))
+        if approve {
+            crate::approval::confirm(&format!("mcp:{name}:{arguments}"))
+        } else {
+            Ok(())
+        }
     }
     pub fn batch(&mut self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         if calls.iter().any(|c| c.kind() == Kind::Mcp) {
@@ -443,9 +458,10 @@ impl Registry {
                     .collect();
             }
             let call = &calls[0];
+            let decision = self.decision_call(call);
             let outcome = match self.precheck(call) {
                 Err(outcome) => outcome,
-                Ok(()) => match self.prepare_shell(calls) {
+                Ok(()) => match self.prepare_shell(calls, decision != Decision::Allow) {
                     Ok(()) => self.execute_shell(call, stop),
                     Err(crate::approval::CANCELLED) => Outcome::Cancelled,
                     Err(e) => Outcome::Failed(e.into()),
@@ -677,6 +693,99 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn rules_allow_skips_approval_and_deny_blocks_execution() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "before").unwrap();
+        let rules_file = dir.join("rules.json");
+        std::fs::write(
+            &rules_file,
+            r#"{"rules":[
+                {"tool":"Edit","match":"a.txt","decision":"allow"},
+                {"tool":"Shell","match":"echo allowed*","decision":"allow"},
+                {"tool":"Shell","match":"echo denied*","decision":"deny"}
+            ]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let rules_arg = rules_file.to_str().unwrap().to_string();
+
+        let mut edit = crate::permissions::registry(
+            &[
+                "--root".into(),
+                root.clone(),
+                "--allow-edit".into(),
+                "a.txt".into(),
+                "--rules".into(),
+                rules_arg.clone(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let stop = AtomicBool::new(false);
+        let read = Call {
+            id: "r".into(),
+            input: ToolInput::Read("a.txt".into()),
+        };
+        assert_eq!(
+            edit.batch(&[read], &stop),
+            vec![Outcome::Content("before".into())]
+        );
+        let modify = Call {
+            id: "e".into(),
+            input: ToolInput::Edit(rcc::Edit {
+                file_path: "a.txt".into(),
+                old_string: "before".into(),
+                new_string: "after".into(),
+                replace_all: false,
+            }),
+        };
+        assert_eq!(
+            edit.batch(&[modify], &stop),
+            vec![Outcome::Content("Applied".into())]
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "after");
+
+        let mut shell = crate::permissions::registry(
+            &[
+                "--root".into(),
+                root,
+                "--allow-shell".into(),
+                "--rules".into(),
+                rules_arg,
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let allowed = Call {
+            id: "s1".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo allowed".into(),
+                timeout_ms: None,
+            }),
+        };
+        match shell.batch(&[allowed], &stop).as_slice() {
+            [Outcome::Content(text)] => {
+                assert!(text.contains("exit_code: 0"), "{text}");
+                assert!(text.contains("allowed"), "{text}");
+            }
+            other => panic!("expected shell content, got {other:?}"),
+        }
+        let denied = Call {
+            id: "s2".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo denied > marker.txt".into(),
+                timeout_ms: None,
+            }),
+        };
+        assert_eq!(
+            shell.batch(&[denied], &stop),
+            vec![Outcome::Failed("Tool denied".into())]
+        );
+        assert!(!dir.join("marker.txt").exists());
+    }
+
     #[test]
     fn byte_limits_follow_decoded_text() {
         for n in [511, 512, 513] {
