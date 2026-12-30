@@ -1,6 +1,6 @@
 # 当前未结事项
 
-基于 `0.2.10`，本表为当前未结事项唯一清单。早期学习笔记和审查报告保留当时结论。修复时以问题编号、证据、回归测试和提交更新本表及[审查索引](review/00-index.md)。
+基于 `0.2.11`，本表为当前未结事项唯一清单。早期学习笔记和审查报告保留当时结论。修复时以问题编号、证据、回归测试和提交更新本表及[审查索引](review/00-index.md)。
 
 |编号|优先级|剩余边界与关闭条件|
 |---|---|---|
@@ -15,5 +15,5 @@
 |SH-01|扩展前|Shell v0 仅支持单条前台命令、六位确认、无沙箱；不能与文件授权组合、不流式显示/不后台运行、stdin 为 null；非零退出返回 `Content(exit_code)`；输出排空不设总量上限（仅每流保留 32 KiB）；Unix 分支未实测（归 REL-01）。扩展前需单独设计沙箱、后台与会话命令和输出预算。|
 |PERM-03|扩展前|权限规则文件（`--rules FILE` 与 `--trust-rules DIR`，见 [29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)）已支持参数级 glob、`Glob`/`Grep` 实际候选文件路径过滤，以及显式信任项目 `.rcc/rules.json`（拒绝链接/重解析点、与 CLI 规则合并取最严格结果、聊天切换/清空/恢复撤销）。仍不支持用户级规则文件、隐式项目规则自动发现、多来源优先级/冲突诊断、`allow-always` 交互记忆、持久化信任或审计日志；`Read` 路径 deny 不会自动扩大为 Glob/Grep 过滤；Shell 不解析语法、Mcp 只匹配工具名不匹配参数；`ask` 仅支持 Edit/Write/Shell/Mcp；规则文件每条问题重新读取。扩展前需设计统一来源/信任模型、审计与更细粒度匹配。|
 |CTX-01|扩展前|本地压缩为固定结构模板 + 截断摘录，不是语义摘要：`Completed` / `Blocked` 标 `not inferred`、`Relevant Files` 标 `not tracked locally`；`/context` 百分比为本地估算且 60%/80% 只提示不自动压缩；未实现旧工具输出 prune、模型摘要或摘要增量合并。扩展前需 opt-in 设计费用与失败回退。|
-|HOOK-01|扩展前|Hooks v0 仅支持 `PreToolUse` / `PostToolUse` / `Stop`，配置仅 `.rcc/hooks.json` 且必须 `--trust-hooks DIR`；事件数据只通过环境变量传截断到 1024 字符的 JSON（不写 stdin），不支持改写工具输入、异步 hooks、自定义超时/总时长上限、额外事件或 UI 开关；`PreToolUse` 失败关闭会整批跳过只读调用；Pre/Post hook 同步执行，Ctrl+C 要等当前 hook 批次结束/5 s 超时；Windows 已实测，Unix 分支归 REL-01。扩展前需先设计输入改写与信任/审计语义。|
+|HOOK-02|扩展前|Hooks v0.2（见 [26](26-hooks-v0.md)、[32](32-hooks-stdin-timeout.md)）已支持 `PreToolUse` / `PostToolUse` / `Stop`、显式 `--trust-hooks DIR`、stdin 事件 JSON（字段上限 3800 字符、整体 ≤16 KiB；环境变量 `RCC_HOOK_PAYLOAD` 仍 1024 字符兼容）以及单 hook `timeout_ms`（100..30000，默认 5000）。仍不支持改写工具输入、异步 hooks、总时长预算、额外事件或 UI 开关；`PreToolUse` 失败关闭会整批跳过只读调用且同步执行，Ctrl+C 要等当前 hook 批次/单 hook 超时；stdin 超长字段截断无标记；Unix 分支归 REL-01。扩展前需先设计输入改写与信任/审计语义、异步与总预算。|
 |SUBAGENT-01|扩展前|只读同步子代理 v0 固定内层 4 轮预算；每次调用克隆父只读文件快照（内存复制），子请求不计入父 `/usage` token 累计、无流式预览、不注入父 `RCC.md`/不运行项目 Hooks；不支持后台/异步/并发/worktree、模型或工具子集选择、`description` 字段或结构化返回；仅工具级只读约束而非 OS/进程隔离，子工具执行中取消在下一检查点生效；Windows 已实测，Unix 归 REL-01。扩展前需设计异步任务/成本与隔离语义。|

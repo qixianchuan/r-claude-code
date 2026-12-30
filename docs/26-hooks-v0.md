@@ -1,6 +1,6 @@
 # 26 · Hooks v0：PreToolUse / PostToolUse / Stop（L5 · `0.2.5`）
 
-日期：2026-12-30 · 版本：`0.2.5` · 平台：Windows x86_64 MSVC · 来源：[21 · 第 4 轮 D4.2](21-harness-5-rounds.md)
+日期：2026-12-30 · 版本：`0.2.5`（后续 `0.2.11` 追加 stdin 事件 JSON 与单 hook `timeout_ms`，见 [32 · Hooks v0.2](32-hooks-stdin-timeout.md)；本文保留 v0 快照） · 平台：Windows x86_64 MSVC · 来源：[21 · 第 4 轮 D4.2](21-harness-5-rounds.md)
 
 ## 1. 范围与开关
 

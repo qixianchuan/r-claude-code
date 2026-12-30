@@ -1,6 +1,6 @@
 # 19 · 源码导读：从一次问答读 r-claude-code
 
-> 快照说明：本文行号与模块计数以 `c49f2ca`（`0.2.0-dev.9`）为基线。`0.2.1` 的 Shell v0、`0.2.2` 的权限判定内核、`0.2.3` 的上下文模板、`0.2.4` 的会话元数据、`0.2.5` 的 Hooks v0、`0.2.6` 的只读同步子代理、`0.2.7` 的 MCP stdio、`0.2.8` 的权限规则文件、`0.2.9` 的搜索路径过滤与 `0.2.10` 的项目规则来源先后改动 `src/` 并造成行号后移；读旧章节时按符号名定位，当前入口及行号见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)。
+> 快照说明：本文行号与模块计数以 `c49f2ca`（`0.2.0-dev.9`）为基线。`0.2.1` 的 Shell v0、`0.2.2` 的权限判定内核、`0.2.3` 的上下文模板、`0.2.4` 的会话元数据、`0.2.5` 的 Hooks v0、`0.2.6` 的只读同步子代理、`0.2.7` 的 MCP stdio、`0.2.8` 的权限规则文件、`0.2.9` 的搜索路径过滤、`0.2.10` 的项目规则来源与 `0.2.11` 的 Hooks stdin/超时先后改动 `src/` 并造成行号后移；读旧章节时按符号名定位，当前入口及行号见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)。
 
 基线：`0.2.0-dev.9`（`c49f2ca`）。本文是一份**读源码用的学习地图**，不是新的行为规格：行号随代码移动，引用前先核对；当前用法以 [README](../README.md) 为准，未结边界见 [OPEN-ITEMS](OPEN-ITEMS.md)。
 

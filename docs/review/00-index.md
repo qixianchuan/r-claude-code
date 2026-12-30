@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Hooks stdin 与超时 · 0.2.11
+
+基线 `92865fc`（`0.2.10`）。hook 子进程 stdin 接收同一事件 JSON（字段上限 3800 字符、整体 ≤16 KiB），环境变量 `RCC_HOOK_EVENT/TOOL/PAYLOAD` 保留（payload 仍 1024 字符）；每条 hook 支持可选 `timeout_ms`（100..30000，默认 5000）；`shell::run_with_env_input` 用独立写线程避免 stdin 阻塞。
+
+| 专题 | 结论 |
+|---|---|
+|[36 Hooks stdin 事件与单 hook 超时复核](36-hooks-stdin-timeout.md)|stdin 有界事件、环境变量兼容、写线程与进程树清理、`timeout_ms` 校验；Rust 84 + Python 181 = 265 测试通过，LLVM 行覆盖 91.89%|
+
 ## 项目规则信任 · 0.2.10
 
 基线 `a5b37e7`（`0.2.9`）。新增显式 `--trust-rules DIR` 读取 `DIR/.rcc/rules.json`（拒绝链接/重解析点、严格校验、≤16 KiB、1..64 条），与 `--rules FILE` 合并后沿用 Deny > Ask > Allow 与 CLI 硬下限；`chat` 启动校验、随 `/clear`/切模型/恢复撤销，`--resume` 冲突拒绝。

@@ -141,6 +141,18 @@ pub fn run_with_env(
     stop_flag: &AtomicBool,
     envs: &[(&str, &str)],
 ) -> Result<Output, Error> {
+    run_with_env_input(root, command_text, timeout_ms, stop_flag, envs, None)
+}
+
+/// Same bounded foreground execution with optional bounded stdin text (hooks use this for JSON events).
+pub fn run_with_env_input(
+    root: &Path,
+    command_text: &str,
+    timeout_ms: u64,
+    stop_flag: &AtomicBool,
+    envs: &[(&str, &str)],
+    stdin_text: Option<&str>,
+) -> Result<Output, Error> {
     if stop_flag.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
@@ -150,7 +162,11 @@ pub fn run_with_env(
     }
     command
         .current_dir(root)
-        .stdin(Stdio::null())
+        .stdin(if stdin_text.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(unix)]
@@ -165,6 +181,16 @@ pub fn run_with_env(
     };
     let stdout = drain(stdout, MAX_STREAM_BYTES);
     let stderr = drain(stderr, MAX_STREAM_BYTES);
+    let writer = stdin_text.map(|text| {
+        let mut stdin = child.stdin.take();
+        let bytes = text.as_bytes().to_vec();
+        thread::spawn(move || {
+            use std::io::Write;
+            if let Some(mut stdin) = stdin.take() {
+                let _ = stdin.write_all(&bytes);
+            }
+        })
+    });
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let status = loop {
         if stop_flag.load(Ordering::Relaxed) {
@@ -185,6 +211,9 @@ pub fn run_with_env(
         }
         thread::sleep(Duration::from_millis(10));
     };
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
     let (stdout, stdout_total) = stdout.join().unwrap_or((Vec::new(), 0));
     let (stderr, stderr_total) = stderr.join().unwrap_or((Vec::new(), 0));
     status.map(|status| Output {

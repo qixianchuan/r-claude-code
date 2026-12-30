@@ -1,6 +1,7 @@
 """Hooks v0 contracts: explicit trust, Pre fail-closed, Post warnings, Stop meta retry."""
 import json
 import os
+import sys
 import unittest
 
 import network as mock
@@ -106,6 +107,40 @@ class Hooks(unittest.TestCase):
         results = [m for m in body['messages'] if m['role'] == 'tool']
         self.assertIn('Hook blocked: exit 1', results[-1]['content'])
         self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
+
+    def test_pre_stdin_carries_full_event_while_env_stays_bounded(self):
+        (self.root / 'a.txt').write_text('secret-value')
+        probe = self.root / 'probe.py'
+        probe.write_text(
+            "import os, sys\n"
+            "open('hook_stdin.json', 'w', encoding='utf-8').write(sys.stdin.read())\n"
+            "open('hook_env.json', 'w', encoding='utf-8').write(os.environ.get('RCC_HOOK_PAYLOAD', ''))\n"
+            "print('{\"decision\":\"block\",\"reason\":\"captured\"}')\n",
+            encoding='utf-8',
+        )
+        self.hooks({'PreToolUse': [
+            {'matcher': 'Subagent', 'command': f'"{sys.executable}" probe.py'}
+        ]})
+        prompt = 'p' * 2000
+        call = {
+            'index': 0, 'id': 'c1',
+            'function': {'name': 'Subagent', 'arguments': json.dumps({'prompt': prompt})},
+        }
+        self.server.responses.insert(
+            0, (200, mock.event({'tool_calls': [call]}, 'tool_calls') + mock.DONE)
+        )
+        out, _ = self.cli(
+            '-p', 'run', '--root', '.', '--allow-read', 'a.txt',
+            '--allow-subagent', '--trust-hooks', '.',
+        )
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'Hook blocked: captured')
+        stdin_data = json.loads((self.root / 'hook_stdin.json').read_text(encoding='utf-8'))
+        env_data = json.loads((self.root / 'hook_env.json').read_text(encoding='utf-8'))
+        self.assertEqual(stdin_data, {'event': 'PreToolUse', 'tool': 'Subagent', 'input': prompt})
+        self.assertEqual(len(env_data['input']), 1024)
 
     def test_post_only_warns(self):
         (self.root / 'a.txt').write_text('visible')

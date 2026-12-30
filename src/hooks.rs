@@ -1,9 +1,10 @@
 //! Hooks v0: trusted project event hooks (PreToolUse / PostToolUse / Stop).
 //!
 //! Hooks are loaded only when the user explicitly passes `--trust-hooks DIR`.
-//! Commands run in `DIR` with a 5s timeout and 32 KiB per-stream output cap.
+//! Commands run in `DIR` with a 5s default timeout and 32 KiB per-stream output cap.
 //! Event data is passed through `RCC_HOOK_EVENT`, `RCC_HOOK_TOOL` and
-//! `RCC_HOOK_PAYLOAD` (bounded JSON). Decisions are JSON on stdout:
+//! `RCC_HOOK_PAYLOAD` (bounded JSON, legacy env vars truncated to 1024 chars) and
+//! the same JSON event is written to stdin (bounded to 16 KiB). Decisions are JSON on stdout:
 //! empty/`{"decision":"allow"}` allows; `{"decision":"block","reason":"..."}`
 //! blocks; any non-zero exit, timeout, malformed output or truncation is
 //! fail-closed for PreToolUse and Stop. PostToolUse only prints warnings.
@@ -17,11 +18,15 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const HOOK_TIMEOUT_MS: u64 = 5_000;
-pub const MAX_CONFIG_BYTES: u64 = 16 * 1024;
+pub const MAX_HOOK_TIMEOUT_MS: u64 = 30_000;
+pub const MIN_HOOK_TIMEOUT_MS: u64 = 100;
+const MAX_CONFIG_BYTES: u64 = 16 * 1024;
 const MAX_COMMAND_BYTES: usize = 4096;
 const MAX_HOOKS_PER_EVENT: usize = 16;
 const MAX_TOTAL_HOOKS: usize = 32;
 const MAX_PAYLOAD_CHARS: usize = 1024;
+const MAX_STDIN_PAYLOAD_CHARS: usize = 3800;
+const MAX_STDIN_PAYLOAD_BYTES: usize = 16 * 1024;
 const MAX_REASON_CHARS: usize = 300;
 const TOOL_NAMES: [&str; 8] = [
     "Read", "Glob", "Grep", "Edit", "Write", "Shell", "Subagent", "Mcp",
@@ -44,6 +49,8 @@ struct Entry {
     #[serde(default)]
     matcher: Option<String>,
     command: String,
+    #[serde(default)]
+    timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +89,11 @@ fn validate_entries(
             None | Some("*") => {}
             Some(name) if require_tool && TOOL_NAMES.contains(&name) => {}
             Some(_) => return Err("Invalid hook matcher"),
+        }
+        if let Some(timeout_ms) = entry.timeout_ms
+            && !(MIN_HOOK_TIMEOUT_MS..=MAX_HOOK_TIMEOUT_MS).contains(&timeout_ms)
+        {
+            return Err("Invalid hook timeout");
         }
         let _ = event;
     }
@@ -164,13 +176,16 @@ impl Hooks {
             return Ok(());
         };
         for entry in self.matching(&self.config.pre_tool_use, tool) {
-            let payload = json!({
-                "event": "PreToolUse",
-                "tool": tool,
-                "input": clamp(input, MAX_PAYLOAD_CHARS),
-            })
-            .to_string();
-            let output = run_entry(root, entry, "PreToolUse", tool, &payload, timeout_ms, stop)?;
+            let (env_payload, stdin_payload) = pre_payloads(tool, input);
+            let output = run_entry(
+                root,
+                entry,
+                "PreToolUse",
+                tool,
+                &(env_payload, stdin_payload),
+                timeout_ms,
+                stop,
+            )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
             }
@@ -191,18 +206,13 @@ impl Hooks {
         }
         let mut warnings = Vec::new();
         for entry in self.matching(&self.config.post_tool_use, tool) {
-            let payload = json!({
-                "event": "PostToolUse",
-                "tool": tool,
-                "outcome": clamp(outcome, MAX_PAYLOAD_CHARS),
-            })
-            .to_string();
+            let (env_payload, stdin_payload) = post_payloads(tool, outcome);
             match run_entry(
                 root,
                 entry,
                 "PostToolUse",
                 tool,
-                &payload,
+                &(env_payload, stdin_payload),
                 HOOK_TIMEOUT_MS,
                 stop,
             ) {
@@ -256,12 +266,16 @@ impl Hooks {
             return Ok(());
         };
         for entry in &self.config.stop {
-            let payload = json!({
-                "event": "Stop",
-                "answer": clamp(answer, MAX_PAYLOAD_CHARS),
-            })
-            .to_string();
-            let output = run_entry(root, entry, "Stop", "", &payload, HOOK_TIMEOUT_MS, stop)?;
+            let (env_payload, stdin_payload) = stop_payloads(answer);
+            let output = run_entry(
+                root,
+                entry,
+                "Stop",
+                "",
+                &(env_payload, stdin_payload),
+                HOOK_TIMEOUT_MS,
+                stop,
+            )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
             }
@@ -273,27 +287,59 @@ impl Hooks {
     }
 }
 
+fn pre_payloads(tool: &str, input: &str) -> (String, String) {
+    payload_pair("PreToolUse", Some(tool), "input", input)
+}
+fn post_payloads(tool: &str, outcome: &str) -> (String, String) {
+    payload_pair("PostToolUse", Some(tool), "outcome", outcome)
+}
+fn stop_payloads(answer: &str) -> (String, String) {
+    payload_pair("Stop", None, "answer", answer)
+}
+fn payload_pair(event: &str, tool: Option<&str>, field: &str, value: &str) -> (String, String) {
+    let build = |limit: usize| {
+        let mut payload = serde_json::Map::new();
+        payload.insert("event".into(), json!(event));
+        if let Some(tool) = tool {
+            payload.insert("tool".into(), json!(tool));
+        }
+        payload.insert(field.into(), json!(clamp(value, limit)));
+        serde_json::Value::Object(payload).to_string()
+    };
+    let env_payload = build(MAX_PAYLOAD_CHARS);
+    let stdin_payload = build(MAX_STDIN_PAYLOAD_CHARS);
+    debug_assert!(stdin_payload.len() <= MAX_STDIN_PAYLOAD_BYTES);
+    (env_payload, stdin_payload)
+}
+
 fn run_entry(
     root: &Path,
     entry: &Entry,
     event: &str,
     tool: &str,
-    payload: &str,
+    payloads: &(String, String),
     timeout_ms: u64,
     stop: &AtomicBool,
 ) -> Result<shell::Output, String> {
+    let timeout_ms = entry.timeout_ms.unwrap_or(timeout_ms);
     let envs = [
         ("RCC_HOOK_EVENT", event),
         ("RCC_HOOK_TOOL", tool),
-        ("RCC_HOOK_PAYLOAD", payload),
+        ("RCC_HOOK_PAYLOAD", payloads.0.as_str()),
     ];
-    shell::run_with_env(root, &entry.command, timeout_ms, stop, &envs).map_err(
-        |error| match error {
-            shell::Error::Timeout(ms) => format!("hook timed out after {ms} ms"),
-            shell::Error::Cancelled => "hook cancelled".into(),
-            shell::Error::Spawn | shell::Error::Wait => "hook failed to run".into(),
-        },
+    shell::run_with_env_input(
+        root,
+        &entry.command,
+        timeout_ms,
+        stop,
+        &envs,
+        Some(&payloads.1),
     )
+    .map_err(|error| match error {
+        shell::Error::Timeout(ms) => format!("hook timed out after {ms} ms"),
+        shell::Error::Cancelled => "hook cancelled".into(),
+        shell::Error::Spawn | shell::Error::Wait => "hook failed to run".into(),
+    })
 }
 
 /// Non-zero exit, malformed/truncated output and timeouts yield a block reason.
@@ -399,6 +445,40 @@ mod tests {
         )
         .unwrap();
         assert!(Hooks::load(dir.path()).is_err());
+        for timeout in [0, 99, 30_001] {
+            fs::write(
+                state.join("hooks.json"),
+                serde_json::to_string(&json!({
+                    "PreToolUse": [{"command": "x", "timeout_ms": timeout}]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(Hooks::load(dir.path()).unwrap_err(), "Invalid hook timeout");
+        }
+        fs::write(
+            state.join("hooks.json"),
+            r#"{"PreToolUse":[{"command":"x","timeout_ms":100}]}"#,
+        )
+        .unwrap();
+        assert!(Hooks::load(dir.path()).is_ok());
+    }
+
+    #[test]
+    fn event_payloads_keep_env_bounded_and_stdin_full() {
+        let text = "x".repeat(2000);
+        let (env, stdin) = pre_payloads("Subagent", &text);
+        let env_json: serde_json::Value = serde_json::from_str(&env).unwrap();
+        let stdin_json: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+        assert_eq!(env_json["input"].as_str().unwrap().chars().count(), 1024);
+        assert_eq!(stdin_json["input"].as_str().unwrap(), text);
+        assert_eq!(stdin_json["tool"], "Subagent");
+
+        let huge = "😀".repeat(5000);
+        let (_, stdin) = pre_payloads("Shell", &huge);
+        assert!(stdin.len() <= MAX_STDIN_PAYLOAD_BYTES);
+        let parsed: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+        assert_eq!(parsed["input"].as_str().unwrap().chars().count(), 3800);
     }
 
     #[test]
@@ -507,6 +587,32 @@ mod tests {
             .pre_tool_use_with_timeout("Read", "a.txt", &AtomicBool::new(false), 150)
             .unwrap_err();
         assert!(reason.contains("timed out"), "{reason}");
+    }
+
+    #[test]
+    fn per_hook_timeout_override_is_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let sleep = script(
+            dir.path(),
+            "sleep_entry",
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n",
+            "#!/bin/sh\nsleep 3\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "PreToolUse": [{"matcher": "Read", "command": sleep, "timeout_ms": 150}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let reason = hooks
+            .pre_tool_use("Read", "a.txt", &AtomicBool::new(false))
+            .unwrap_err();
+        assert!(reason.contains("timed out after 150 ms"), "{reason}");
     }
 
     #[test]

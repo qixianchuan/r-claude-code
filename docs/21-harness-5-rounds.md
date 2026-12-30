@@ -116,7 +116,7 @@
 **本轮决策**
 
 - D4.1：会话日志保持 `Pair`；未来扩展只用可选字段 + version 迁移；不重做 transcript。
-- D4.2：Hooks v0：`.rcc/hooks.json`（需 `--trust-hooks` 类开关）；命令 5s 超时、32 KiB 输出上限；PreToolUse 的 block/fail-closed，PostToolUse 只告警，Stop 结果作为 meta 消息可阻断继续；排在 Shell v0 之后。（已由 `0.2.5` 落地，见 [26 · Hooks v0](26-hooks-v0.md)）
+- D4.2：Hooks v0：`.rcc/hooks.json`（需 `--trust-hooks` 类开关）；命令 5s 超时、32 KiB 输出上限；PreToolUse 的 block/fail-closed，PostToolUse 只告警，Stop 结果作为 meta 消息可阻断继续；排在 Shell v0 之后。（已由 `0.2.5` 落地，见 [26 · Hooks v0](26-hooks-v0.md)；后续 `0.2.11` 追加 stdin 事件 JSON 与单 hook `timeout_ms`，见 [32](32-hooks-stdin-timeout.md)）
 - D4.3：不引入自动 resume/rollback 编排；`--resume` 与 `restore` 保持人发起的显式动作。
 
 ## 第 5 轮 · 子代理、MCP 与技能发现：小边界，多隔离
