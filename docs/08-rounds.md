@@ -34,4 +34,6 @@
 
 Windows x86_64 MSVC，Rust 1.101.0、Python 3.12。第一批 8 个 Rust 测试、5 个 HTTP/CLI 测试。第二批在 `tests/network.py` 增补 `test_r11_` 到 `test_r20_` 各一项，最终 8 + 15 全通过。`cargo fmt --check` 与严格 Clippy 通过。初次 Clippy 提示测试模块位置，已移至文件尾。初次 Ctrl+C 验证超时，定位至 Windows 控制台继承；测试改为仅在确认控制台中只有测试驱动和目标进程后发送信号。全平台离线 metadata 缺少其他目标依赖，限定本机 MSVC 后通过。
 
+发布构建复核：`bef25f6`，`rcc 0.1.0-rc.1`，Windows x64 EXE 为 3,642,368 字节。`rcc demo` 输出「蓝色」。`RCC_TEST_RELEASE=1` 下相同 15 项 Python 测试全部通过，按相同用例计数，不重复累加。
+
 限制：没有访问真实模型、验证各家服务的变体或实测 90 秒超时；本轮没有 Linux/macOS 测试结果。尚未覆盖目录遭并发替换的场景。下一阶段在真实服务兼容性验证与编辑预览之间单独排期。
