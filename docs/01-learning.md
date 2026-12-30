@@ -27,3 +27,5 @@
 - 接入网络前：阅读 Java `llm/OpenAICompatProvider.java` 与 [SSE 规范](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation)，整理 UTF-8 跨块、空行、多个调用交错和异常 EOF 的输入样本。
 - 开放文件前：阅读 Java `tool/PathSafety.java` 及其测试，整理 Windows 路径、链接、目录边界和读量限制。验证前只用内存假工具。
 - 每次只选一个问题记录：原行为、证据、Rust 选项、取舍、反例、对应验收编号。标明阅读结论与实测结果的区别。
+
+后续阶段的学习地图与语言点索引见 [19 · 源码导读](19-source-guide.md)。

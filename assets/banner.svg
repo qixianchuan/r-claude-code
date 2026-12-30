@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 984 298" width="100%" role="img" aria-label="rClaudeCode - Rust terminal AI coding assistant">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0d1117"/><stop offset="100%" stop-color="#1d1510"/></linearGradient>
+<style>text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}</style>
+</defs>
+<rect width="984" height="298" rx="18" fill="url(#bg)" stroke="#3b2f1e" stroke-width="1.5"/>
+<rect x="0" y="0" width="984" height="38" rx="18" fill="#191c22"/>
+<rect x="0" y="24" width="984" height="14" fill="#191c22"/>
+<line x1="0" y1="38" x2="984" y2="38" stroke="#3b2f1e"/>
+<circle cx="22" cy="19" r="5" fill="#f87171"/>
+<circle cx="40" cy="19" r="5" fill="#fbbf24"/>
+<circle cx="58" cy="19" r="5" fill="#34d399"/>
+<text x="82" y="24" font-size="13" fill="#fbbf24">~/r-claude-code/README.md</text>
+<rect x="82" y="29" width="8" height="2" rx="1" fill="#f59e0b"/>
+<text x="960" y="24" font-size="12" fill="#64748b" text-anchor="end">THINK · ACT · VERIFY · REPEAT</text>
+<path d="M 24 114 L 24 100 L 38 100" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+<path d="M 960 114 L 960 100 L 946 100" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+<path d="M 24 210 L 24 224 L 38 224" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+<path d="M 960 210 L 960 224 L 946 224" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+<text x="44" y="172" font-size="86" font-weight="800" fill="#f97316" letter-spacing="-1">rClaudeCode</text>
+<text x="48" y="206" font-size="14" fill="#94a3b8" letter-spacing="3">PURE RUST · TERMINAL AI CODING ASSISTANT</text>
+<text x="960" y="172" font-size="46" font-weight="700" fill="#3b2f1e" text-anchor="end">rcc</text>
+<rect x="24" y="246" width="8" height="3" rx="1.5" fill="#f97316"/>
+<rect x="38" y="246" width="8" height="3" rx="1.5" fill="#fbbf24"/>
+<rect x="52" y="246" width="8" height="3" rx="1.5" fill="#3b2f1e"/>
+<text x="24" y="268" font-size="12" font-weight="700" fill="#e2e8f0" letter-spacing="1">AGENT LOOP · 5 FILE TOOLS · DUAL-PROTOCOL SSE · CHECKPOINTS</text>
+<text x="24" y="285" font-size="11" fill="#8298b4">自主 Agent 循环 · 请求预算 · 审批与检查点 · 进程内 MCP 演示</text>
+<text x="960" y="274" font-size="11" fill="#8298b4" text-anchor="end">189 TESTS · 0.2.0-dev.9</text>
+</svg>

@@ -1,0 +1,54 @@
+# 文档分层导航
+
+> **先看这一条**：当前“还有什么没解决 / 边界在哪”只以 [OPEN-ITEMS.md](OPEN-ITEMS.md) 为准；其它阶段文档与审查记录是当时快照，正文保留不删。使用说明以 [../README.md](../README.md) 为准。
+
+## 1. 当前权威层（先看这一层）
+
+| 文档 | 用途 |
+|---|---|
+| [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
+| [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-01 / TERM-01） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习 |
+| [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
+| [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
+| [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
+
+## 2. 学习与设计（按时间读）
+
+- [01-learning.md](01-learning.md) — 从一次工具调用学习 Rust
+- [04-research.md](04-research.md) — Java、Codex、Goose 源码比较
+- [05-srs.md](05-srs.md) — M1 需求规格
+- [06-adr.md](06-adr.md) — M1 架构决策记录
+- [07-m2.md](07-m2.md) — M2 研究和验收合同
+- [08-rounds.md](08-rounds.md) — M2 20 轮记录
+
+## 3. 阶段记录（R21–R220）
+
+- [09-search.md](09-search.md) — R21–40 只读仓库理解
+- [10-edit.md](10-edit.md) — R41–60 经确认的单文件修改
+- [11-session.md](11-session.md) — R61–80 交互会话与上下文预算
+- [12-quality.md](12-quality.md) — R81–100 候选版质量
+- [13-terminal.md](13-terminal.md) — R101–120 内联终端与流式输出
+- [14-context.md](14-context.md) — R121–140 请求上下文与项目指令
+- [15-providers.md](15-providers.md) — R141–160 双协议与模型切换
+- [16-skills.md](16-skills.md) — R161–180 显式技能与本地知识
+- [17-reliability.md](17-reliability.md) — R181–200 可靠性复核
+- [18-mcp.md](18-mcp.md) — R201–220 MCP 进程内协议验证
+
+## 4. 审查与复核（review/）
+
+总索引：[review/00-index.md](review/00-index.md)
+
+| 批次 | 范围 | 入口 |
+|---|---|---|
+| 第一批 `0.2.0-dev.6` | 01 循环 · 02 文件/会话 · 03 协议/终端 · 04 内存 · 05 并发 · 06 预算 · 07 测试 · 08 架构/发布 | [review/01-agent-loop.md](review/01-agent-loop.md) … [08-architecture.md](review/08-architecture.md) |
+| 第二批 `0.2.0-dev.7` | 09 文件提交 · 10 恢复 · 11 取消 · 12 会话压力 · 13 协议 · 14 架构 · 15 变异 · 16 发布 | [09-file-commit.md](review/09-file-commit.md) … [16-release.md](review/16-release.md) |
+| 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [17-context.md](review/17-context.md) … [24-release.md](review/24-release.md) |
+| 文档轮 `0.2.0-dev.9` | README 重构与源码导读的改前 / 改后复核 | [25-doc-round.md](review/25-doc-round.md) |
+
+## 5. 维护规则
+
+1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.0-dev.9` / 189 测试 / LLVM 行覆盖 93.51%）。
+3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
+4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

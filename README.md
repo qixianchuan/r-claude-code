@@ -1,25 +1,191 @@
-# r-claude-code
+<!-- HERO -->
+<p align="center">
+  <img src="assets/banner.svg" alt="rClaudeCode" width="100%" />
+</p>
 
-用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
+<div align="center">
 
-**当前：0.2.0-dev.9**。新增进程内 MCP 协议演示。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+### 🦀 rClaudeCode（rcc）— 纯 Rust 终端 AI 编程助手
 
-[审查索引](docs/review/00-index.md) · [未结事项](docs/OPEN-ITEMS.md) · [质量与兼容性](docs/QUALITY.md)
+> 以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考、独立编写：在本地仓库里跑 **「模型 → 工具 → 结果」** 的多轮循环，读代码、搜索、精确改单个文件，带请求预算、审批与检查点。
 
-本地 Windows 开发包包括 EXE、源码、测试和文档。`python scripts/verify.py` 自动列出 Python 各模块测试数量。第二批审查记录含[检查点校验](docs/review/10-restore.md)、[会话压力测试](docs/review/12-session-pressure.md)和[定向变异结果](docs/review/15-mutation.md)。
+![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
+![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-189%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.51%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.2.0--dev.9-f59e0b?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
-## 构建与运行
+[⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
 
-安装 Rust stable（2024 edition），首次构建需联网取得 Cargo.lock 指定的依赖。仓库根目录运行：
+</div>
 
-```sh
+## ⚡ 三步上手
+
+前置：**Rust stable（2024 edition）**，首次构建需联网获取 `Cargo.lock` 指定的依赖；跑回归另需 Python 3.12。
+
+```bash
+# 1. 构建并跑离线演示（无需密钥，预期正文：蓝色）
 cargo build --locked --release
-./target/release/rcc demo
+./target/release/rcc demo                 # Windows: .\target\release\rcc.exe demo
+
+# 2. 设置所选协议的密钥（OpenAI / Anthropic 二选一）
+export OPENAI_API_KEY=sk-xxx
+export OPENAI_MODEL=gpt-4o-mini
+export RCC_PROVIDER=openai                # 或 anthropic
+
+# 3. 启动交互对话
+./target/release/rcc chat
 ```
 
-预期正文：`蓝色`。演示使用脚本和内存文件，无需密钥。已构建的 Windows 程序可直接运行 `.\target\release\rcc.exe demo`。
+> 用本仓库开发机上的独立工具链时，先在当前 PowerShell 会话设置 `RUSTUP_HOME` / `CARGO_HOME`；完整环境变量、参数与边界见[📖 完整文档](#完整文档)。
 
-如果使用本项目开发机上的独立工具链，构建前在当前 PowerShell 会话执行（常规 Rust 安装跳过）：
+## 🧭 能力一览
+
+| 模块 | 能做什么 |
+|---|---|
+| 🤖 **自主 Agent 循环** | 最多 8 轮「模型 → 整批校验 → 工具 → 结果」；只读工具最多 4 个并行、按原序回填；Ctrl+C / ESC 协作取消；退出码 0/2/3/4/5/130 |
+| 🧩 **工具与文件** | 5 个内置工具（Read / Glob / Grep / Edit / Write）· `.gitignore` 过滤快照 · 修改先预览 → 六位确认码 → 检查点 → `restore` |
+| 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
+| 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
+| 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 旧工具输出截短 · 本地摘录压缩 · 根目录 `RCC.md`（需 `--trust-rcc`） |
+| 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`，项目需 `--trust-skills`）· `rmcp 3.17.1` 进程内 MCP 演示（discover / initialize）· 每次调用独立审批 |
+| ✅ **质量纪律** | 189 项测试（Rust 40 单测 + 10 离线集成 + 139 Python）· LLVM 行覆盖 93.51% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+
+## 📊 数字速览
+
+| `0.2.0-dev.9` | `189` | `5` / `15` | `2` | `93.51%` | `9.5 MB` |
+|---|---|---|---|---|---|
+| 当前版本 | 测试（Rust 50 + Python 139） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+
+> 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
+
+---
+
+<a name="完整文档"></a>
+<details>
+<summary>📖 完整文档（功能一览、快速开始、安装与构建、使用方法、核心功能、配置参考、架构概览、文档导航、路线图）</summary>
+
+# rClaudeCode — 终端 AI 编程助手（Rust）
+
+用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
+
+> **项目状态**：`0.2.0-dev.9` · 189 项测试（Rust 40 单测 + 10 离线集成 + 139 Python）· LLVM 行覆盖 93.51%（3732/3991）· Windows x86_64 MSVC 本机验收。
+> 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
+
+## 功能一览
+
+| 类别 | 能力 |
+|---|---|
+| **交互** | `rcc chat` 交互循环 · 内联终端编辑（字素移动 / 历史 / Tab 补全 / F2 多行粘贴）· SSE 流式预览 · 状态行 · `--plain` 逐行回退 |
+| **斜杠命令** | 15 条：`/help` `/history` `/usage` `/sessions` `/resume` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill` |
+| **文件与搜索** | 5 个内置工具（`Read` `Glob` `Grep` `Edit` `Write`）· `.gitignore` 过滤快照 · 只读工具 4 路并行 · 写操作单调用轮审批 |
+| **模型协议** | OpenAI Chat Completions · Anthropic Messages · 双协议 SSE 严格校验 · `RCC_PROVIDER` / `/model` 切换（成功会新开会话并清权限） |
+| **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 从最旧工具输出开始截短 · 本地历史摘录（不调模型）· `--history-budget` · `RCC.md`（`--trust-rcc`） |
+| **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · 六位确认码 · 提交锁 · 检查点与 `restore` |
+| **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
+| **质量与演进** | 189 项测试 · LLVM 行覆盖 93.51% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+
+---
+
+## 目录
+
+- [功能一览](#功能一览)
+- [快速开始](#快速开始)
+- [安装与构建](#安装与构建)
+- [使用方法](#使用方法)
+  - [交互模式](#交互模式)
+  - [单次模式与管道](#单次模式与管道)
+  - [斜杠命令](#斜杠命令)
+  - [文件授权与审批](#文件授权与审批)
+  - [模型切换](#模型切换)
+  - [MCP 离线演示](#mcp-离线演示)
+- [核心功能](#核心功能)
+  - [5 个内置工具](#5-个内置工具)
+  - [快照与本地搜索](#快照与本地搜索)
+  - [上下文预算与本地摘录](#上下文预算与本地摘录)
+  - [会话与恢复](#会话与恢复)
+  - [编辑、审批与检查点](#编辑审批与检查点)
+  - [技能](#技能)
+  - [终端内联编辑与流式预览](#终端内联编辑与流式预览)
+  - [MCP 进程内协议](#mcp-进程内协议)
+- [已知限制](#已知限制)
+- [配置参考](#配置参考)
+  - [环境变量](#环境变量)
+  - [目录与文件](#目录与文件)
+  - [退出码](#退出码)
+- [架构概览](#架构概览)
+- [文档导航](#文档导航)
+- [路线图](#路线图)
+- [许可](#许可)
+
+---
+
+## 快速开始
+
+### 前置要求
+
+- **Rust stable**（2024 edition；依赖要求 ≥1.88，本机实测 1.101.0；含 `rustfmt`、`clippy`）
+- **Python 3.12+**（仅回归测试与打包脚本需要，纯运行程序不需要）
+- 首次 `cargo build` 需要联网下载 `Cargo.lock` 指定的依赖
+
+### 三步上手
+
+```bash
+# 1. 构建
+cargo build --locked --release
+
+# 2. 离线演示（无需密钥，预期正文：蓝色）
+./target/release/rcc demo                 # Windows: .\target\release\rcc.exe demo
+
+# 3. 设置 API Key（OpenAI / Anthropic 二选一）并启动对话
+export OPENAI_API_KEY=sk-xxx
+export OPENAI_MODEL=gpt-4o-mini
+export RCC_PROVIDER=openai                # 或 anthropic
+./target/release/rcc chat
+```
+
+### 快速示例
+
+```bash
+# 离线演示与本地搜索（不联网，无需密钥）
+./target/release/rcc demo
+./target/release/rcc glob '**/*.rs' --root .
+./target/release/rcc grep '^pub trait Tool' --root src
+
+# 单次询问
+./target/release/rcc -p "解释 Rust 中的所有权"
+./target/release/rcc -p "请读取 Cargo.toml 并列出依赖" --root . --allow-read Cargo.toml
+
+# 交互对话（项目快照只读）
+./target/release/rcc chat --root src --share-project --history-budget 4096
+
+# 会话列表 / 恢复最近会话
+./target/release/rcc sessions
+./target/release/rcc --resume
+
+# MCP 离线演示
+./target/release/rcc mcp status
+./target/release/rcc mcp list
+```
+
+---
+
+## 安装与构建
+
+### 从源码构建
+
+```bash
+git clone https://gitee.com/qixianchuan/r-claude-code.git
+cd r-claude-code
+
+cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
+cargo test --locked              # Rust 单测 40 + 离线集成 10
+```
+
+`rcc --version` 输出 `rcc 0.2.0-dev.9`；`rcc demo` 输出 `蓝色`。
+
+如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
 ```powershell
 $env:RUSTUP_HOME = "$env:LOCALAPPDATA\rcc-dev\rustup"
@@ -27,44 +193,113 @@ $env:CARGO_HOME = "$env:LOCALAPPDATA\rcc-dev\cargo"
 $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 ```
 
-## 先在本地搜索（不联网，无需密钥）
+### 回归测试与质量脚本
 
-```powershell
-.\target\release\rcc.exe glob '**/*.rs' --root .
-.\target\release\rcc.exe grep '^pub trait Tool' --root src
+安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（139 项）。
+
+```bash
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked
+python tests/network.py -v
+python tests/mcp.py -v
+python tests/providers.py -v
+python tests/skills.py -v
+python tests/search.py -v
+python tests/edit.py -v
+python tests/session.py -v
 ```
 
-第二条返回 `tools.rs:5:pub trait Tool {`。Glob 用 `/` 分隔相对路径，`*` 不跨目录，`**` 可跨目录。Grep 使用 Rust 正则，按行匹配，行号从 1 开始。模式最多 512 字节，分别显示前 200 个路径、前 100 行，单行最多 200 字符，结果约 32 KB 封顶，截断时标注总量。无匹配显示 `No matches`。
+Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改测 release 程序。网络测试在回环地址启动模拟服务，Windows 取消用例会启动独立控制台；**无需真实 API Key**。
 
-## MCP 离线演示
+- **覆盖率**：`python scripts/coverage.py` 生成 `target/coverage/totals.json`，行覆盖率低于 85% 时非零退出（`RCC_MIN_LINES` 可设 0–100）；安装 `llvm-tools-preview` 后可用。设 `RCC_COVERAGE_PTY=1` 可把 ConPTY 交互脚本计入 LLVM 覆盖。
+- **伪终端冒烟**：Windows 安装 `pywinpty` 后 `python scripts/pty_smoke.py`（`RCC_TEST_RELEASE=1` 复测 release）。
+- **Windows 基准 / 驻留**：`python scripts/bench_windows.py`、`python scripts/soak.py`（soak 需 psutil）。
+- **变异测试**：`python scripts/review_mutants.py baseline|current`（需 cargo-mutants；见 [review/15](docs/review/15-mutation.md)、[review/24](docs/review/24-release.md)）。
+- **打包**：`python scripts/package.py` 在 `target/dist/` 生成 `rcc-<版本>-windows-x64.zip` 与同名 `.sha256`；解压后直接运行 `rcc.exe demo`。
 
-无需 API Key。官方 Rust SDK 客户端通过内存字节流与程序内的模拟服务交互。每条命令独立连接、发现、列举并关闭。**只支持 `memory`。** 暂不启动 stdio 子进程、不连接 HTTP MCP 服务、不向聊天模型注册这些工具。以下命令不会产生模型费用。
+---
 
-```powershell
-.\target\release\rcc.exe mcp status
-.\target\release\rcc.exe mcp list
-.\target\release\rcc.exe mcp schema openai
-.\target\release\rcc.exe mcp schema anthropic
-.\target\release\rcc.exe mcp call demo.echo '你好 Rust'
-.\target\release\rcc.exe mcp call demo.count '你好 Rust'
+## 使用方法
+
+### 交互模式
+
+配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式；新会话首次成功后显示 `Session: s-...`。
+
+```bash
+./target/release/rcc.exe
+./target/release/rcc.exe chat --no-save
+./target/release/rcc.exe chat --root src --share-project --history-budget 4096
+./target/release/rcc.exe chat --trust-skills .
+./target/release/rcc.exe chat --resume
 ```
 
-`demo.echo` 原样返回文本，`demo.count` 统计 Unicode 标量值（示例为 7，含空格）。参数限 1–1024 个非控制字符。每次调用先显示本地参数和六位确认码；核对后输入当次数字回车，直接回车或 EOF 会拒绝。参数会显示在终端，命令行也可能保留在 Shell 历史中，请使用合成数据。
+`rcc chat` 在标准输入、输出和错误流均接入支持的终端时自动启用内联编辑（保留系统滚动历史）；`--plain` 使用逐行输入与完整答案输出。终端太窄、重定向或 `TERM=dumb` 时自动降级。
 
-内置默认配置与 [示例配置](examples/mcp-memory.json) 一致。命令 `rcc mcp --config examples/mcp-memory.json list` 显式加载配置；不会自动扫描仓库。`mode` 可选 `discover`（2026-07-28）和 `initialize`（2025-11-25），服务器名在配置内唯一。`schema` 命令仅导出两种模型格式，用于检查转换结果。详见[MCP 学习和验收记录](docs/18-mcp.md)。
+| 按键 | 操作 |
+|---|---|
+| ← →、Home、End、Backspace、Delete | 按字素移动或删除；长行横向滚动，换行显示为 ↵ |
+| ↑ ↓ | 浏览本会话已完成的问题，返回末尾恢复草稿 |
+| Tab | 补全 `/` 命令，多个匹配时列出候选 |
+| F2 | 切换多行粘贴模式。Windows 请先按 F2，看到 `paste>` 再粘贴；再按 F2 返回，检查后按 Enter 提交 |
+| Esc / Ctrl+C | 输入时清空草稿；增强终端中可取消模型等待、只读批次及确认码输入。写入提交开始后不强制中断 |
+| Ctrl+D | 输入为空时退出 |
 
-## 询问模型
+交互预览按 SSE 文本片段刷新，可能出现工具轮说明。中断前已显示的内容不会撤回，未完成回答不写入会话。状态行显示模型、文件授权模式、当前可携带问答数和服务上报的累计 token；工具进度只显示名称与状态。代码围栏提供基础关键字高亮，Diff 标色。`NO_COLOR` 或重定向输出保留纯文本。详见[终端设计和验证](docs/13-terminal.md)。
 
-先运行 `rcc doctor`（本地构建使用 `.\target\release\rcc.exe doctor`）。自检只检查目录存在与配置格式，不联网、不打印密钥或服务地址，不验证账号可用性。退出码 2 表示存在配置或目录问题。交互中也可以使用 `/doctor`。
+### 单次模式与管道
 
-通过环境安全注入所选协议的密钥，模型 ID 以账号实际可用值为准。`RCC_PROVIDER` 默认 `openai`，也可设为 `anthropic` 或 `协议:模型ID`。两种协议的密钥、地址独立，不会自动切换或重试。只向可信服务发送数据；自定义地址允许 HTTPS 或回环 IP 的 HTTP。客户端不跟随重定向、不读取系统代理。
+- `rcc -p "任务"`：单次模型任务；不记录聊天；答案在完整校验后一次打印到 stdout；诊断走 stderr。
+- 管道输入 `chat`（非 TTY）：逐行读问题；EOF 或 `/exit` 退出；在 EOF 或 `/exit` 时返回最后一次模型任务的状态（失败后成功重试返回 0）；仅交互命令的错误不计入模型状态。
+- 每次模型任务（`-p` 或 chat 的每一问）最多 8 次模型请求，每次默认 90 秒（`RCC_TIMEOUT_SECONDS` 可设 1–600）、响应上限 4 MiB、每轮最多 16 个工具调用、同时最多 4 个只读工具。
+- 逐行输入上限 64 KiB；增强编辑器超限时先提示，第一次 Enter 仅确认提示，复核后再提交。
+- 退出码见[退出码](#退出码)；错误诊断只写入 stderr。
 
-|协议|密钥 / 默认模型|地址|
+### 斜杠命令
+
+| 命令 | 行为 |
+|---|---|
+| `/help`、`/exit` | 查看帮助或退出。行尾用 `\` 续行，EOF 退出 |
+| `/history` | 查看当前会话成功问答中的用户输入 |
+| `/usage` | 显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数 |
+| `/sessions`、`/resume [ID]` | 列出本目录的会话或切换；成功切换后清除文件权限 |
+| `/clear` | 从空白对话开始并清除文件权限，保留原日志 |
+| `/doctor` | 离线检查本地目录和环境变量 |
+| `/context` | 离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算 |
+| `/compact`、`/compact off` | 尝试压缩早期问答，或回到自动模式；不调用模型，不修改日志 |
+| `/model`、`/models` | 查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换 |
+| `/mcp [status \| list \| schema openai\|anthropic \| call SERVER.TOOL TEXT]` | 本地 MCP 演示；不发给模型，不写聊天历史；管道模式下该命令状态参与最终退出码 |
+| `/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]` | 离线列举或预览；单数命令把技能正文发给模型 |
+
+`/model` 切换成功会另开会话并清除文件与项目指令授权；使用 `--no-save` 时旧对话从内存移除。切换前只校验本地配置，失败保持原状态。需要接续旧会话时，先选择原协议、模型和地址，再用 `/resume ID`。
+
+### 文件授权与审批
+
+默认不向模型提供任何文件工具。可选授权方式（互斥与组合关系由 `permissions.rs` 校验）：
+
+| 参数 | 范围 | 说明 |
 |---|---|---|
-|`openai`|`OPENAI_API_KEY` / `OPENAI_MODEL`|`OPENAI_BASE_URL` 默认 `https://api.openai.com/v1`，追加 `/chat/completions`|
-|`anthropic`|`ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`|`ANTHROPIC_BASE_URL` 默认 `https://api.anthropic.com/v1`，追加 `/messages`；未带 `/v1` 时追加 `/v1/messages`|
+| `--root DIR --allow-read FILE` | 逐文件只读，可重复最多 8 个 | 仅 UTF-8 普通文件、每个 ≤64 KiB；启动时读快照；拒绝父路径、链接、Windows 重解析点 |
+| `--root DIR --share-project` | 整目录只读快照 | 与 `--allow-read` 互斥；发送路径、匹配行与文件内容；`--trace-tools` 只显示工具名与状态 |
+| `--root DIR --allow-edit FILE` | 单个文件修改 | 不能与 `--share-project` / `--allow-read` 混用；已有文件必须先 Read，才可 Edit；不存在时只开放 Write |
+| `--root DIR --trust-rcc` | 项目约定 | 读取根目录 `RCC.md`（1..16384 字节）作为项目偏好发送给模型；不能与 `--allow-edit` 同用 |
 
-OpenAI 要求单选 SSE、`finish_reason` 与 `[DONE]`；Anthropic 使用 `anthropic-version: 2023-06-01`，要求普通文本或客户端工具块、`stop_reason` 和 `message_stop`。`max_tokens` 取窗口的 1/8 向上取整，最多 4096。未支持图片、扩展思考和服务端工具。`-p` 与管道输出在完整校验后一次打印答案。
+- **数据边界**：问题与授权的相对文件名会发送给所配置的服务；工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据；`.gitignore` 无法排除所有敏感信息。
+- **共享项目扫描**：与本地 `glob`/`grep` 同一规则——分层 `.gitignore`、跳过点文件/链接/常见构建目录/部分密钥文件/>64 KiB 文件，UTF-8 或带 BOM UTF-16 LE/BE；上限 10,000 文件 / 16 MiB 解码文本 / 50,000 遍历项 / 64 层目录。
+- **写操作审批**：模型模式每次修改独立审批，不支持自动通过；审批时直接回车拒绝；支持原始键盘事件的终端可按 ESC / Ctrl+C 取消该轮；管道审批读取整行，EOF 拒绝。六位数字确认码必须精确输入后接 LF/CRLF，多余空格或制表符会被拒绝。
+- `--trace-tools` 在 stderr 显示工具名及结果状态，不打印参数和内容。项目授权不持久化；`/clear`、成功切换模型、恢复会话清除文件权限。
+
+### 模型切换
+
+通过环境注入所选协议的密钥，模型 ID 以账号实际可用值为准。`RCC_PROVIDER` 默认 `openai`，也可设为 `anthropic` 或 `协议:模型ID`；两种协议的密钥、地址独立，不会自动切换或重试。自定义地址允许 HTTPS 或回环 IP 的 HTTP；客户端不跟随重定向、不读取系统代理。
+
+| 协议 | 密钥 / 默认模型 | 地址 |
+|---|---|---|
+| `openai` | `OPENAI_API_KEY` / `OPENAI_MODEL` | `OPENAI_BASE_URL` 默认 `https://api.openai.com/v1`，追加 `/chat/completions` |
+| `anthropic` | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | `ANTHROPIC_BASE_URL` 默认 `https://api.anthropic.com/v1`，追加 `/messages`；未带 `/v1` 时追加 `/v1/messages` |
+
+OpenAI 要求单选 SSE、`finish_reason` 与 `[DONE]`；Anthropic 使用 `anthropic-version: 2023-06-01`，要求普通文本或客户端工具块、`stop_reason` 和 `message_stop`。`max_tokens` 取窗口的 1/8 向上取整，最多 4096。未支持图片、扩展思考和服务端工具。
 
 ```powershell
 # 已通过环境配置 ANTHROPIC_API_KEY 后
@@ -75,18 +310,103 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 .\target\release\rcc.exe chat
 ```
 
-`models` 只列本地环境定义的默认模型配置，不联网验证。`/model anthropic` 选择该默认配置，`/model openai:模型ID` 可覆盖本次模型。**切换成功会另开会话并清除文件和项目指令授权**；如使用 `--no-save`，旧对话将从内存移除。切换前仅校验本地配置，失败保持原状态。需要接续旧会话时先选择原协议、模型和地址，再用 `/resume ID`。参见[协议设计与验收](docs/15-providers.md)。
+`rcc doctor` 只检查目录存在与配置格式，不联网、不打印密钥或服务地址、不验证账号可用性；退出码 2 表示配置或目录问题（交互中也可 `/doctor`）。`models` 只列本地环境定义的默认模型配置，不联网验证；`/model anthropic` 选默认配置，`/model openai:模型ID` 覆盖本次模型。参见[协议设计与验收](docs/15-providers.md)。
+
+### MCP 离线演示
+
+无需 API Key。官方 Rust SDK 客户端通过内存字节流与程序内的模拟服务交互；每条命令独立连接、发现、列举并关闭。**只支持 `memory`**：暂不启动 stdio 子进程、不连接 HTTP MCP 服务、不向聊天模型注册这些工具；以下命令不会产生模型费用。
 
 ```powershell
-.\target\release\rcc.exe -p "解释 Rust 中的所有权"
-.\target\release\rcc.exe -p "请读取 Cargo.toml 并列出依赖" --root . --allow-read Cargo.toml
+.\target\release\rcc.exe mcp status
+.\target\release\rcc.exe mcp list
+.\target\release\rcc.exe mcp schema openai
+.\target\release\rcc.exe mcp schema anthropic
+.\target\release\rcc.exe mcp call demo.echo '你好 Rust'
+.\target\release\rcc.exe mcp call demo.count '你好 Rust'
 ```
 
-**数据边界**：问题与授权的相对文件名会发送给所配置的服务，工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据。不传文件参数时不提供工具。可重复 `--allow-read`，最多 8 个 UTF-8 文件，每个不超过 64 KiB。启动时读取快照，拒绝父路径、子目录链接和 Windows 重解析点。请选择稳定可信的根目录，避免授权期间并发替换路径。
+`demo.echo` 原样返回文本，`demo.count` 统计 Unicode 标量值（示例为 7，含空格）。参数限 1–1024 个非控制字符。每次调用先显示本地参数和六位确认码，核对后输入当次数字回车；直接回车或 EOF 拒绝。参数会显示在终端，命令行也可能保留在 Shell 历史中，请使用合成数据。
 
-## 使用 Skills
+内置默认配置与 [示例配置](examples/mcp-memory.json) 一致。`rcc mcp --config examples/mcp-memory.json list` 显式加载配置，不会自动扫描仓库。`mode` 可选 `discover`（2026-07-28）和 `initialize`（2025-11-25），服务器名在配置内唯一；`schema` 命令仅导出两种模型格式，用于检查转换结果。详见 [MCP 学习和验收记录](docs/18-mcp.md)。
 
-`skills`（复数）离线列出或预览，`skill`（单数）会把选中技能的正文、显式指定的参考资料和任务发给当前模型。先预览再调用。两个内置示例已经编译进 EXE，单独使用 EXE 也能运行。
+---
+
+## 核心功能
+
+### 5 个内置工具
+
+| 工具 | 说明 | 参数 |
+|---|---|---|
+| `Read` | 读取已授权快照中的相对路径 | `file_path`（必需） |
+| `Glob` | 按 glob 找相对路径（`/` 分隔，`*` 不跨目录，`**` 可跨目录） | `pattern`（必需） |
+| `Grep` | 按 Rust 正则逐行匹配（行号从 1 开始，单行最多 200 字符） | `pattern`（必需） |
+| `Edit` | 精确替换已 Read 的授权文件 | `file_path`、`old_string`、`new_string`、`replace_all`（可选） |
+| `Write` | 新建授权文件（不覆盖） | `file_path`、`content` |
+
+- `Glob` 最多显示前 200 个路径、`Grep` 最多前 100 行，输出约 32 KB 封顶，截断时标 `[truncated: shown/total]`；模式 1–512 字节；无匹配显示 `No matches`。
+- 只读工具每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write` 的批次要求只有一个调用，否则整批拒绝。
+- 最后一轮（第 8 次请求）若提出 `Edit`/`Write`，全部结果记为 `BudgetExhausted`，不进入审批。
+- 路径使用 `/`；父目录须存在；拒绝点开头段、链接/重解析点、二进制或 >64 KiB；只支持 UTF-8 文件编辑，保留 BOM 与统一 LF/CRLF，拒绝混合换行。
+
+### 快照与本地搜索
+
+`rcc glob` / `rcc grep` 与 `--share-project` 共用同一扫描实现（`files.rs`）：读取目录内分层 `.gitignore`（每层先验证不是链接再加载），跳过点文件、控制字符、反斜杠、链接、Windows 重解析点/隐藏属性、`target`/`node_modules`/`build`/`dist`/`vendor`/`__pycache__`、`.pem`/`.key`/`id_rsa`/`id_ed25519`/`credentials`/`credentials.json` 及 >64 KiB 文件；支持 UTF-8、带 BOM 的 UTF-16 LE/BE，忽略无法解码或含 NUL 的内容；上限 10,000 文件、16 MiB 解码文本、50,000 遍历项、64 层目录，超限报错而不是静默截断尾部。详见[搜索记录](docs/09-search.md)。
+
+### 上下文预算与本地摘录
+
+`RCC_CONTEXT_TOKENS` 默认 65536（可设 1024–2000000），按实际模型窗口调整。预留 1/8 给回答，默认输入估算上限 57344；`--history-budget` 默认 8192，是旧问答在总预算内的额外上限。每次模型请求都重新计算，包含当前问题、项目指令、工具定义、调用参数及结果。ASCII 每 3 字节约 1 token，中文通常每字约 1，四字节字符约 2——这是本地估算，不是精确分词或账单，也不限制服务端实际输出。
+
+- 优先保留当前任务；只读工具内容超限时从最旧结果开始缩短，留下 `[tool output truncated]` 和原调用 ID。
+- 编辑模式需要完整文件：请求带 `Edit` 工具时不做 tool 输出去截短，超限直接返回 `ContextFull`，请缩小输入或换更大窗口的模型。
+- 历史较长时自动尝试保留最近两对完整问答和最多 16 对更早问答的开头摘录（每段约 32 token，总预算最多 1024）；`/compact` 可提前启用，空间太小或没有收益时回退到最近完整问答；摘录会遗漏细节，`/history` 与原 JSONL 不变。`/compact off` 恢复自动策略；`/clear`、恢复会话也会重置。
+- `/context` 的历史预估尚未扣除下一条未知问题与工具；`last_request_estimate` 只在当前进程内记录，恢复前的估算不持久化。
+
+```powershell
+$env:RCC_CONTEXT_TOKENS='32768'
+.\target\release\rcc.exe chat --history-budget 4096 --root . --trust-rcc
+```
+
+**`--trust-rcc` 会将指定根目录的 `RCC.md` 内容发送到模型服务。** 先审阅文件，确认可外发。文件须为非空 UTF-8 普通文件且不超过 16 KiB；只读取根文件，不向上查找；每个新问题重新加载。该选项本身不授权文件工具，不能与 `--allow-edit` 共用。`--share-project` 单独使用时不会注入项目指令，但可将该文件当作普通项目内容读取。详见[上下文设计与验收](docs/14-context.md)。
+
+### 会话与恢复
+
+同一模型连续提问复用 Tokio 运行时和 HTTP 客户端；切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
+
+- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量。工具结果和授权不单独存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。
+- **恢复**：`--resume [ID]` 选择当前目录最近有效会话或指定 ID；恢复只允许沿用原模型和服务地址，不能附带文件授权；不带 `--no-save` 时可用 `/resume [ID]` 切换。恢复逐行读取，遇到未以换行结尾的尾行时，只查看或取消不会改写原日志；首次追加用同目录临时文件保留有效前缀并写入新记录；检测到日志长度或修改时间变化则停止写入并退出。
+- **上限**：单日志 16 MiB；`--no-save` 内存模式对问答文本与结构大小之和也设 16 MiB；每会话最多 100,000 对完整问答，达到上限后请 `/clear`；旧版本超出条数的日志不会被列出，显式恢复会拒绝并保留原文件。
+- **用量**：OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时设 `RCC_INCLUDE_USAGE=0`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
+
+**隐私**：问答可能包含代码和私密信息；日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
+
+### 编辑、审批与检查点
+
+本地命令默认只向 stderr 输出统一差异；加 `--apply` 后再检查差异、输入当次显示的六位数字回车才会写盘；直接回车或输入 `no` 拒绝。示例假设 `notes.txt` 已有一处 `旧标题`：
+
+```powershell
+.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题'
+.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题' --apply
+.\target\release\rcc.exe write draft.txt --root . '第一版'
+```
+
+- `Edit` 精确匹配且要求唯一，`--all` 允许从左到右替换全部非重叠命中；`Write` 只新建、不覆盖；路径使用 `/`，父目录须存在；不接受点开头路径段、链接、二进制或 >64 KiB 文件。
+- 命令行参数可能留在终端历史中，避免输入秘密。`Edit` 保留已有 BOM 与统一 LF/CRLF，拒绝混合换行；替换后的总长度在替换前按出现次数复核，超过 64 KiB 拒绝。
+- 成功写入后保留 stderr 的 `Checkpoint: rcc-...` 编号。可在另一进程预览或批准恢复，必须使用原目录、原相对路径，且当前字节仍等于当时的写入结果；**恢复新建文件会删除该文件**，恢复操作本身不会再建检查点。
+
+```powershell
+$id = Read-Host '输入 Checkpoint 编号'
+.\target\release\rcc.exe restore notes.txt --root . $id
+.\target\release\rcc.exe restore notes.txt --root . $id --apply
+```
+
+- **模型模式**：`--allow-edit FILE` 只授权一个确切文件；已有文件必须先由模型 `Read` 再提出 `Edit`；目标不存在时只开放 `Write`；每次修改独立审批，不支持自动通过；最终以本地 `Applied` 及文件状态为准。
+- **检查点**：明文保存修改前后内容，位于 `%LOCALAPPDATA%\.rcc\checkpoints`（其他系统 `$HOME/.rcc/checkpoints`），不自动过期。新记录核对操作类型和前后内容；旧记录必须显式包含 `before`。清理此目录后相应恢复功能失效。
+- **提交锁**：使用同一用户状态目录的新版 RCC 进程在提交阶段共享 `.rcc/commit.lock`（`try_lock`），锁忙时拒绝本次提交，需重新预览；锁只覆盖提交阶段，不覆盖审批等待。锁文件可保留，不要在程序运行时删除。
+- **并发窗口**：外部编辑器不参与这把锁，最终内容检查与文件替换之间仍有竞争窗口；不保证完整保留 ACL、扩展属性或硬链接关系。仅在可信且稳定的目录使用。详见[第二批审查](docs/review/09-file-commit.md)与[审批与恢复](docs/review/22-approval.md)。
+
+### 技能
+
+`skills`（复数）离线列出或预览，`skill`（单数）把选中技能正文、显式指定的参考资料和任务发给当前模型。先预览再调用。两个内置示例已编译进程序，单独使用 EXE 也能运行。
 
 ```powershell
 .\target\release\rcc.exe skills
@@ -95,7 +415,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 .\target\release\rcc.exe skill rust-review --ref checklist.md '审阅以下代码：fn main() {}'
 ```
 
-单次 `skill` 不提供项目工具。需要审阅本地源码时，在 `chat` 中单独授权。例如本仓库：
+单次 `skill` 不提供项目工具；需要审阅本地源码时，在 `chat` 中单独授权：
 
 ```powershell
 .\target\release\rcc.exe chat --root src --allow-read skills.rs --no-save
@@ -107,9 +427,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 /skill rust-review --ref checklist.md 请读取 skills.rs，检查错误处理和资源限制
 ```
 
-### 编写自己的技能
-
-用户目录是 Windows `%LOCALAPPDATA%\.rcc\skills` 或其他系统 `$HOME/.rcc/skills`。项目目录为 `<DIR>/.rcc/skills`，只有指定 `--trust-skills DIR` 才参与技能发现。每项放在 `<name>/SKILL.md`，例如 `api-design/SKILL.md`：
+**编写自己的技能**：用户目录 `%LOCALAPPDATA%\.rcc\skills`（其他系统 `$HOME/.rcc/skills`）；项目目录 `<DIR>/.rcc/skills`，只有 `--trust-skills DIR` 才参与发现。每项放在 `<name>/SKILL.md`：
 
 ```markdown
 ---
@@ -124,152 +442,170 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 .\target\release\rcc.exe chat --trust-skills .
 ```
 
-在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 和 `--root` 独立；授权技能不会自动提供文件工具。`/clear`、成功切换模型或恢复会话会撤销项目技能信任。`--allow-edit` 模式禁用技能调用。
+在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 与 `--root` 独立；授权技能不会自动提供文件工具；`/clear`、成功切换模型或恢复会话会撤销项目技能信任；`--allow-edit` 模式禁用技能调用。
 
-支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾或连续使用连字符。描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB。`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB。每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。对话记录保存原始 `/skill` 命令及模型答案，答案可能复述技能内容。详见[技能设计与验收](docs/16-skills.md)。
+支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾连续使用连字符；描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB；`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB；每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。对话记录保存原始 `/skill` 命令及模型答案，答案可能复述技能内容。详见[技能设计与验收](docs/16-skills.md)。
 
-## 连续对话与恢复
+### 终端内联编辑与流式预览
 
-同一模型连续提问复用 Tokio 运行时和 HTTP 客户端。切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
+- 内联编辑：`editor.rs` 以 UTF-8 字节下标 + 字素簇移动（`unicode-segmentation`）并按显示宽度（`unicode-width`）裁剪长行；历史来自已完成问答；Tab 补全 `/` 命令；`\` 行尾续行；Windows 用 F2 显式多行粘贴；raw mode 由 `Raw` 的 `Drop` 保证恢复。
+- 流式预览：`terminal.rs::Live` 是 SSE 文本的 Markdown 状态机：只在行首识别 ``` 围栏与 `#` 标题，对代码内关键字着色；仅在输出为终端且未设 `NO_COLOR` 时着色；失败时标 `[incomplete preview]`；未完成的回答不写入会话。
+- 工具进度与状态行写 stderr；`RCC_LOG` 控制级别（quiet / normal / trace）；`events::Sink` 只输出事件名与状态，不打印参数和正文。
 
-恢复逐行读取，遇到未以换行符结束的尾行时，只查看或取消不会改写原日志。首次追加完整问答时用同目录临时文件保留有效前缀并写入新记录。检测到日志长度或修改时间变化则停止写入并退出，请检查文件后再恢复。此检查无法保证识别时间戳与长度均相同的外部替换。
+### MCP 进程内协议
 
-交互式 `rcc chat` 在标准输入、输出和错误流均接入支持的终端时自动启用内联编辑，保留系统滚动历史。`rcc chat --plain` 使用原有逐行输入和完整答案输出。终端太窄、重定向或 `TERM=dumb` 时自动降级。
+- `mcp/mod.rs` 用官方 `rmcp 3.17.1` 的 `client` + `transport-async-rw`；不编译外部进程和 HTTP 传输特性。
+- 配置（≤16 KiB，1–8 个 server，JSON 严格字段）：`name`（1–24 位小写字母数字与 `-`、不重复）、`mode`（`discover` / `initialize`）、`transport`（只允许 `"memory"`）、可选 `delay_ms`（≤30000）、`timeout_ms`（10..30000）；`--config FILE` 显式加载，不自动扫描仓库。
+- 生命周期：`discover` 使用 2026-07-28 版本并带每请求 `_meta`；`initialize` 使用 2025-11-25 版本并要求 `notifications/initialized`。两者都校验协议版本与 `tools` 能力，`tools/list` 最多 8 页、合并后 ≤64 个且名字唯一、`input_schema.type == "object"`。
+- 每次 `call` 先显示参数预览与六位码，经 `approval::confirm` 才发出 `tools/call`；每次等待都包了 `tokio::select!{ biased; ctrl_c; timeout }` 取消/超时。配置与工具名转换（`mcp__server__tool`）见[第 201–220 轮记录](docs/18-mcp.md)。
 
-|按键|操作|
+---
+
+## 已知限制
+
+| 限制 | 影响 | 说明 |
+|---|---|---|
+| **暂无 Shell / 子进程工具** | 不能执行命令或运行测试 | 计划中的 M4 尚未开始；目前五个工具都是文件与搜索 |
+| **真实模型服务未验收** | 供应商兼容性未验证 | 全部端到端测试用回环模拟 SSE；没有用真实 API Key 调用；只支持普通文本与客户端工具块 |
+| **只在 Windows x64 验收** | Linux / macOS 未验收 | 测试与 ConPTY 都在 Windows x86_64 MSVC 上跑；其他平台未跑 |
+| **MCP 仅内存演示** | 不启动 stdio 子进程、不连 HTTP、不把工具注册给聊天模型 | 只有 `memory` 传输：`rmcp` 客户端 + 进程内 `mock.rs`；固定 `echo`/`count` 工具 |
+| **token 用量是本地估算** | `/usage`、`/context` 不是账单 | 按 UTF-8 字节近似（ASCII 约 3 字节/token，中文约 1 字/token）；不接真实 tokenizer；上报值与估算分开计 |
+| **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
+| **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
+| **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理 |
+| **`--trust-rcc` 会把 `RCC.md` 发给模型** | 内容对外发送 | 只有 `--root DIR --trust-rcc` 才读取根目录 `RCC.md`（≤16 KiB）；每次问题重读；不能与 `--allow-edit` 同用 |
+| **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write | 含写工具的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的写操作返回 `BudgetExhausted` |
+| **取消有边界（CR-008）** | 单个阻塞文件操作、非 TTY 审批等仍不可中断 | 见 [OPEN-ITEMS](docs/OPEN-ITEMS.md) |
+| **许可证未定** | 尚不能再分发 | 仓库暂无 `LICENSE`；[04-research](docs/04-research.md) 记录“新仓库许可证待项目所有者确定” |
+
+---
+
+## 配置参考
+
+### 环境变量
+
+| 变量 | 说明 | 默认值 |
+|---|---|---|
+| `RCC_PROVIDER` | 协议选择：`openai` / `anthropic`，或 `协议:模型ID` 覆盖模型 | `openai` |
+| `OPENAI_API_KEY` | OpenAI 协议密钥（必填，全 ASCII 可见字符） | — |
+| `OPENAI_MODEL` | OpenAI 模型 ID | — |
+| `OPENAI_BASE_URL` | OpenAI 服务地址（HTTPS 或回环 HTTP） | `https://api.openai.com/v1` |
+| `ANTHROPIC_API_KEY` | Anthropic 协议密钥（必填） | — |
+| `ANTHROPIC_MODEL` | Anthropic 模型 ID | — |
+| `ANTHROPIC_BASE_URL` | Anthropic 服务地址 | `https://api.anthropic.com/v1` |
+| `RCC_INCLUDE_USAGE` | OpenAI 请求 `stream_options.include_usage`：`0` 关 / `1` 开 | `1` |
+| `RCC_CONTEXT_TOKENS` | 上下文窗口估算（1024–2000000） | `65536` |
+| `RCC_TIMEOUT_SECONDS` | 单次模型请求超时秒数（1–600） | `90` |
+| `RCC_LOG` | 诊断级别：`quiet` / `normal` / `trace` | `normal` |
+| `NO_COLOR` | 关闭终端着色（标准环境变量） | 未设置（有色） |
+| `TERM` | 终端类型；`dumb` 时禁用增强输入与着色 | 系统默认 |
+| `RCC_MIN_LINES` | `scripts/coverage.py` 行覆盖率门槛（0–100） | `85` |
+| `RCC_COVERAGE_PTY` | `=1` 时把 ConPTY 交互脚本计入 LLVM 覆盖 | 未设置 |
+| `RCC_TEST_RELEASE` | `=1` 时 Python 端到端测试改测 release 程序 | `0`（debug） |
+| `LOCALAPPDATA` / `HOME` | 状态目录根（会话、检查点、技能） | 系统默认 |
+
+### 目录与文件
+
+| 路径 | 内容 |
 |---|---|
-|← →、Home、End、Backspace、Delete|按字素移动或删除；长行横向滚动，换行显示为 ↵|
-|↑ ↓|浏览本会话已完成的问题，返回末尾恢复草稿|
-|Tab|补全 `/` 命令，多个匹配时列出候选|
-|F2|切换多行粘贴模式。Windows 请先按 F2，看到 `paste>` 再粘贴；再按 F2 返回，检查后按 Enter 提交|
-|Esc / Ctrl+C|输入时清空草稿；增强终端中可取消模型等待、只读批次及确认码输入。写入提交开始后不强制中断|
-|Ctrl+D|输入为空时退出|
+| `%LOCALAPPDATA%\.rcc\sessions\<id>.jsonl` / `<id>.lock`（非 Windows `$HOME/.rcc/sessions`） | 会话日志（meta + 每对问答，明文）；单日志 ≤16 MiB、每会话 ≤100,000 对 |
+| `%LOCALAPPDATA%\.rcc\checkpoints\rcc-<...>` | 编辑检查点（修改前后明文，20 位编号 `rcc-` + 16 位字母数字） |
+| `%LOCALAPPDATA%\.rcc\commit.lock` | 提交阶段串行化锁（可保留，程序运行时不要删除） |
+| `%LOCALAPPDATA%\.rcc\skills\<name>\SKILL.md` | 用户技能（`references/*.md` 为可选参考资料） |
+| `<DIR>/.rcc/skills/<name>/SKILL.md` | 项目技能（需 `--trust-skills DIR`） |
+| `<DIR>/RCC.md` | 项目约定（需 `--root DIR --trust-rcc`，1..16384 字节） |
+| `examples/mcp-memory.json` | MCP 示例配置（程序内置默认与之相同） |
 
-交互预览按 SSE 文本片段刷新，可能出现工具轮说明。中断前已显示的内容不会撤回，未完成回答不写入会话。状态行显示模型、文件授权模式、当前可携带问答数和服务上报的累计 token；工具进度只显示名称与状态。代码围栏提供基础关键字高亮，Diff 标色。详见[终端设计和验证](docs/13-terminal.md)。
+### 退出码
 
-配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式。新会话首次成功后显示 `Session: s-...`。
-
-```powershell
-.\target\release\rcc.exe
-.\target\release\rcc.exe chat --no-save
-.\target\release\rcc.exe chat --root src --share-project --history-budget 4096
-.\target\release\rcc.exe sessions
-.\target\release\rcc.exe --resume
-```
-
-`--resume` 选择当前启动目录中最近的有效会话，也可追加列表中的 ID。恢复只允许沿用原模型和服务地址，不能附带文件授权。交互模式的文件参数跟在 `chat` 之后，每个问题重新读取快照。单次 `-p` 不记录聊天。
-
-|命令|行为|
+| 退出码 | 含义 |
 |---|---|
-|`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
-|`/history`|查看当前会话成功问答中的用户输入|
-|`/doctor`|离线检查本地目录和环境变量|
-|`/mcp`、`/mcp list`、`/mcp call demo.echo 你好`|本地 MCP 演示；不发给模型，不写聊天历史。管道模式下该命令的成功或错误状态也参与最终退出码|
-|`/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]`|离线列举或预览；单数命令调用模型|
-|`/model`、`/models`|查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换|
-|`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
-|`/clear`|从空白对话开始并清除文件权限，保留原日志|
-|`/usage`|显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数|
-|`/context`|离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算|
-|`/compact`、`/compact off`|尝试压缩早期问答，或回到自动模式；不调用模型，不修改日志|
+| 0 | 成功（含 `--help` / `--version`） |
+| 2 | 参数 / 配置 / 授权错误；`doctor` 检查不通过；MCP 用法、配置或拒绝 |
+| 3 | 协议错误（含空回答、未完成流、非法工具调用）；MCP 协议不匹配 |
+| 4 | 预算、上下文或输出上限（含 `length` 截断） |
+| 5 | HTTP / 超时 / 请求失败 / 流错误；MCP 超时或调用失败 |
+| 130 | 被取消（Ctrl+C / ESC / MCP 取消） |
 
-**隐私**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统为 `$HOME/.rcc/sessions`）。记录目录、模型、服务地址、时间、完整问题与最终答案、用量。问答可能包含代码和私密信息。工具结果和授权不单独存入日志；恢复后问答会再次发给模型。`--no-save` 仅保留内存对话，不影响文件修改检查点。日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
+管道输入的 `chat` 在 EOF 或 `/exit` 时返回最后一次模型任务的状态；仅交互命令的错误不计入模型状态；`-p` 按单次任务返回。
 
-单日志上限 16 MiB，内存模式对问答文本与结构大小之和也设置 16 MiB 限制。每会话最多 100,000 对完整问答，达到上限后请 `/clear`。旧版本超出该条数的日志不会被列出，显式恢复会拒绝并保留原文件。OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时，在 PowerShell 设置 `$env:RCC_INCLUDE_USAGE='0'`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
+---
 
-### 上下文窗口与项目约定
+## 架构概览
 
-`RCC_CONTEXT_TOKENS` 默认 65536（可设 1024–2000000），请按模型服务的实际窗口调整。预留 1/8 给回答，默认输入估算上限 57344。`--history-budget` 默认 8192，是旧问答在总预算内的额外上限。每次模型请求都重新计算，包含当前问题、项目指令、工具定义、调用参数及结果。ASCII 每 3 字节约 1 token，中文通常每字约 1，四字节字符约 2。此值不是精确分词或账单，也不限制服务端实际输出。
-
-优先保留当前任务；只读工具内容超限时从最旧结果开始缩短，留下 `[tool output truncated]` 和原调用 ID。编辑模式需要完整文件，超限停止请求；遇到 `ContextFull` 请缩小输入或使用实际支持更大窗口的模型。`/context` 的历史预估尚未扣除下一条未知问题与工具；`last_request_estimate` 只在当前进程内记录，恢复前的估算不持久化。
-
-历史较长时自动尝试保留最近两对完整问答和最多 16 对更早问答的开头摘录。`/compact` 可提前启用；空间太小或没有收益时回退到最近完整问答。摘录会遗漏细节，`/history` 与原 JSONL 不变。`/compact off` 恢复自动策略；`/clear`、恢复会话也会重置。
-
-```powershell
-$env:RCC_CONTEXT_TOKENS='32768'
-.\target\release\rcc.exe chat --history-budget 4096 --root . --trust-rcc
+```
+┌────────────────────────────────────────────────┐
+│ src/main.rs  →  CLI 路由 / Engine / ask / 取消  │
+│   demo · glob/grep · -p · chat · sessions ·    │
+│   mcp · skills/skill · edit/write/restore      │
+├────────────────────────────────────────────────┤
+│ src/lib.rs  try_run（最多 8 轮）               │
+│   整轮校验 → 派发工具 → 回填 Outcome → 下一轮    │
+├────────────────────────────────────────────────┤
+│ provider.rs → OpenAI SSE / Anthropic SSE       │
+│   stream.rs · anthropic.rs · context.rs（预算） │
+├────────────────────────────────────────────────┤
+│ tools.rs  Read / Glob / Grep / Edit / Write    │
+│   files.rs · search.rs · permissions.rs        │
+│   edit.rs（检查点）· approval.rs · session.rs  │
+├────────────────────────────────────────────────┤
+│ repl.rs · editor.rs · terminal.rs · skills.rs  │
+│   events.rs · mcp/（rmcp client + mock）       │
+└────────────────────────────────────────────────┘
 ```
 
-**`--trust-rcc` 会将指定根目录的 `RCC.md` 内容发送到模型服务。** 先审阅文件，确认可外发。文件须为非空 UTF-8 普通文件且不超过 16 KiB。只读取根文件，不向上查找；每个新问题重新加载。该选项本身不授权文件工具，不能与 `--allow-edit` 共用。`--share-project` 单独使用时不会注入项目指令，但可将该文件当作普通项目内容读取。详见[上下文设计与验收](docs/14-context.md)。
+更详细的分层说明、调用链与 Rust 语言点索引见 [docs/19-source-guide.md](docs/19-source-guide.md)。
 
-交互终端高亮 Markdown 标题和围栏代码块；设置 `NO_COLOR` 或重定向输出可保留纯文本。HTTP 错误显示状态码和排查方向，不输出响应体，也不自动重试。
+---
 
-### 可选：共享项目或子目录
+## 文档导航
 
-```powershell
-.\target\release\rcc.exe -p "请用 Glob 找到 Rust 文件，用 Grep 定位 Tool，再读实现并解释调用流程" --root src --share-project --trace-tools
-```
+**当前权威层（先看这一层）**
 
-**`--share-project` 允许模型在本次运行内搜索和读取指定目录快照，并向服务发送匹配路径、代码行及文件内容。** 该模式与 `--allow-read` 互斥。只在确认目录可以共享后启用，优先选小范围子目录。`.gitignore` 无法排除所有敏感信息。`--trace-tools` 在 stderr 显示工具名及结果状态，不打印参数和内容。项目授权不持久化。
+| 文档 | 说明 |
+|---|---|
+| [docs/README.md](docs/README.md) | **文档分层导航**：权威层 / 学习与设计 / 阶段记录 / 审查记录入口与维护规则 |
+| [docs/19-source-guide.md](docs/19-source-guide.md) | **源码导读**：模块地图、主调用链、Rust 语言点、不变量与读码练习 |
+| [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) | **当前未结事项唯一清单**（CR-008、REL-01/02、FS-01、STORE-01、RUN-01、MCP-01、TERM-01） |
+| [docs/QUALITY.md](docs/QUALITY.md) | 质量检查与发布约定（入口脚本、覆盖率门槛、打包） |
+| [docs/03-acceptance.md](docs/03-acceptance.md) | 验收案例（A01–A12）与当前验收结论 |
+| [docs/review/00-index.md](docs/review/00-index.md) | 代码审查与文档轮索引（01–25 专题与复核结论） |
 
-本地命令和项目模式使用相同扫描规则：读取目录内分层 `.gitignore`，跳过点文件、链接、常见构建目录、部分密钥文件及大于 64 KiB 的文件。支持 UTF-8、带 BOM 的 UTF-16 LE/BE，忽略无法解码或含 NUL 的内容。上限 10,000 个文件、16 MiB 解码文本、50,000 个遍历项、64 层目录；超限请缩小根目录。详细规则见[搜索记录](docs/09-search.md)。
+**阶段记录与设计层**
 
-每次最多 8 次请求，每次默认 90 秒（`RCC_TIMEOUT_SECONDS` 可设 1–600）、4 MiB、16 个工具调用，同时最多 4 个只读工具。最后一次请求提出的写操作不会进入审批。此前若已批准修改而模型任务随后失败，stderr 会提示 `Partial completion`，重试前请先检查文件和检查点。模型任务的 `--share-project` 初始化扫描和只读搜索可协作取消（Ctrl+C，增强终端也支持 ESC）。单次文件读取、正则匹配和提交期间不保证立即中断。
+- [docs/01-learning.md](docs/01-learning.md) — 从一次工具调用学习 Rust
+- [docs/02-plan.md](docs/02-plan.md) — 分阶段实施计划（M0–M4 与执行状态）
+- [docs/04-research.md](docs/04-research.md) — Java、Codex、Goose 源码比较
+- [docs/05-srs.md](docs/05-srs.md) — M1 需求规格
+- [docs/06-adr.md](docs/06-adr.md) — M1 架构决策记录
+- [docs/07-m2.md](docs/07-m2.md) — M2 研究和验收合同
+- [docs/08-rounds.md](docs/08-rounds.md) — M2 20 轮记录
+- 阶段记录：[09-search](docs/09-search.md) · [10-edit](docs/10-edit.md) · [11-session](docs/11-session.md) · [12-quality](docs/12-quality.md) · [13-terminal](docs/13-terminal.md) · [14-context](docs/14-context.md) · [15-providers](docs/15-providers.md) · [16-skills](docs/16-skills.md) · [17-reliability](docs/17-reliability.md) · [18-mcp](docs/18-mcp.md)
 
-退出码：0 成功、2 配置或授权错误、3 协议错误（含空回答）、4 预算或输出超限、5 网络或服务错误、130 取消。**兼容性变化**：管道输入的 chat 在 EOF 或 `/exit` 时返回最后一次模型任务的状态；失败后成功重试返回 0。仅交互命令的错误不计入模型状态。`-p` 仍按单次任务返回。逐行输入上限 64 KiB，增强编辑器超限提示后第一次 Enter 只确认提示，需复核后再提交。
+**三批代码审查（`docs/review/`）**
 
-## 修改与恢复单个文件
+| 批次 | 专题 | 索引 |
+|---|---|---|
+| 第一批 `0.2.0-dev.6` | 01 循环 · 02 文件/会话 · 03 协议/终端 · 04 内存 · 05 并发 · 06 预算 · 07 测试 · 08 架构/发布 | [00-index](docs/review/00-index.md) |
+| 第二批 `0.2.0-dev.7` | 09 文件提交 · 10 恢复 · 11 取消 · 12 会话压力 · 13 协议 · 14 架构 · 15 变异 · 16 发布 | [00-index](docs/review/00-index.md) |
+| 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [00-index](docs/review/00-index.md) |
 
-管道确认必须精确输入六位数字后接 LF 或 CRLF，多余空格或制表符会被拒绝。检查点兼容旧版缺失的 `operation`，显式 `null` 无效。详见[审批与恢复](docs/review/22-approval.md)。
+文档轮（`0.2.0-dev.9`）：[25 文档与 README 复核](docs/review/25-doc-round.md) — README 重构与源码导读的改前 / 改后 review 记录。
 
-本地命令默认只向 stderr 输出统一差异。加 `--apply` 后再检查差异，输入当次显示的六位数字并回车才会写盘；直接回车或输入 `no` 拒绝。示例假设 `notes.txt` 已有一处 `旧标题`：
+---
 
-```powershell
-.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题'
-.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题' --apply
-.\target\release\rcc.exe write draft.txt --root . '第一版'
-```
+## 路线图
 
-Edit 精确匹配且要求唯一，`--all` 允许从左到右替换全部非重叠命中。Write 只新建，不覆盖。路径使用 `/`，父目录须存在；不接受点开头的路径段、链接、二进制或超过 64 KiB 的文件。仅支持 UTF-8 编辑；保留已有 BOM 与统一的 LF/CRLF，拒绝混合换行。命令行参数可能留在终端历史中，避免输入秘密。
+- **0.2.0-dev.9（当前）**: R201–220 进程内 MCP 协议验证；三批 Code Review（CR-001～CR-015）与定向变异 / soak / 打包脚本；未结边界见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md)
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示
+- **后续**: M4 进程（Shell/超时/子进程管理）· 真实 MCP stdio/HTTP · Hooks · 子代理 · HTTP 服务 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
 
-成功写入后保留 stderr 的 `Checkpoint: rcc-...` 编号。可在另一个进程预览或批准恢复，必须使用原目录、原相对路径，且当前字节仍等于当时的写入结果。**恢复新建文件会删除该文件**，恢复操作本身不会再建检查点。
+---
 
-```powershell
-$id = Read-Host '输入 Checkpoint 编号'
-.\target\release\rcc.exe restore notes.txt --root . $id
-.\target\release\rcc.exe restore notes.txt --root . $id --apply
-```
+## 许可
 
-模型模式只授权一个确切文件，不能与 `--share-project` 或 `--allow-read` 混用。已有文件必须先由模型 Read 再提出 Edit；目标不存在时只开放 Write。每次修改独立审批，不支持自动通过。模型可看到授权内容，最终以本地 `Applied` 及文件状态为准。审批时直接回车拒绝；支持原始键盘事件的终端也可按 ESC 或 Ctrl+C 取消该轮。管道审批仍读取整行，EOF 拒绝。
+许可证待项目所有者确定：仓库目前没有 `LICENSE` 文件（见 [docs/04-research.md](docs/04-research.md)）。引入或再分发前请先确认许可。
 
-```powershell
-.\target\release\rcc.exe -p '请先读 notes.txt，把旧标题改成新标题' --root . --allow-edit notes.txt
-```
+</details>
 
-检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。新记录会核对操作类型和前后内容；旧记录必须显式包含 `before`。请保护此目录；清理后相应恢复功能失效。使用同一用户状态目录的新版 RCC 进程在提交阶段共享 `.rcc/commit.lock`，锁忙时拒绝本次提交，需重新预览。锁文件可保留，不要在程序运行时删除。仅在可信且稳定的目录使用，避免其他程序同时修改。外部编辑器不参与这把锁，最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[第二批审查](docs/review/09-file-commit.md)。
-
-## 回归测试
-
-`python scripts/coverage.py` 生成 `target/coverage/totals.json`，行覆盖率低于 85% 时以非零退出码结束。`RCC_MIN_LINES` 可指定 0–100 的阈值。Windows 使用 `python scripts/bench_windows.py` 对 Release 程序做独立进程启动与临时长日志基准。测量方法、Java 对照及遗留问题见[可靠性复核](docs/17-reliability.md)。
-
-安装 Rust stable（含 rustfmt、clippy）及 Python 3.12，运行 `python scripts/verify.py` 可统一执行检查和两种构建的回归。可选覆盖率：先运行 `rustup component add llvm-tools-preview`，再执行 `python scripts/coverage.py`。Windows x64 候选包：`python scripts/package.py`，产物位于 `target/dist/`。解压后直接运行 `rcc.exe demo`。详见[质量与发布记录](docs/12-quality.md)。
-
-```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo build --locked
-python tests/network.py -v
-python tests/mcp.py -v
-python tests/providers.py -v
-python tests/skills.py -v
-python tests/search.py -v
-python tests/edit.py -v
-python tests/session.py -v
-```
-
-Python 3 标准库测试默认调用 debug 程序。网络测试在回环地址启动模拟服务；设置 `RCC_TEST_RELEASE=1` 可改测 release 程序。Windows 取消用例会启动独立控制台。无需真实 API Key。
-
-## 阅读顺序
-
-1. [学习笔记：从一次工具调用学习 Rust](docs/01-learning.md) — 追踪数据归属、取消时机和异常响应。
-2. [分阶段实施计划](docs/02-plan.md) — 每阶段的范围、取舍和完成条件。
-3. [验收案例](docs/03-acceptance.md) — 先约定预期行为，实现后逐项验证。
-4. [Java、Codex 和 Goose 源码比较](docs/04-research.md) — 等待工具执行时如何取消。
-5. [M1 需求规格](docs/05-srs.md) — 输入输出、轮数和异常规则。
-6. [架构决策记录](docs/06-adr.md) — 设计选择与重新评估条件。
-
-7. [M2 研究和验收合同](docs/07-m2.md) — SSE、取消与授权范围。
-8. [M2 20 轮记录](docs/08-rounds.md) — 每项依据、改动与测试。
-
-源码从 [CLI](src/main.rs) 进入[运行循环](src/lib.rs)，对照[模型请求](src/provider.rs)、[SSE](src/stream.rs)和[文件快照](src/files.rs)。测试见[离线用例](tests/offline.rs)与[网络用例](tests/network.py)。
+<p align="center">🦀 THINK · ACT · VERIFY · REPEAT · 纯 Rust，零 JVM 运行时</p>
