@@ -6,9 +6,10 @@ fn tools(ids: &[&str]) -> Turn {
         stop: Stop::Tools,
         calls: ids
             .iter()
-            .map(|id| Read {
+            .map(|id| Call {
+                tool: Kind::Read,
                 id: id.to_string(),
-                path: "a.txt".into(),
+                argument: "a.txt".into(),
             })
             .collect(),
     }
@@ -21,7 +22,7 @@ fn done() -> Turn {
     }
 }
 
-fn batch(history: &[Message]) -> &[(Read, Outcome)] {
+fn batch(history: &[Message]) -> &[(Call, Outcome)] {
     let Some(Message::Batch(items)) = history.last() else {
         panic!("missing batch")
     };
@@ -47,7 +48,7 @@ fn a01_two_requests_and_one_read() {
         },
         |c| {
             reads += 1;
-            assert_eq!(c.path, "a.txt");
+            assert_eq!(c.argument, "a.txt");
             Ok("蓝色".into())
         },
         || false,

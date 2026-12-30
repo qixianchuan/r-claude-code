@@ -1,4 +1,4 @@
-use rcc::{Read, Status, Stop, Turn};
+use rcc::{Call, Status, Stop, Turn};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -28,11 +28,6 @@ struct Fragment {
 struct Function {
     name: Option<String>,
     arguments: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Args {
-    file_path: String,
 }
 
 #[derive(Default)]
@@ -148,13 +143,18 @@ impl Stream {
         };
         let mut calls = Vec::new();
         for (index, draft) in std::mem::take(&mut self.calls) {
-            if index != calls.len() || draft.name.as_deref() != Some("Read") {
+            if index != calls.len() {
                 return Err(ProtocolError);
             }
-            let args: Args = serde_json::from_str(&draft.arguments).map_err(|_| ProtocolError)?;
-            calls.push(Read {
+            let (tool, argument) = crate::tools::parse(
+                draft.name.as_deref().ok_or(ProtocolError)?,
+                &draft.arguments,
+            )
+            .ok_or(ProtocolError)?;
+            calls.push(Call {
                 id: draft.id.ok_or(ProtocolError)?,
-                path: args.file_path,
+                tool,
+                argument,
             });
         }
         Ok(Turn { stop, calls })
@@ -188,13 +188,15 @@ data: [DONE]
                 assert_eq!(
                     turn.calls,
                     vec![
-                        Read {
+                        Call {
+                            tool: rcc::Kind::Read,
                             id: "a".into(),
-                            path: "红色".into()
+                            argument: "红色".into()
                         },
-                        Read {
+                        Call {
+                            tool: rcc::Kind::Read,
                             id: "b".into(),
-                            path: "蓝色".into()
+                            argument: "蓝色".into()
                         }
                     ]
                 );

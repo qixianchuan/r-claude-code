@@ -67,6 +67,18 @@ class Search(unittest.TestCase):
         self.assertTrue(out.endswith('[truncated: 100/101]'))
         self.assertIn('蓝'*200+'…',out)
 
+    def test_byte_limit(self):
+        for i in range(3):
+            (self.root/str(i)).write_bytes((('蓝'*200+'\n')*100).encode())
+        out=cli(self.root,'grep','蓝')
+        self.assertIn('/300]',out)
+        self.assertLess(len(out.encode()),32768)
+
+    def test_project_budget(self):
+        for i in range(257):
+            (self.root/str(i)).write_bytes(b'x'*65536)
+        cli(self.root,'glob','*',2)
+
 
 def benchmark():
     with tempfile.TemporaryDirectory() as tmp:

@@ -1,10 +1,18 @@
-//! A synchronous agent loop for deterministic, offline runs.
+//! Agent loop: validate a whole turn before admitting a tool batch.
 use std::collections::HashSet;
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Read {
+pub struct Call {
     pub id: String,
-    pub path: String,
+    pub tool: Kind,
+    pub argument: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Read,
+    Glob,
+    Grep,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -18,7 +26,7 @@ pub enum Outcome {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Message {
     User(String),
-    Batch(Vec<(Read, Outcome)>),
+    Batch(Vec<(Call, Outcome)>),
     Answer(String),
 }
 
@@ -29,7 +37,7 @@ pub enum Stop {
 
 pub struct Turn {
     pub stop: Stop,
-    pub calls: Vec<Read>,
+    pub calls: Vec<Call>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -50,15 +58,28 @@ pub fn run(
     prompt: &str,
     budget: usize,
     mut model: impl FnMut(&[Message]) -> Turn,
-    read: impl FnMut(&Read) -> Result<String, String>,
+    mut execute: impl FnMut(&Call) -> Result<String, String>,
     cancelled: impl Fn() -> bool,
 ) -> Run {
     try_run(
         prompt,
         budget,
         |history| Ok(model(history)),
-        read,
-        cancelled,
+        |calls| {
+            calls
+                .iter()
+                .map(|call| {
+                    if cancelled() {
+                        return Outcome::Cancelled;
+                    }
+                    match execute(call) {
+                        Ok(text) => Outcome::Content(text),
+                        Err(e) => Outcome::Failed(e),
+                    }
+                })
+                .collect()
+        },
+        &cancelled,
     )
 }
 
@@ -66,7 +87,7 @@ pub fn try_run(
     prompt: &str,
     budget: usize,
     mut model: impl FnMut(&[Message]) -> Result<Turn, Status>,
-    mut read: impl FnMut(&Read) -> Result<String, String>,
+    mut execute: impl FnMut(&[Call]) -> Vec<Outcome>,
     cancelled: impl Fn() -> bool,
 ) -> Run {
     let mut history = vec![Message::User(prompt.into())];
@@ -102,23 +123,18 @@ pub fn try_run(
             break Status::Complete;
         }
 
-        let mut batch = Vec::with_capacity(calls.len());
-        let mut interrupted = false;
-        for call in calls {
-            interrupted |= cancelled();
-            let outcome = if matches!(stop, Stop::End(_)) {
-                Outcome::InvalidStop
-            } else if interrupted {
-                Outcome::Cancelled
-            } else {
-                match read(&call) {
-                    Ok(text) => Outcome::Content(text),
-                    Err(error) => Outcome::Failed(error),
-                }
-            };
-            batch.push((call, outcome));
+        let results = if matches!(stop, Stop::End(_)) {
+            calls.iter().map(|_| Outcome::InvalidStop).collect()
+        } else if cancelled() {
+            calls.iter().map(|_| Outcome::Cancelled).collect()
+        } else {
+            execute(&calls)
+        };
+        if calls.len() != results.len() {
+            break Status::ProtocolError;
         }
-        history.push(Message::Batch(batch));
+        let interrupted = results.contains(&Outcome::Cancelled);
+        history.push(Message::Batch(calls.into_iter().zip(results).collect()));
         if matches!(stop, Stop::End(_)) {
             break Status::ProtocolError;
         }

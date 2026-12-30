@@ -29,7 +29,7 @@ fn decode(bytes: Vec<u8>) -> Option<String> {
         } else {
             u16::from_be_bytes
         };
-        char::decode_utf16(bytes[2..].chunks_exact(2).map(|b| word([b[0], b[1]])))
+        char::decode_utf16(bytes[2..].as_chunks::<2>().0.iter().copied().map(word))
             .collect::<Result<String, _>>()
             .ok()?
     } else {
@@ -98,6 +98,13 @@ impl Scan {
             let m = path.symlink_metadata().map_err(|_| SCAN_ERR)?;
             if linked(&m) {
                 continue;
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if m.file_attributes() & 0x2 != 0 {
+                    continue;
+                }
             }
             let lower = name.to_ascii_lowercase();
             if m.is_dir()

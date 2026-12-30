@@ -199,6 +199,66 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.invoke().returncode, 4)
         self.assertEqual(len(self.server.requests), 8)
 
+    def project_command(self):
+        return [BIN, '-p', 'summary', '--root', self.root, '--share-project']
+
+    def test_r31_r35_project_tools(self):
+        (self.root / 'sample.rs').write_bytes('fn main() {}\n'.encode())
+        (self.root / '.env').write_text('private')
+        specs = [('Glob', {'pattern':'**/*.rs'}), ('Grep', {'pattern':'fn main'}),
+                 ('Read', {'file_path':'a.txt'}), ('Read', {'file_path':'.env'}),
+                 ('Read', {'file_path':'../outside'})]
+        calls = [dict(index=i, id=f'c{i}', type='function',
+                      function=dict(name=name, arguments=json.dumps(args)))
+                 for i, (name,args) in enumerate(specs)]
+        self.server.responses = [(200, event(dict(tool_calls=calls), 'tool_calls') + DONE), (200, ANSWER)]
+        p = subprocess.run(self.project_command() + ['--trace-tools'], env=self.env,
+                           capture_output=True, timeout=6, check=True)
+        self.assertEqual(p.stdout, '蓝色\n'.encode())
+        self.assertEqual(p.stderr.count(b'tool.start'), 5)
+        self.assertEqual(p.stderr.count(b'tool.end'), 5)
+        for token in [b'.env', b'fn main', KEY.encode(), '蓝色'.encode()]:
+            self.assertNotIn(token,p.stderr)
+        first, second = self.server.requests
+        self.assertEqual([x['function']['name'] for x in first[2]['tools']], ['Read','Glob','Grep'])
+        self.assertNotIn('sample.rs', str(first))
+        messages=second[2]['messages']
+        self.assertEqual([x['tool_call_id'] for x in messages[2:]], [f'c{i}' for i in range(5)])
+        self.assertEqual([x['content'] for x in messages[2:]],
+                         ['sample.rs','sample.rs:1:fn main() {}','蓝色','Read denied','Read denied'])
+        self.assertEqual([(x['function']['name'],json.loads(x['function']['arguments']))
+                          for x in messages[1]['tool_calls']],specs)
+
+    def test_r33_wrong_arguments(self):
+        for args in [{'file_path':'a.txt'}, {'pattern':'a', 'unknown':1}, {'pattern':False},
+                     {'pattern':'*','file_path':None}, ['*']]:
+            call=dict(index=0,id='x',function=dict(name='Grep',arguments=json.dumps(args)))
+            self.server.responses=[(200,event(dict(tool_calls=[call]),'tool_calls')+DONE)]
+            p=subprocess.run(self.project_command(),env=self.env,capture_output=True,timeout=6)
+            self.assertEqual(p.returncode,3)
+
+    def test_r36_r37_permissions(self):
+        for cmd in [self.command()+['--share-project'],[BIN,'-p','test','--share-project'],
+                    [BIN,'-p','test','--root',self.root]]:
+            p=subprocess.run(cmd,env=self.env,capture_output=True,timeout=5)
+            self.assertEqual(p.returncode,2)
+        self.assertFalse(self.server.requests)
+        call=dict(index=0,id='x',function=dict(name='Glob',arguments='{"pattern":"*"}'))
+        self.server.responses=[(200,event(dict(tool_calls=[call]),'tool_calls')+DONE),(200,ANSWER)]
+        self.assertEqual(self.invoke().returncode,0)
+        first, second=self.server.requests
+        self.assertEqual(len(first[2]['tools']),1)
+        self.assertEqual(second[2]['messages'][-1]['content'],'Tool denied')
+
+    def test_r38_follow_up_read(self):
+        call=dict(index=0,id='glob1',function=dict(name='Glob',arguments='{"pattern":"*.txt"}'))
+        self.server.responses=[(200,event(dict(tool_calls=[call]),'tool_calls')+DONE),
+                               (200,read('a.txt')+DONE),(200,ANSWER)]
+        subprocess.run(self.project_command(),env=self.env,capture_output=True,check=True,timeout=6)
+        first, second, third=self.server.requests
+        self.assertEqual(second[2]['messages'][-1]['content'],'a.txt')
+        self.assertEqual(third[2]['messages'][-1]['content'],'蓝色')
+
     def test_a08_cancel(self):
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:

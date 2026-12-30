@@ -2,7 +2,8 @@ mod files;
 mod provider;
 mod search;
 mod stream;
-use rcc::{Message, Outcome, Read, Run, Status, Stop, Turn, run, try_run};
+mod tools;
+use rcc::{Call, Kind, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
 use std::process::ExitCode;
 
 fn scripted(history: &[Message]) -> Turn {
@@ -18,9 +19,10 @@ fn scripted(history: &[Message]) -> Turn {
     }
     Turn {
         stop: Stop::Tools,
-        calls: vec![Read {
+        calls: vec![Call {
+            tool: Kind::Read,
             id: "c1".into(),
-            path: "a.txt".into(),
+            argument: "a.txt".into(),
         }],
     }
 }
@@ -33,7 +35,7 @@ fn demo() -> Run {
         scripted,
         |call| {
             files
-                .get(call.path.as_str())
+                .get(call.argument.as_str())
                 .map(|s| s.to_string())
                 .ok_or_else(|| "找不到文件".into())
         },
@@ -44,20 +46,29 @@ fn demo() -> Run {
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     let mut root = None;
     let mut names = Vec::new();
-    for pair in options.chunks(2) {
-        let [flag, value] = pair else {
-            return Err(USAGE);
-        };
+    let (mut project, mut trace) = (false, false);
+    let mut args = options.iter();
+    while let Some(flag) = args.next() {
         match flag.as_str() {
-            "--root" if root.is_none() => root = Some(std::path::Path::new(value)),
-            "--allow-read" => names.push(value.clone()),
+            "--root" if root.is_none() => {
+                root = Some(std::path::Path::new(args.next().ok_or(USAGE)?))
+            }
+            "--allow-read" => names.push(args.next().ok_or(USAGE)?.clone()),
+            "--share-project" if !project => project = true,
+            "--trace-tools" => trace = true,
             _ => return Err(USAGE),
         }
     }
-    let files = match root {
-        Some(dir) => files::snapshot(dir, names).ok_or("Read authorization rejected")?,
-        None if names.is_empty() => files::Files::new(),
-        None => return Err(USAGE),
+    let files = match (root, project) {
+        (Some(dir), true) if names.is_empty() => files::project(dir)?,
+        (Some(dir), false) => files::snapshot(dir, names).ok_or("Read authorization rejected")?,
+        (None, false) if names.is_empty() => files::Files::new(),
+        _ => return Err(USAGE),
+    };
+    let registry = tools::Registry {
+        files,
+        project,
+        trace,
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -77,21 +88,16 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
                         Ok(()) => Err(Status::Cancelled),
                         Err(_) => Err(Status::RequestFailed),
                     },
-                    result = provider.request(history,&files) => result,
+                    result = provider.request(history,&registry) => result,
                 }
             })
         },
-        |call| {
-            files
-                .get(&call.path)
-                .cloned()
-                .ok_or_else(|| "Read denied".into())
-        },
+        |calls| registry.batch(calls),
         || false,
     ))
 }
 
-const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR | rcc -p PROMPT [--root DIR --allow-read FILE ...]";
+const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR\n       rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project)]\n--share-project allows the model to search and read the filtered project for this run.";
 fn print_safe(text: &str) {
     let safe: String = text
         .chars()
@@ -150,11 +156,7 @@ fn main() -> ExitCode {
     };
     match (result.status, result.history.last()) {
         (Status::Complete, Some(Message::Answer(text))) => {
-            let safe: String = text
-                .chars()
-                .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-                .collect();
-            println!("{safe}");
+            print_safe(text);
             ExitCode::SUCCESS
         }
         (status, _) => {

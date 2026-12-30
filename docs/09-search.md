@@ -26,3 +26,12 @@
 |40|阶段验收 → 全量回归，复核发布包|Windows CLI 和 HTTP|
 
 设计取舍：本地 `glob` / `grep` 不联网。项目模式明确授权整个过滤后的快照；可能向模型发送路径和内容，过滤规则不能识别所有秘密。只对可信、稳定的本地目录使用。旧模式不扩大范围。遇到容量不足拒绝整个项目，避免静默丢失尾部。单个过大文件与不可解码内容跳过。
+
+## 实施与复核 · Windows x64 MSVC，2026-12-30
+
+- R21–29：`files.rs` 手动逐层检查后加载 `ignore::gitignore`，以便在读取规则前拒绝链接；不读取用户全局规则和根目录外的父规则。跳过点开头路径、Windows 隐藏属性、重解析点、`target/node_modules/build/dist/vendor/__pycache__`、`.pem/.key` 后缀和 `id_rsa/id_ed25519/credentials/credentials.json`。`tests/search.py` 验证反选、Junction、编码、字节和总容量限制。授权根自身解析至真实路径，目录在扫描时必须稳定。
+- R30：`38d749b`，PowerShell 设置 `$env:RCC_TEST_RELEASE='1'` 后运行 `python tests/search.py --bench`。2,000 个 2,048 字节合成文件，匹配 256,000 行。五次启动至输出耗时 2443.1、898.4、1003.4、920.1、1007.4 ms，中位数 1003.4 ms。包含遍历、读取、匹配与打印，未清理系统缓存；不代表真实仓库或与 Java 的速度比较。
+- R31–35：`tools.rs` 以 Kind 注册三种工具；Schema、参数解析和请求回放核对字段。只读组最多 4 个作用域线程，按原位取回；`test_r31_r35_project_tools` 在同轮发送 5 项，检查结果顺序及事件内容。在线调度取代 ADR-002 的串行假设，离线模拟保持串行。库层 Read 结构改为 Call，旧的 Rust 库调用方需迁移。
+- R36–38：`test_r36_r37_permissions` 检查根、项目授权、逐文件授权与未声明工具；`test_r38_follow_up_read` 依次模拟 Glob → Read → 回答。审批仅提供启动参数，不记住受信项目，不提供交互式弹窗。
+- R39：静态对照 Java `GlobToolTest` 和 `GrepToolTest`，本机命令路径无 java，未运行 Java。复用空结果、非法模式、路径行号和 200/100 上限语义。差异：Rust 按完整相对路径排序；单文件 64 KiB（Java Grep 上限 4 MiB）；Rust 正则不支持环视和反向引用；截断提示、空白模式和文案不保证一致。
+- R40：`cargo fmt --check`、严格 Clippy、`cargo test --locked --offline` 8 项及 release 构建通过。`tests/network.py` 19 项、`tests/search.py` 6 项分别在 debug/release 通过，共 33 个独立测试。Windows 发布程序 5,442,048 字节。还未在其他操作系统或真实模型账号上验收。
