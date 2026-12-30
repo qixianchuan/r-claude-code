@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.1.0-rc.2**。支持本地 Glob/Grep、OpenAI Chat Completions 流式协议和三种只读工具。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。没有写文件、执行命令或会话持久化功能。
+**当前：0.1.0-rc.3**。支持 Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell 或持久化聊天会话。
 
 ## 构建与运行
 
@@ -55,6 +55,34 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 每次最多 8 次请求，每次 90 秒、4 MiB、16 个工具调用，同时最多 4 个只读工具。请求等待时可按 Ctrl+C，扫描和同步工具期间不保证立即中断。退出码：0 成功、2 配置或授权错误、3 协议错误、4 轮次耗尽、5 网络或服务错误、130 取消。
 
+## 修改与恢复单个文件
+
+本地命令默认只向 stderr 输出统一差异。加 `--apply` 后再检查差异，输入当次显示的六位数字并回车才会写盘；直接回车或输入 `no` 拒绝。示例假设 `notes.txt` 已有一处 `旧标题`：
+
+```powershell
+.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题'
+.\target\release\rcc.exe edit notes.txt --root . '旧标题' '新标题' --apply
+.\target\release\rcc.exe write draft.txt --root . '第一版'
+```
+
+Edit 精确匹配且要求唯一，`--all` 允许从左到右替换全部非重叠命中。Write 只新建，不覆盖。路径使用 `/`，父目录须存在；不接受点开头的路径段、链接、二进制或超过 64 KiB 的文件。仅支持 UTF-8 编辑；保留已有 BOM 与统一的 LF/CRLF，拒绝混合换行。命令行参数可能留在终端历史中，避免输入秘密。
+
+成功写入后保留 stderr 的 `Checkpoint: rcc-...` 编号。可在另一个进程预览或批准恢复，必须使用原目录、原相对路径，且当前字节仍等于当时的写入结果。**恢复新建文件会删除该文件**，恢复操作本身不会再建检查点。
+
+```powershell
+$id = Read-Host '输入 Checkpoint 编号'
+.\target\release\rcc.exe restore notes.txt --root . $id
+.\target\release\rcc.exe restore notes.txt --root . $id --apply
+```
+
+模型模式只授权一个确切文件，不能与 `--share-project` 或 `--allow-read` 混用。已有文件必须先由模型 Read 再提出 Edit；目标不存在时只开放 Write。每次修改独立审批，不支持自动通过。模型可看到授权内容，最终以本地 `Applied` 及文件状态为准。审批时用回车拒绝，Ctrl+C 仅保证在网络等待阶段生效。
+
+```powershell
+.\target\release\rcc.exe -p '请先读 notes.txt，把旧标题改成新标题' --root . --allow-edit notes.txt
+```
+
+检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。请保护此目录；清理后相应恢复功能失效。仅在可信且稳定的目录使用，避免其他程序同时修改。最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[编辑设计与验收](docs/10-edit.md)。
+
 ## 回归测试
 
 ```sh
@@ -64,6 +92,7 @@ cargo test --locked
 cargo build --locked
 python tests/network.py -v
 python tests/search.py -v
+python tests/edit.py -v
 ```
 
 Python 3 标准库测试默认调用 debug 程序。网络测试在回环地址启动模拟服务；设置 `RCC_TEST_RELEASE=1` 可改测 release 程序。Windows 取消用例会启动独立控制台。无需真实 API Key。

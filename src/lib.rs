@@ -13,6 +13,8 @@ pub enum Kind {
     Read,
     Glob,
     Grep,
+    Edit,
+    Write,
 }
 
 #[derive(Debug, PartialEq, Eq)]

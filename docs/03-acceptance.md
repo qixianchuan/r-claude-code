@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · R60 Windows x64：A10 临时目录验收通过。编辑、创建、确认、冲突和跨进程恢复共 17 项新增测试；独立测试总数 50。[记录](10-edit.md)。A11 尚未开始。
+
 2026-12-30 · M2 Windows x86_64 MSVC：A06–A09 本地验收通过，含 Windows Junction、独立控制台 Ctrl+C 和本机 HTTP 服务。Rust 8 项、Python 15 项通过。A10、A11 未开始；真实模型服务与其他操作系统尚未验收。[轮次记录](08-rounds.md)。
 
 2026-12-30 · M1 首次验收（本文件同次提交）：Windows x86_64 MSVC，rustc / cargo 1.101.0。`cargo fmt --check`、`cargo clippy --locked --offline --all-targets -- -D warnings`、`cargo test --locked --offline` 均通过。A01–A05、A12 和 CLI 输出与参数错误共 7 个集成测试通过。A06–A11 留待后续阶段；Linux 尚未运行。阶段见[实施计划](02-plan.md)。日志不得包含密钥或真实用户文件内容。

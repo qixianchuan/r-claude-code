@@ -1,0 +1,360 @@
+use crate::files::linked;
+use serde::{Deserialize, Serialize};
+use similar::TextDiff;
+use std::{
+    env, fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use tempfile::NamedTempFile;
+
+type Result<T> = std::result::Result<T, &'static str>;
+const MAX: usize = 65536;
+const UNSAFE: &str = "Invalid or linked edit path";
+const STALE: &str = "File changed; refusing to overwrite";
+const STORAGE: &str = "Checkpoint unavailable";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edit {
+    pub file_path: String,
+    pub old_string: String,
+    pub new_string: String,
+    #[serde(default)]
+    pub replace_all: bool,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Create {
+    pub file_path: String,
+    pub content: String,
+}
+
+fn visible(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if (c.is_control() && c != '\n' && c != '\t')
+            || matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
+        {
+            out.extend(c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn validate(text: &str) -> Result<()> {
+    if text.len() > MAX || text.contains('\0') {
+        return Err("Expected UTF-8 text up to 64 KiB");
+    }
+    Ok(())
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Target {
+    root: PathBuf,
+    pub name: String,
+}
+impl Target {
+    pub fn new(root: &Path, name: &str) -> Result<Self> {
+        let root = root.canonicalize().map_err(|_| UNSAFE)?;
+        if !root.is_dir()
+            || name.len() > 1024
+            || name.contains([':', '\\'])
+            || name.chars().any(char::is_control)
+            || name
+                .split('/')
+                .any(|s| s.is_empty() || s.starts_with('.') || s.ends_with([' ', '.']))
+        {
+            return Err(UNSAFE);
+        }
+        let target = Self {
+            root,
+            name: name.into(),
+        };
+        target.path()?;
+        Ok(target)
+    }
+    fn path(&self) -> Result<PathBuf> {
+        let mut path = self.root.clone();
+        let mut parts = self.name.split('/').peekable();
+        while let Some(part) = parts.next() {
+            path.push(part);
+            let last = parts.peek().is_none();
+            match path.symlink_metadata() {
+                Ok(m) if !linked(&m) && ((last && m.is_file()) || (!last && m.is_dir())) => (),
+                Err(e) if last && e.kind() == io::ErrorKind::NotFound => (),
+                _ => return Err(UNSAFE),
+            }
+        }
+        if !path
+            .parent()
+            .ok_or(UNSAFE)?
+            .canonicalize()
+            .map_err(|_| UNSAFE)?
+            .starts_with(&self.root)
+        {
+            return Err(UNSAFE);
+        }
+        Ok(path)
+    }
+    pub fn read(&self) -> Result<Option<String>> {
+        let path = self.path()?;
+        let file = match fs::File::open(path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            _ => return Err(UNSAFE),
+        };
+        let mut s = String::new();
+        file.take(MAX as u64 + 1)
+            .read_to_string(&mut s)
+            .map_err(|_| "Cannot read UTF-8 text")?;
+        validate(&s)?;
+        Ok(Some(s))
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Plan {
+    target: Target,
+    before: Option<String>,
+    pub after: Option<String>,
+}
+impl Plan {
+    pub fn edit(target: &Target, before: String, args: Edit) -> Result<Self> {
+        if target.name != args.file_path {
+            return Err("Edit denied");
+        }
+        let body = before.strip_prefix('\u{feff}').unwrap_or(&before);
+        let lf = body.replace("\r\n", "\n");
+        let crlf = body.contains("\r\n");
+        if lf.contains('\r') || crlf && lf.replace('\n', "\r\n") != body {
+            return Err("Mixed or unsupported line endings");
+        }
+        let old = args.old_string.replace("\r\n", "\n");
+        let new = args.new_string.replace("\r\n", "\n");
+        if old.is_empty() || old == new || new.contains('\r') {
+            return Err("Invalid or unchanged replacement");
+        }
+        let start = lf.find(&old).ok_or("No exact match")?;
+        let next = start + old.chars().next().unwrap().len_utf8();
+        if !args.replace_all && lf[next..].contains(&old) {
+            return Err("Ambiguous match");
+        }
+        // Check growth before allocating the replacement, even for repeated one-byte needles.
+        let count = lf.matches(&old).count();
+        if (lf.len() - count * old.len()).saturating_add(count.saturating_mul(new.len())) > MAX {
+            return Err("Result too large");
+        }
+        let mut after = lf.replace(&old, &new);
+        if crlf {
+            after = after.replace('\n', "\r\n");
+        }
+        if body.len() != before.len() {
+            after.insert(0, '\u{feff}');
+        }
+        validate(&after)?;
+        Ok(Self {
+            target: target.clone(),
+            before: Some(before),
+            after: Some(after),
+        })
+    }
+    pub fn create(target: &Target, args: Create) -> Result<Self> {
+        if target.name != args.file_path || target.read()?.is_some() {
+            return Err("Write requires a new authorized file");
+        }
+        validate(&args.content)?;
+        Ok(Self {
+            target: target.clone(),
+            before: None,
+            after: Some(args.content),
+        })
+    }
+    fn check(&self) -> Result<()> {
+        if self.target.read()? != self.before {
+            return Err(STALE);
+        }
+        Ok(())
+    }
+    pub fn preview(&self) -> Result<()> {
+        self.check()?;
+        let old = self.before.as_deref().unwrap_or("").replace("\r\n", "\n");
+        let new = self.after.as_deref().unwrap_or("").replace("\r\n", "\n");
+        let action = match (&self.before, &self.after) {
+            (None, _) => "CREATE",
+            (_, None) => "DELETE",
+            _ => "EDIT",
+        };
+        let diff = TextDiff::configure()
+            .timeout(Duration::from_millis(300))
+            .diff_lines(&old, &new);
+        eprintln!(
+            "{action} {}\n{}",
+            visible(&self.target.name),
+            visible(&diff.unified_diff().header("before", "after").to_string())
+        );
+        Ok(())
+    }
+    pub fn apply(&self, restore: bool) -> Result<()> {
+        self.preview()?;
+        let code = std::collections::hash_map::RandomState::new();
+        use std::hash::BuildHasher;
+        let token = format!("{:06}", code.hash_one(&self.target.name) % 1_000_000);
+        eprintln!("Confirm {token} (type the number to apply; anything else declines):");
+        let mut answer = String::new();
+        use std::io::BufRead;
+        io::stdin()
+            .lock()
+            .take(32)
+            .read_line(&mut answer)
+            .map_err(|_| "Approval unavailable")?;
+        if !answer.ends_with('\n') || answer.trim() != token {
+            return Err("Declined");
+        }
+        self.check()?;
+        let path = self.target.path()?;
+        let staged = if let Some(content) = &self.after {
+            validate(content)?;
+            let mut tmp = NamedTempFile::new_in(path.parent().ok_or(UNSAFE)?)
+                .map_err(|_| "Cannot stage file")?;
+            tmp.write_all(content.as_bytes())
+                .map_err(|_| "Staging failed")?;
+            if self.before.is_some() {
+                let perms = path.metadata().map_err(|_| STALE)?.permissions();
+                if perms.readonly() {
+                    return Err("Read-only file");
+                }
+                tmp.as_file()
+                    .set_permissions(perms)
+                    .map_err(|_| "Cannot preserve permissions")?;
+            }
+            tmp.as_file()
+                .sync_all()
+                .map_err(|_| "Staging sync failed")?;
+            Some(tmp)
+        } else {
+            None
+        };
+        let checkpoint = if restore { None } else { Some(self.save()?) };
+        self.check()?;
+        match staged {
+            Some(t) if self.before.is_some() => {
+                t.persist(&path).map_err(|_| "Replace failed")?;
+            }
+            Some(t) => {
+                t.persist_noclobber(&path).map_err(|_| "Create failed")?;
+            }
+            None => fs::remove_file(path).map_err(|_| "Restore failed")?,
+        }
+        if let Some(id) = checkpoint {
+            eprintln!("Checkpoint: {id}");
+        }
+        eprintln!("Applied");
+        Ok(())
+    }
+    fn save(&self) -> Result<String> {
+        let dir = store()?;
+        let home = dir.parent().and_then(Path::parent).ok_or(STORAGE)?;
+        if home
+            .canonicalize()
+            .map_err(|_| STORAGE)?
+            .starts_with(&self.target.root)
+        {
+            return Err(STORAGE);
+        }
+        fs::create_dir_all(&dir).map_err(|_| STORAGE)?;
+        if dir
+            .canonicalize()
+            .map_err(|_| STORAGE)?
+            .starts_with(&self.target.root)
+        {
+            return Err(STORAGE);
+        }
+        let mut file = tempfile::Builder::new()
+            .prefix("rcc-")
+            .rand_bytes(16)
+            .tempfile_in(dir)
+            .map_err(|_| STORAGE)?;
+        serde_json::to_writer(&mut file, self).map_err(|_| STORAGE)?;
+        file.as_file().sync_all().map_err(|_| STORAGE)?;
+        let (_, path) = file.keep().map_err(|_| STORAGE)?;
+        Ok(path.file_name().unwrap().to_string_lossy().into_owned())
+    }
+    pub fn restore(target: &Target, id: &str) -> Result<Self> {
+        if id.len() != 20
+            || !id.starts_with("rcc-")
+            || !id[4..].bytes().all(|b| b.is_ascii_alphanumeric())
+        {
+            return Err(STORAGE);
+        }
+        let f = fs::File::open(store()?.join(id)).map_err(|_| STORAGE)?;
+        let p: Plan = serde_json::from_reader(f.take(1024 * 1024)).map_err(|_| STORAGE)?;
+        if p.target.root != target.root || p.target.name != target.name || p.after.is_none() {
+            return Err(STORAGE);
+        }
+        Ok(Self {
+            target: target.clone(),
+            before: p.after,
+            after: p.before,
+        })
+    }
+}
+
+fn store() -> Result<PathBuf> {
+    let home = env::var_os(if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "HOME"
+    })
+    .ok_or(STORAGE)?;
+    let home = PathBuf::from(home);
+    if !home.is_absolute() {
+        return Err(STORAGE);
+    }
+    Ok(home.join(".rcc").join("checkpoints"))
+}
+
+pub fn local(args: &[String]) -> Result<()> {
+    let (args, apply) = match args {
+        [rest @ .., flag] if flag == "--apply" => (rest, true),
+        _ => (args, false),
+    };
+    let [cmd, name, flag, root, rest @ ..] = args else {
+        return Err(crate::USAGE);
+    };
+    if flag != "--root" {
+        return Err(crate::USAGE);
+    }
+    let target = Target::new(Path::new(root), name)?;
+    let plan = match (cmd.as_str(), rest) {
+        ("edit", [old, new] | [old, new, _]) if rest.len() == 2 || rest[2] == "--all" => {
+            Plan::edit(
+                &target,
+                target.read()?.ok_or("Missing file")?,
+                Edit {
+                    file_path: name.clone(),
+                    old_string: old.clone(),
+                    new_string: new.clone(),
+                    replace_all: rest.len() == 3,
+                },
+            )?
+        }
+        ("write", [content]) => Plan::create(
+            &target,
+            Create {
+                file_path: name.clone(),
+                content: content.clone(),
+            },
+        )?,
+        ("restore", [id]) => Plan::restore(&target, id)?,
+        _ => return Err(crate::USAGE),
+    };
+    if apply {
+        plan.apply(cmd == "restore")
+    } else {
+        plan.preview()
+    }
+}

@@ -66,7 +66,7 @@ impl Provider {
                                 "id": call.id, "type": "function",
                                 "function": {
                                     "name": call.tool.name(),
-                                    "arguments": json!({(call.tool.field()):call.argument}).to_string()
+                                    "arguments": if matches!(call.tool,rcc::Kind::Edit|rcc::Kind::Write) {call.argument.clone()}else{json!({(call.tool.field()):call.argument}).to_string()}
                                 }
                             })
                         })

@@ -1,0 +1,213 @@
+"""Exercise edit/restore against a temporary workspace and isolated checkpoint store."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import threading
+import unittest
+
+import network as mock
+
+
+def frame(name, args, index=0):
+    return dict(index=index, id=f'm{index}', type='function',
+                function=dict(name=name, arguments=json.dumps(args)))
+
+
+def tools(*calls):
+    return mock.event(dict(tool_calls=list(calls)), 'tool_calls') + mock.DONE
+
+
+class Edit(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.root = self.home / 'work'
+        self.root.mkdir()
+        self.env = dict(os.environ, LOCALAPPDATA=str(self.home), HOME=str(self.home))
+        self.file = self.root / 'a.txt'
+        self.original = '\ufeffone\r\n中文\r\n'.encode()
+        self.file.write_bytes(self.original)
+        self.edit = ['edit', 'a.txt', '--root', self.root, 'one', 'two']
+
+    def invoke(self, args, code=0, approve=False, change=None):
+        with subprocess.Popen([mock.BIN, *args], env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(10, proc.kill)
+            timer.start()
+            try:
+                log = b''
+                if approve:
+                    while line := proc.stderr.readline():
+                        log += line
+                        token = re.match(rb'^Confirm (\d{6}) ', line)
+                        if token:
+                            if change:
+                                change()
+                            proc.stdin.write(token[1] + b'\n')
+                            proc.stdin.flush()
+                            break
+                    self.assertIsNotNone(re.search(rb'^Confirm \d{6} ',log,re.M), log)
+                out, err = proc.communicate(timeout=8)
+                log += err
+                self.assertEqual(proc.returncode, code, (log,out))
+                return log.decode(),out
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+
+    def apply(self, args):
+        log,_ = self.invoke(args+['--apply'], approve=True)
+        return re.search(r'Checkpoint: (\S+)',log)[1]
+
+    def test_preview_and_eof(self):
+        log,_ = self.invoke(self.edit)
+        self.assertIn('@@', log)
+        self.assertIn('+\ufefftwo', log)
+        self.assertNotIn('Confirm',log)
+        log,_ = self.invoke(self.edit+['--apply'], 2)
+        self.assertIn('Declined',log)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        self.assertFalse((self.home/'.rcc').exists())
+
+    def test_restart_restore(self):
+        checkpoint = self.apply(self.edit)
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+        restore = ['restore','a.txt','--root',self.root,checkpoint]
+        self.invoke(restore)
+        self.assertIn(b'two',self.file.read_bytes())
+        self.invoke(restore+['--apply'],approve=True)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        self.assertEqual(list(self.root.iterdir()),[self.file])
+
+    def test_stale_approval(self):
+        log,_=self.invoke(self.edit+['--apply'],2,True,lambda:self.file.write_bytes(b'external'))
+        self.assertIn('changed',log)
+        self.assertEqual(self.file.read_bytes(),b'external')
+
+    def test_create_and_undo(self):
+        args=['write','new.txt','--root',self.root,'新文件']
+        checkpoint=self.apply(args)
+        path=self.root/'new.txt'
+        self.assertEqual(path.read_bytes(),'新文件'.encode())
+        self.invoke(args,2)
+        self.invoke(['restore','new.txt','--root',self.root,checkpoint,'--apply'],approve=True)
+        self.assertFalse(path.exists())
+
+    def test_restore_conflict_and_identity(self):
+        checkpoint=self.apply(self.edit)
+        self.file.write_bytes(b'changed again')
+        for name,identifier in [('a.txt',checkpoint),('b.txt',checkpoint),('a.txt','../x')]:
+            self.invoke(['restore',name,'--root',self.root,identifier,'--apply'],2)
+        self.assertEqual(self.file.read_bytes(),b'changed again')
+
+    def test_literal_and_overlap(self):
+        self.file.write_bytes(b'aaa aa')
+        args=self.edit[:4]+['aa',r'$1\z']
+        self.invoke(args,2)
+        self.file.write_bytes(b'aaa')
+        self.invoke(args,2)
+        self.apply(args+['--all'])
+        self.assertEqual(self.file.read_bytes(),rb'$1\za')
+
+    def test_binary_mixed_oversize(self):
+        for data in [b'one\x00', b'one\r\nline\n', b'one\xff', b'one'*22000]:
+            self.file.write_bytes(data)
+            self.invoke(self.edit,2)
+            self.assertEqual(self.file.read_bytes(),data)
+
+    def test_path_boundary(self):
+        for name in ['../out','.git/config','a.txt:stream','missing/x',str(self.home/'out')]:
+            self.invoke(['write',name,'--root',self.root,'x'],2)
+        self.assertFalse((self.home/'out').exists())
+
+    def server(self, *responses):
+        s=mock.ThreadingHTTPServer(('127.0.0.1',0),mock.Handler)
+        s.ready=threading.Event()
+        s.responses=[(200,data) for data in responses+(mock.ANSWER,)]
+        s.requests=[]
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        threading.Thread(target=s.serve_forever,args=(0.02,),daemon=True).start()
+        self.env.update(OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='mock',
+                        OPENAI_BASE_URL=f'http://127.0.0.1:{s.server_port}/v1')
+        return s.requests
+
+    def online(self,name='a.txt'):
+        return ['-p','modify','--root',self.root,'--allow-edit',name]
+
+    def test_decline_and_no_checkpoint(self):
+        p=subprocess.run([mock.BIN,*self.edit,'--apply'],input=b'no\n',env=self.env,capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,2)
+        self.assertIn(b'Declined',p.stderr)
+        self.assertFalse((self.home/'.rcc').exists())
+        self.assertEqual(self.file.read_bytes(),self.original)
+
+    def test_checkpoint_failure(self):
+        (self.home/'.rcc').write_text('occupied')
+        log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+        self.assertIn('Checkpoint unavailable',log)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        self.assertEqual(list(self.root.iterdir()),[self.file])
+
+    def test_create_conflict(self):
+        path=self.root/'new.txt'
+        self.invoke(['write','new.txt','--root',self.root,'mine','--apply'],2,True,lambda:path.write_text('external'))
+        self.assertEqual(path.read_text(),'external')
+
+    def test_linked_parent(self):
+        outside=self.home/'outside'
+        outside.mkdir()
+        link=self.root/'link'
+        if mock.WIN:
+            subprocess.run(['cmd','/c','mklink','/J',link,outside],check=True,capture_output=True)
+        else:
+            link.symlink_to(outside,target_is_directory=True)
+        self.invoke(['write','link/new','--root',self.root,'x'],2)
+        self.assertFalse((outside/'new').exists())
+
+    def test_agent_target_mismatch(self):
+        requests=self.server(tools(frame('Write',dict(file_path='elsewhere',content='x'))))
+        log,_=self.invoke(self.online('new.txt'))
+        self.assertNotIn('Confirm',log)
+        self.assertIn('authorized',requests[1][2]['messages'][-1]['content'])
+        self.assertFalse((self.root/'elsewhere').exists())
+
+    def test_agent_edit_and_refresh(self):
+        args=dict(file_path='a.txt',old_string='one',new_string='two')
+        requests=self.server(mock.read('a.txt')+mock.DONE,tools(frame('Edit',args)),mock.read('a.txt')+mock.DONE)
+        log,_=self.invoke(self.online(),approve=True)
+        self.assertIn('Checkpoint:',log)
+        self.assertEqual(requests[2][2]['messages'][-1]['content'],'Applied')
+        self.assertEqual(requests[3][2]['messages'][-1]['content'],'\ufefftwo\r\n中文\r\n')
+        self.assertEqual(json.loads(requests[2][2]['messages'][-2]['tool_calls'][0]['function']['arguments']),args)
+
+    def test_agent_write(self):
+        requests=self.server(tools(frame('Write',dict(file_path='new.txt',content='new'))))
+        self.invoke(self.online('new.txt'),approve=True)
+        self.assertEqual((self.root/'new.txt').read_bytes(),b'new')
+        self.assertEqual([x['function']['name'] for x in requests[0][2]['tools']],['Write'])
+
+    def test_agent_read_first_and_single(self):
+        edit=frame('Edit',dict(file_path='a.txt',old_string='one',new_string='two'))
+        requests=self.server(tools(edit),tools(edit,frame('Read',dict(file_path='a.txt'),1)))
+        log,_=self.invoke(self.online())
+        self.assertNotIn('Confirm',log)
+        self.assertIn('Read',requests[1][2]['messages'][-1]['content'])
+        self.assertIn('single',requests[2][2]['messages'][-1]['content'])
+        self.assertEqual(self.file.read_bytes(),self.original)
+
+    def test_agent_read_only(self):
+        requests=self.server(tools(frame('Write',dict(file_path='other.txt',content='x'))))
+        log,_=self.invoke(['-p','try','--root',self.root,'--share-project'])
+        self.assertNotIn('Confirm',log)
+        self.assertEqual(requests[1][2]['messages'][-1]['content'],'Tool denied')
+        self.assertFalse((self.root/'other.txt').exists())
+
+
+if __name__=='__main__':
+    unittest.main()

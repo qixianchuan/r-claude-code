@@ -8,7 +8,7 @@ use std::{
 pub type Files = BTreeMap<String, String>;
 const LIMIT: u64 = 65536;
 
-fn linked(meta: &fs::Metadata) -> bool {
+pub(crate) fn linked(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

@@ -1,3 +1,4 @@
+mod edit;
 mod files;
 mod provider;
 mod search;
@@ -45,6 +46,7 @@ fn demo() -> Run {
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     let mut root = None;
+    let mut editable = None;
     let mut names = Vec::new();
     let (mut project, mut trace) = (false, false);
     let mut args = options.iter();
@@ -54,22 +56,41 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
                 root = Some(std::path::Path::new(args.next().ok_or(USAGE)?))
             }
             "--allow-read" => names.push(args.next().ok_or(USAGE)?.clone()),
+            "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
             "--share-project" if !project => project = true,
             "--trace-tools" => trace = true,
             _ => return Err(USAGE),
         }
     }
+    let target = if let Some(name) = editable {
+        if project || !names.is_empty() {
+            return Err(USAGE);
+        }
+        Some(edit::Target::new(root.ok_or(USAGE)?, name)?)
+    } else {
+        None
+    };
     let files = match (root, project) {
+        _ if target.is_some() => {
+            let t = target.as_ref().unwrap();
+            let mut files = files::Files::new();
+            if let Some(text) = t.read()? {
+                files.insert(t.name.clone(), text);
+            }
+            files
+        }
         (Some(dir), true) if names.is_empty() => files::project(dir)?,
         (Some(dir), false) => files::snapshot(dir, names).ok_or("Read authorization rejected")?,
         (None, false) if names.is_empty() => files::Files::new(),
         _ => return Err(USAGE),
     };
-    let registry = tools::Registry {
+    let registry = std::cell::RefCell::new(tools::Registry {
         files,
         project,
         trace,
-    };
+        target,
+        read_first: false,
+    });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -81,6 +102,7 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
         prompt,
         8,
         |history| {
+            let registry = registry.borrow();
             runtime.block_on(async {
                 tokio::select! {
                     biased;
@@ -92,12 +114,18 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
                 }
             })
         },
-        |calls| registry.batch(calls),
+        |calls| registry.borrow_mut().batch(calls),
         || false,
     ))
 }
 
-const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR\n       rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project)]\n--share-project allows the model to search and read the filtered project for this run.";
+const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
+       rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project | --allow-edit FILE)]
+       rcc edit FILE --root DIR OLD NEW [--all] [--apply]
+       rcc write FILE --root DIR CONTENT [--apply]
+       rcc restore FILE --root DIR CHECKPOINT [--apply]
+--share-project shares a read-only snapshot. --allow-edit shares one file and prompts before each change.
+Local edit/write/restore preview only unless --apply is given.";
 fn print_safe(text: &str) {
     let safe: String = text
         .chars()
@@ -123,6 +151,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd, ..] if matches!(cmd.as_str(), "edit" | "write" | "restore") => {
+            return match edit::local(&args) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(msg) => {
+                    eprintln!("{msg}");
+                    ExitCode::from(2)
+                }
+            };
+        }
         [cmd, pattern, flag, root]
             if matches!(cmd.as_str(), "glob" | "grep") && flag == "--root" =>
         {
