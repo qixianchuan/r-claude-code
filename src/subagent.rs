@@ -33,11 +33,13 @@ pub fn run<P: ChatProvider>(
     child: Registry,
     live: bool,
     stop: &AtomicBool,
+    usage: Option<&mut crate::session::Usage>,
 ) -> Outcome {
     let ToolInput::Subagent(prompt) = &call.input else {
         return Outcome::Failed("Requires approval".into());
     };
     let child = std::cell::RefCell::new(child);
+    let mut child_usage = crate::session::Usage::default();
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     let run = try_run(
         prompt,
@@ -57,7 +59,7 @@ pub fn run<P: ChatProvider>(
                         Ok(()) => Err(Status::Cancelled),
                         Err(_) => Err(Status::RequestFailed),
                     },
-                    result = provider.request(history, &registry, context::History::default(), None, &mut sink) => result,
+                    result = provider.request(history, &registry, context::History::default(), Some(&mut child_usage), &mut sink) => result,
                 }
             });
             drop(raw);
@@ -75,12 +77,16 @@ pub fn run<P: ChatProvider>(
         |_| Ok(()),
         || stop.load(Ordering::Relaxed),
     );
-    match (run.status, run.history.into_iter().last()) {
+    let outcome = match (run.status, run.history.into_iter().last()) {
         (Status::Complete, Some(Message::Answer(text))) => Outcome::Content(summary(&text)),
         (Status::Complete, _) => Outcome::Failed("Subagent failed: missing summary".into()),
         (Status::Cancelled, _) => Outcome::Cancelled,
         (status, _) => Outcome::Failed(format!("Subagent failed: {status}")),
+    };
+    if let Some(parent) = usage {
+        parent.merge(&child_usage);
     }
+    outcome
 }
 
 #[cfg(test)]

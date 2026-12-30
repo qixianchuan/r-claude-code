@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 子代理 token 计入父用量 · 0.2.16
+
+基线 `4d578ef`（`0.2.15`）。子代理内部模型请求的 `tokens`/`missing` 通过 `Usage::merge` 汇入父轮次 `/usage` 与持久化 Pair；`merge` 饱和累加且不覆盖父 `last`；`ask` 用 `RefCell` 顺序借用，`try_run` 结束无论成功/失败/取消均合并一次。
+
+| 专题 | 结论 |
+|---|---|
+|[41 子代理 token 计入父用量复核](41-subagent-usage.md)|Rust 88（77 单测 + 11 离线集成）+ Python 187 = 275 测试通过，LLVM 行覆盖 91.92%；SUBAGENT-01 成本计数缺口收敛|
+
 ## PreToolUse 输入改写 · 0.2.15
 
 基线 `0e2fc37`（`0.2.14`）。`PreToolUse` allow 输出支持 `updated_input`（同工具参数对象；Mcp 为 arguments）；多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `invalid updated_input`；`PostToolUse`/`Stop` 忽略；模型历史保留原参数。

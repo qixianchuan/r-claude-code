@@ -115,6 +115,23 @@ class Subagent(unittest.TestCase):
         result = self.server.requests[-1][2]['messages'][-1]['content']
         self.assertIn('Subagent failed: Limit', result)
 
+    def test_subagent_usage_counts_toward_parent(self):
+        def with_usage(wire, total):
+            frame = (b'data: {"choices":[],"usage":{"total_tokens":'
+                     + str(total).encode() + b'}}\r\n\r\n')
+            return wire[:-len(mock.DONE)] + frame + mock.DONE
+        self.server.responses = [
+            (200, with_usage(call_event('Subagent', {'prompt': 'summarize a.txt'}), 10)),
+            (200, with_usage(mock.read('a.txt') + mock.DONE, 20)),
+            (200, answer('inner summary')),
+            (200, with_usage(answer('outer final'), 40)),
+        ]
+        out, _ = self.cli(
+            'chat', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent',
+            text='ask\n/usage\n')
+        self.assertIn('reported_tokens=70 missing_requests=1', out)
+        self.assertEqual(len(self.server.requests), 4)
+
     def test_chat_accepts_allow_subagent(self):
         self.server.responses = [(200, mock.ANSWER)]
         out, _ = self.cli(

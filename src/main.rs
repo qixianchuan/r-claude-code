@@ -149,7 +149,7 @@ fn ask(
     options: &[String],
     engine: &Engine<impl provider::ChatProvider>,
     past: context::History<'_>,
-    mut usage: Option<&mut session::Usage>,
+    usage: Option<&mut session::Usage>,
     live: bool,
     denials: &mut permissions::DenialTracker,
 ) -> Result<Run, &'static str> {
@@ -158,6 +158,7 @@ fn ask(
         provider,
         diagnostics,
     } = engine;
+    let usage = std::cell::RefCell::new(usage);
     let stop = AtomicBool::new(false);
     let setup = if options.iter().any(|s| s == "--share-project") {
         let setup = interruptible(runtime, live, &stop, || {
@@ -198,6 +199,7 @@ fn ask(
                 }
             };
             events.request(history.len());
+            let mut usage = usage.borrow_mut();
             let result=runtime.block_on(async {
                 tokio::select! {
                     biased;
@@ -315,7 +317,16 @@ fn ask(
                     Err(outcome) => outcome,
                     Ok(()) => {
                         let child = registry.readonly_child();
-                        subagent::run(call, runtime, provider, child, live, &stop)
+                        let mut usage = usage.borrow_mut();
+                        subagent::run(
+                            call,
+                            runtime,
+                            provider,
+                            child,
+                            live,
+                            &stop,
+                            usage.as_deref_mut(),
+                        )
                     }
                 };
                 registry.finish(call, &outcome);
@@ -432,7 +443,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
---allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
+--allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.

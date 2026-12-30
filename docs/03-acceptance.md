@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.16` Windows x86_64 MSVC：子代理用量归属验收。聊天中触发 `Subagent`，父请求 10 + 子 Read 20 + 子回答缺失 usage + 父最终回答 40；`/usage` 输出 `reported_tokens=70 missing_requests=1`（Rust 88：77 单测 + 11 离线集成；Python 187；合计 275）。
+
 2026-12-30 · `0.2.15` Windows x86_64 MSVC：Hooks v0.3 PreToolUse 输入改写验收。`updated_input` 以同一工具参数对象解析，改写后调用重新进入授权/审计/审批；有效改写（Read a→b）返回 b 内容且不泄露 a 内容；非法参数（file_path=123）整批阻断为 `Hook blocked: invalid updated_input` 且工具不执行；Rust 87（76 单测 + 11 离线集成）+ Python 186 = 273。
 
 2026-12-30 · `0.2.14` Windows x86_64 MSVC：权限审计日志验收。`--rules-audit FILE` 对每次 precheck 追加 JSONL（`time_ms/tool/target/base/decision/repeated_denial`）；目标截断 256 字符（Mcp 仅工具名）；拒绝链接/非普通文件，候选为目录时退出码 2 且无网络请求；运行中审计写失败使调用失败闭合；重复 flag 拒绝；Rust 86（75 单测 + 11 离线集成）+ Python 184 = 270。

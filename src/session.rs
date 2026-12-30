@@ -29,6 +29,12 @@ impl Usage {
             self.missing = self.missing.saturating_add(1);
         }
     }
+    /// Fold a child run's token counters into the parent turn without touching
+    /// the parent's context stats (`last`). Saturating on overflow.
+    pub fn merge(&mut self, other: &Usage) {
+        self.tokens = self.tokens.saturating_add(other.tokens);
+        self.missing = self.missing.saturating_add(other.missing);
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -580,6 +586,33 @@ mod tests {
         u.record(Some(1));
         u.record(None);
         assert_eq!((u.tokens, u.missing), (u64::MAX, 1));
+    }
+    #[test]
+    fn usage_merge_saturates_and_preserves_parent_stats() {
+        let mut parent = Usage {
+            last: crate::context::Stats {
+                input: 7,
+                kept: 1,
+                excerpts: 2,
+                shortened: 3,
+            },
+            ..Usage::default()
+        };
+        parent.record(Some(u64::MAX - 1));
+        parent.record(None);
+        let mut child = Usage {
+            last: crate::context::Stats {
+                input: 99,
+                ..crate::context::Stats::default()
+            },
+            ..Usage::default()
+        };
+        child.record(Some(5));
+        child.record(None);
+        parent.merge(&child);
+        assert_eq!((parent.tokens, parent.missing), (u64::MAX, 2));
+        assert_eq!((parent.last.input, parent.last.kept), (7, 1));
+        assert_eq!(parent.last.excerpts, 2);
     }
     #[test]
     fn rejects_path_ids() {
