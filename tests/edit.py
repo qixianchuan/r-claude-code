@@ -279,6 +279,15 @@ class Edit(unittest.TestCase):
         self.assertEqual((self.root/'new.txt').read_bytes(),b'new')
         self.assertEqual([x['function']['name'] for x in requests[0][2]['tools']],['Write'])
 
+    def test_agent_write_then_same_write_denied(self):
+        write=frame('Write',dict(file_path='new.txt',content='new'))
+        requests=self.server(tools(write),tools(write),mock.ANSWER)
+        log,_=self.invoke(self.online('new.txt'),approve=True)
+        self.assertEqual(log.count('Confirm '),1)
+        self.assertEqual((self.root/'new.txt').read_bytes(),b'new')
+        self.assertEqual([x['function']['name'] for x in requests[2][2]['tools']],['Read','Edit'])
+        self.assertEqual(requests[2][2]['messages'][-1]['content'],'Tool denied')
+
     def test_agent_read_first_and_single(self):
         edit=frame('Edit',dict(file_path='a.txt',old_string='one',new_string='two'))
         requests=self.server(tools(edit),tools(edit,frame('Read',dict(file_path='a.txt'),1)))

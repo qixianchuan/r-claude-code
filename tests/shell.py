@@ -167,6 +167,42 @@ class Shell(unittest.TestCase):
         self.assertFalse((self.root / 'marker.txt').exists())
         self.assertIn('Declined', self.server.requests[1][2]['messages'][-1]['content'])
 
+    def test_repeated_denials_block_same_call_without_another_prompt(self):
+        command = 'echo ran > marker.txt'
+        self.server.responses = [
+            (200, tools({**frame('Shell', dict(command=command)), 'id': f'm{i}'}))
+            for i in range(4)
+        ] + [(200, mock.ANSWER)]
+        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                log = b''
+                confirms = 0
+                while line := proc.stderr.readline():
+                    log += line
+                    if re.match(rb'^Confirm \d{6} ', line):
+                        confirms += 1
+                        proc.stdin.write(b'no\n')
+                        proc.stdin.flush()
+                proc.stdin.close()
+                out, err = proc.communicate(timeout=8)
+                self.assertEqual(proc.returncode, 0, log + err)
+                self.assertEqual(out, '蓝色\n'.encode())
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.assertEqual(confirms, 3, log)
+        self.assertFalse((self.root / 'marker.txt').exists())
+        self.assertEqual(len(self.server.requests), 5)
+        messages = self.server.requests[4][2]['messages']
+        results = [m['content'] for m in messages if m['role'] == 'tool']
+        self.assertEqual(results[:3], ['Declined'] * 3)
+        self.assertIn('Tool denied: repeated attempts for Shell', results[3])
+        self.assertIn('after 3 denials; stop retrying this call', results[3])
+
     def test_invalid_arguments_rejected_before_approval(self):
         for args in [dict(command=''), dict(command='   '), dict(command='x', timeout_ms=99),
                      dict(command='x', timeout_ms=60001), dict(command='x', extra=True),

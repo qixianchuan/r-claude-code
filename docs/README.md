@@ -7,8 +7,8 @@
 | 文档 | 用途 |
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
-| [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-01 / TERM-01 / SH-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0 新增模块见 [22-shell-v0](22-shell-v0.md)） |
+| [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-01 / TERM-01 / SH-01 / PERM-01） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0 与权限内核新增/改动见 [22-shell-v0](22-shell-v0.md)、[23-permission-kernel](23-permission-kernel.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -37,6 +37,7 @@
 - [17-reliability.md](17-reliability.md) — R181–200 可靠性复核
 - [18-mcp.md](18-mcp.md) — R201–220 MCP 进程内协议验证
 - [22-shell-v0.md](22-shell-v0.md) — M4 第一步/L1：Shell v0 授权、审批、超时与进程树清理
+- [23-permission-kernel.md](23-permission-kernel.md) — L2：Allow/Ask/Deny 权限判定内核与连续拒绝计数
 
 ## 4. 审查与复核（review/）
 
@@ -49,10 +50,11 @@
 | 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [17-context.md](review/17-context.md) … [24-release.md](review/24-release.md) |
 | 文档轮 `0.2.0-dev.9` | README 重构与源码导读的改前 / 改后复核 | [25-doc-round.md](review/25-doc-round.md) |
 | Shell v0 `0.2.1` | L1 Shell：授权 / 审批 / 超时 / 进程树清理的改前 / 改后复核 | [26-shell-v0.md](review/26-shell-v0.md) |
+| 权限内核 `0.2.2` | L2 权限：Allow/Ask/Deny 规则、flag 翻译、连续拒绝计数的改前 / 改后复核 | [27-permission-kernel.md](review/27-permission-kernel.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.1` / 202 测试 / LLVM 行覆盖 90.36%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.2` / 208 测试 / LLVM 行覆盖 90.89%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

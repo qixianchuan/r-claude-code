@@ -61,6 +61,7 @@ fn demo() -> Run {
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     let engine = Engine::new(&config::Selection::default_env()?)?;
+    let mut denials = permissions::DenialTracker::default();
     ask(
         prompt,
         options,
@@ -68,6 +69,7 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
         context::History::default(),
         None,
         false,
+        &mut denials,
     )
 }
 
@@ -133,6 +135,7 @@ fn ask(
     past: context::History<'_>,
     mut usage: Option<&mut session::Usage>,
     live: bool,
+    denials: &mut permissions::DenialTracker,
 ) -> Result<Run, &'static str> {
     let Engine {
         runtime,
@@ -158,7 +161,9 @@ fn ask(
     } else {
         permissions::registry(options, &|| false)
     };
-    let registry = std::cell::RefCell::new(setup?);
+    let mut setup = setup?;
+    std::mem::swap(&mut setup.denials, denials);
+    let registry = std::cell::RefCell::new(setup);
     let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     let run = try_run(
@@ -205,19 +210,28 @@ fn ask(
             {
                 registry.batch(calls, &stop)
             } else if calls.iter().any(|c| c.kind() == rcc::Kind::Shell) {
-                match registry.prepare_shell(calls) {
-                    Err(e) if e == crate::approval::CANCELLED => {
-                        calls.iter().map(|_| Outcome::Cancelled).collect()
-                    }
-                    Err(e) => calls.iter().map(|_| Outcome::Failed(e.into())).collect(),
-                    Ok(()) => {
-                        let registry = &*registry;
-                        interruptible(runtime, live, &stop, || {
-                            registry.execute_shell(&calls[0], &stop)
-                        })
-                        .map(|outcome| vec![outcome])
-                        .unwrap_or_else(|| calls.iter().map(|_| Outcome::Cancelled).collect())
-                    }
+                if calls.len() != 1 || calls[0].kind() != rcc::Kind::Shell {
+                    registry.batch(calls, &stop)
+                } else {
+                    let call = &calls[0];
+                    let outcome = match registry.precheck(call) {
+                        Err(outcome) => outcome,
+                        Ok(()) => match registry.prepare_shell(calls) {
+                            Err(e) if e == crate::approval::CANCELLED => Outcome::Cancelled,
+                            Err(e) => Outcome::Failed(e.into()),
+                            Ok(()) => {
+                                let result = {
+                                    let registry = &*registry;
+                                    interruptible(runtime, live, &stop, || {
+                                        registry.execute_shell(call, &stop)
+                                    })
+                                };
+                                result.unwrap_or(Outcome::Cancelled)
+                            }
+                        },
+                    };
+                    registry.finish(call, &outcome);
+                    vec![outcome]
                 }
             } else {
                 let registry = &mut *registry;
@@ -258,6 +272,8 @@ fn ask(
             "Partial completion: an approved Shell command already ran; review its output before retrying."
         );
     }
+    let mut finished = registry.into_inner();
+    std::mem::swap(&mut finished.denials, denials);
     Ok(run)
 }
 

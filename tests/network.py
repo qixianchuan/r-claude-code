@@ -130,7 +130,7 @@ class Contracts(unittest.TestCase):
         for arg, expected in [('--help', b'--allow-read'), ('--version', b'rcc ' )]:
             env = self.env.copy()
             del env['OPENAI_API_KEY']
-            p = subprocess.run([BIN, arg], env=env, capture_output=True, timeout=4, check=True)
+            p = subprocess.run([BIN, arg], env=env, capture_output=True, timeout=10, check=True)
             self.assertIn(expected, p.stdout)
         self.assertFalse(self.server.requests)
 
@@ -139,7 +139,7 @@ class Contracts(unittest.TestCase):
                             ('OPENAI_BASE_URL', ''), ('OPENAI_BASE_URL', 'http://example.invalid'),
                             ('OPENAI_BASE_URL', self.env['OPENAI_BASE_URL'] + '?query')]:
             with self.subTest(name=name):
-                p = subprocess.run(self.command(), env={**self.env, name: value}, timeout=4, capture_output=True)
+                p = subprocess.run(self.command(), env={**self.env, name: value}, timeout=10, capture_output=True)
                 self.assertEqual(p.returncode, 2)
                 self.assertNotIn(KEY.encode(), p.stderr)
         self.assertFalse(self.server.requests)

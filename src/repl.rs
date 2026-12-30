@@ -1,5 +1,7 @@
 use crate::{
-    Engine, USAGE, ask, print_safe,
+    Engine, USAGE, ask,
+    permissions::DenialTracker,
+    print_safe,
     session::{self, Session, Usage},
 };
 use rcc::{Message, Status};
@@ -138,6 +140,7 @@ pub fn start(args: &[String]) -> Result<u8> {
         skill_root,
         options,
     };
+    let mut denials = DenialTracker::default();
     loop {
         let Scope {
             compact,
@@ -216,6 +219,7 @@ pub fn start(args: &[String]) -> Result<u8> {
                             engine = None;
                             current = Session::default();
                             scope = Scope::default();
+                            denials = DenialTracker::default();
                             println!("{} (new session; no file access)", selected.label());
                         }
                     }
@@ -265,6 +269,7 @@ pub fn start(args: &[String]) -> Result<u8> {
                 }
                 ["/clear"] => {
                     scope = Scope::default();
+                    denials = DenialTracker::default();
                     current = Session::default();
                     eprintln!("Cleared; no file access");
                 }
@@ -278,12 +283,14 @@ pub fn start(args: &[String]) -> Result<u8> {
                     let id = words.get(1).copied().or(latest.as_deref());
                     if id == Some(current.id()) {
                         scope = Scope::default();
+                        denials = DenialTracker::default();
                         eprintln!("Current session; no file access");
                         continue;
                     }
                     match candidate(id, &selected) {
                         Ok(next) => {
                             scope = Scope::default();
+                            denials = DenialTracker::default();
                             current = next;
                             eprintln!("Resumed: {} (no file access)", current.id());
                         }
@@ -321,6 +328,7 @@ pub fn start(args: &[String]) -> Result<u8> {
             past,
             Some(&mut usage),
             live,
+            &mut denials,
         )?;
         if !io::stdin().is_terminal() {
             last_exit = run.status.exit_code();

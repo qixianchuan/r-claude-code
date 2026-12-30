@@ -1,6 +1,7 @@
 use crate::{
     edit::{Plan, Target},
     files::Files,
+    permissions::{Decision, DenialTracker, Policy},
     search, shell,
 };
 use rcc::{Call, Kind, Outcome, ToolInput};
@@ -121,24 +122,40 @@ pub struct Registry {
     pub target: Option<Target>,
     pub shell: Option<PathBuf>,
     pub read_first: bool,
+    pub policy: Policy,
+    pub denials: DenialTracker,
 }
 impl Registry {
-    fn allowed(&self, k: Kind) -> bool {
-        match k {
-            Kind::Edit => self
-                .target
-                .as_ref()
-                .is_some_and(|t| self.files.contains_key(&t.name)),
-            Kind::Write => self
-                .target
-                .as_ref()
-                .is_some_and(|t| !self.files.contains_key(&t.name)),
-            Kind::Shell => self.shell.is_some(),
-            _ => self.project || (k == Kind::Read && !self.files.is_empty()),
+    pub fn decision(&self, kind: Kind) -> Decision {
+        self.policy.decide(kind)
+    }
+    pub fn precheck(&self, call: &Call) -> Result<(), Outcome> {
+        if self.denials.blocked(call) {
+            return Err(Outcome::Failed(format!(
+                "Tool denied: repeated attempts for {} on the same target after {} denials; stop retrying this call",
+                call.kind().name(),
+                crate::permissions::DENIAL_LIMIT
+            )));
+        }
+        if self.decision(call.kind()) == Decision::Deny {
+            return Err(Outcome::Failed("Tool denied".into()));
+        }
+        Ok(())
+    }
+    pub fn finish(&mut self, call: &Call, outcome: &Outcome) {
+        match outcome {
+            Outcome::Failed(msg)
+                if msg == "Tool denied" || msg == "Read denied" || msg == "Declined" =>
+            {
+                self.denials.record(call)
+            }
+            Outcome::Failed(msg) if msg.starts_with("Tool denied: repeated ") => {}
+            Outcome::Failed(_) | Outcome::Content(_) => self.denials.reset(call),
+            Outcome::Cancelled | Outcome::InvalidStop | Outcome::BudgetExhausted => {}
         }
     }
     pub fn schemas(&self) -> Vec<Value> {
-        REGISTRY.into_iter().filter(|k|self.allowed(*k)).map(|k| {
+        REGISTRY.into_iter().filter(|k|self.decision(*k)!=Decision::Deny).map(|k| {
             if k == Kind::Shell {
                 return json!({"type":"function","function":{
                     "name":"Shell",
@@ -182,7 +199,7 @@ impl Registry {
         if stop.load(Ordering::Relaxed) {
             return Outcome::Cancelled;
         }
-        if !self.allowed(call.kind()) {
+        if self.decision(call.kind()) == Decision::Deny {
             return Outcome::Failed("Tool denied".into());
         }
         let result = match &call.input {
@@ -202,7 +219,7 @@ impl Registry {
         }
     }
     fn modify(&mut self, call: &Call) -> Result<(), &'static str> {
-        if !self.allowed(call.kind()) {
+        if self.decision(call.kind()) == Decision::Deny {
             return Err("Tool denied");
         }
         let target = self.target.as_ref().ok_or("No target")?;
@@ -216,6 +233,11 @@ impl Registry {
         plan.apply(false)?;
         self.files.insert(target.name.clone(), plan.after.unwrap());
         self.read_first = false;
+        if call.kind() == Kind::Write {
+            self.policy.set_kind(Kind::Write, None);
+            self.policy.set_kind(Kind::Read, Some(Decision::Allow));
+            self.policy.set_kind(Kind::Edit, Some(Decision::Ask));
+        }
         Ok(())
     }
     pub fn prepare_shell(&self, calls: &[Call]) -> Result<(), &'static str> {
@@ -269,11 +291,17 @@ impl Registry {
                     .map(|_| Outcome::Failed("Submit a single modification alone".into()))
                     .collect();
             }
-            return vec![match self.modify(&calls[0]) {
-                Ok(()) => Outcome::Content("Applied".into()),
-                Err(crate::edit::CANCELLED) => Outcome::Cancelled,
-                Err(e) => Outcome::Failed(e.into()),
-            }];
+            let call = &calls[0];
+            let outcome = match self.precheck(call) {
+                Err(outcome) => outcome,
+                Ok(()) => match self.modify(call) {
+                    Ok(()) => Outcome::Content("Applied".into()),
+                    Err(crate::edit::CANCELLED) => Outcome::Cancelled,
+                    Err(e) => Outcome::Failed(e.into()),
+                },
+            };
+            self.finish(call, &outcome);
+            return vec![outcome];
         }
         if calls.iter().any(|c| c.kind() == Kind::Shell) {
             if calls.len() != 1 || calls[0].kind() != Kind::Shell {
@@ -282,45 +310,73 @@ impl Registry {
                     .map(|_| Outcome::Failed("Submit Shell alone".into()))
                     .collect();
             }
-            return vec![match self.prepare_shell(calls) {
-                Ok(()) => self.execute_shell(&calls[0], stop),
-                Err(crate::approval::CANCELLED) => Outcome::Cancelled,
-                Err(e) => Outcome::Failed(e.into()),
-            }];
+            let call = &calls[0];
+            let outcome = match self.precheck(call) {
+                Err(outcome) => outcome,
+                Ok(()) => match self.prepare_shell(calls) {
+                    Ok(()) => self.execute_shell(call, stop),
+                    Err(crate::approval::CANCELLED) => Outcome::Cancelled,
+                    Err(e) => Outcome::Failed(e.into()),
+                },
+            };
+            self.finish(call, &outcome);
+            return vec![outcome];
         }
         let results = self.read_batch(calls, stop);
         if let Some(t) = &self.target
-            && calls.iter().zip(&results).any(|(c,r)| {
-                matches!(&c.input,ToolInput::Read(path) if path==&t.name && matches!(r,Outcome::Content(_)))
+            && calls.iter().zip(&results).any(|(c, r)| {
+                matches!(&c.input, ToolInput::Read(path) if path == &t.name && matches!(r, Outcome::Content(_)))
             })
         {
             self.read_first = true;
         }
         results
     }
-    fn read_batch(&self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
+    fn read_batch(&mut self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         let mut results = Vec::with_capacity(calls.len());
         for group in calls.chunks(4) {
             if stop.load(Ordering::Relaxed) {
                 results.resize_with(calls.len(), || Outcome::Cancelled);
                 break;
             }
-            if let [single] = group {
-                results.push(self.invoke(single, stop));
-                continue;
-            }
-            std::thread::scope(|scope| {
-                let handles: Vec<_> = group
-                    .iter()
-                    .map(|call| scope.spawn(move || self.invoke(call, stop)))
-                    .collect();
-                for h in handles {
-                    results.push(
-                        h.join()
-                            .unwrap_or_else(|_| Outcome::Failed("Worker failed".into())),
-                    );
+            let mut slots: Vec<Option<Outcome>> = (0..group.len()).map(|_| None).collect();
+            let mut run = Vec::new();
+            for (index, call) in group.iter().enumerate() {
+                match self.precheck(call) {
+                    Err(outcome) => slots[index] = Some(outcome),
+                    Ok(()) => run.push(index),
                 }
-            });
+            }
+            if let [index] = run.as_slice() {
+                slots[*index] = Some(self.invoke(&group[*index], stop));
+            } else if !run.is_empty() {
+                let this: &Registry = self;
+                let outcomes: Vec<Outcome> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = run
+                        .iter()
+                        .map(|&index| {
+                            let call = &group[index];
+                            scope.spawn(move || this.invoke(call, stop))
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|handle| {
+                            handle
+                                .join()
+                                .unwrap_or_else(|_| Outcome::Failed("Worker failed".into()))
+                        })
+                        .collect()
+                });
+                for (index, outcome) in run.into_iter().zip(outcomes) {
+                    slots[index] = Some(outcome);
+                }
+            }
+            for (call, outcome) in group.iter().zip(slots) {
+                let outcome = outcome.expect("every slot dispatched or prechecked");
+                self.finish(call, &outcome);
+                results.push(outcome);
+            }
         }
         results
     }
@@ -370,6 +426,33 @@ mod tests {
         let results = registry.batch(&calls, &AtomicBool::new(true));
         assert_eq!(results.len(), calls.len());
         assert!(results.iter().all(|r| r == &Outcome::Cancelled));
+    }
+    #[test]
+    fn repeated_policy_denials_escalate_without_execution() {
+        let mut registry = crate::permissions::registry(&[], &|| false).unwrap();
+        let stop = AtomicBool::new(false);
+        let call = || Call {
+            id: "c".into(),
+            input: ToolInput::Read("a.txt".into()),
+        };
+        for _ in 0..crate::permissions::DENIAL_LIMIT {
+            let result = registry.batch(&[call()], &stop);
+            assert_eq!(result, vec![Outcome::Failed("Tool denied".into())]);
+        }
+        let result = registry.batch(&[call()], &stop);
+        match result.as_slice() {
+            [Outcome::Failed(message)] => {
+                assert!(
+                    message.starts_with("Tool denied: repeated attempts for Read"),
+                    "{message}"
+                );
+                assert!(
+                    message.contains("after 3 denials; stop retrying this call"),
+                    "{message}"
+                );
+            }
+            other => panic!("expected repeated denial, got {other:?}"),
+        }
     }
     #[test]
     fn byte_limits_follow_decoded_text() {

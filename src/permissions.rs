@@ -1,5 +1,98 @@
 use crate::{USAGE, edit::Target, files, tools::Registry};
+use rcc::{Call, Kind, ToolInput};
+use std::collections::HashMap;
 use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    Ask,
+    Deny,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rule {
+    pub kind: Option<Kind>,
+    pub decision: Decision,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Policy {
+    rules: Vec<Rule>,
+}
+
+impl Policy {
+    pub fn new(rules: Vec<Rule>) -> Self {
+        Self { rules }
+    }
+
+    pub fn set_kind(&mut self, kind: Kind, decision: Option<Decision>) {
+        self.rules.retain(|rule| rule.kind != Some(kind));
+        if let Some(decision) = decision {
+            self.rules.push(Rule {
+                kind: Some(kind),
+                decision,
+            });
+        }
+    }
+
+    /// Deny always wins, then Ask, then Allow; no matching rule is Deny.
+    pub fn decide(&self, kind: Kind) -> Decision {
+        let mut allowed = false;
+        let mut asked = false;
+        for rule in &self.rules {
+            if rule.kind.is_some_and(|k| k != kind) {
+                continue;
+            }
+            match rule.decision {
+                Decision::Deny => return Decision::Deny,
+                Decision::Ask => asked = true,
+                Decision::Allow => allowed = true,
+            }
+        }
+        if asked {
+            Decision::Ask
+        } else if allowed {
+            Decision::Allow
+        } else {
+            Decision::Deny
+        }
+    }
+}
+
+pub const DENIAL_LIMIT: u32 = 3;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DenialTracker {
+    counts: HashMap<(Kind, String), u32>,
+}
+
+impl DenialTracker {
+    fn key(call: &Call) -> (Kind, String) {
+        let target = match &call.input {
+            ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) => s.clone(),
+            ToolInput::Edit(e) => e.file_path.clone(),
+            ToolInput::Write(c) => c.file_path.clone(),
+            ToolInput::Shell(s) => s.command.clone(),
+        };
+        (call.kind(), target)
+    }
+
+    pub fn blocked(&self, call: &Call) -> bool {
+        self.counts
+            .get(&Self::key(call))
+            .is_some_and(|count| *count >= DENIAL_LIMIT)
+    }
+
+    pub fn record(&mut self, call: &Call) {
+        let count = self.counts.entry(Self::key(call)).or_insert(0);
+        *count = (*count).saturating_add(1).min(DENIAL_LIMIT);
+    }
+
+    pub fn reset(&mut self, call: &Call) {
+        self.counts.remove(&Self::key(call));
+    }
+}
 
 pub fn registry(
     options: &[String],
@@ -50,7 +143,8 @@ pub fn registry(
         None
     };
     let mut target = None;
-    let files = match (root, project, editable, names.is_empty()) {
+    let has_names = !names.is_empty();
+    let files = match (root, project, editable, !has_names) {
         (Some(dir), false, Some(name), true) => {
             let t = Target::new(dir, name)?;
             let mut files = files::Files::new();
@@ -68,6 +162,44 @@ pub fn registry(
         (Some(_), false, None, true) if trust || shell => files::Files::new(),
         _ => return Err(USAGE),
     };
+    let mut rules = Vec::new();
+    if project {
+        for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
+            rules.push(Rule {
+                kind: Some(kind),
+                decision: Decision::Allow,
+            });
+        }
+    }
+    if has_names {
+        rules.push(Rule {
+            kind: Some(Kind::Read),
+            decision: Decision::Allow,
+        });
+    }
+    if let Some(t) = &target {
+        if files.contains_key(&t.name) {
+            rules.push(Rule {
+                kind: Some(Kind::Read),
+                decision: Decision::Allow,
+            });
+            rules.push(Rule {
+                kind: Some(Kind::Edit),
+                decision: Decision::Ask,
+            });
+        } else {
+            rules.push(Rule {
+                kind: Some(Kind::Write),
+                decision: Decision::Ask,
+            });
+        }
+    }
+    if shell_root.is_some() {
+        rules.push(Rule {
+            kind: Some(Kind::Shell),
+            decision: Decision::Ask,
+        });
+    }
     Ok(Registry {
         instructions,
         files,
@@ -76,5 +208,176 @@ pub fn registry(
         target,
         shell: shell_root,
         read_first: false,
+        policy: Policy::new(rules),
+        denials: DenialTracker::default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(kind: Option<Kind>, decision: Decision) -> Rule {
+        Rule { kind, decision }
+    }
+
+    #[test]
+    fn policy_uses_deny_over_ask_over_allow_and_defaults_to_deny() {
+        let allow = rule(Some(Kind::Read), Decision::Allow);
+        let ask = rule(Some(Kind::Read), Decision::Ask);
+        let deny = rule(Some(Kind::Read), Decision::Deny);
+        assert_eq!(Policy::default().decide(Kind::Read), Decision::Deny);
+        assert_eq!(Policy::new(vec![allow]).decide(Kind::Read), Decision::Allow);
+        assert_eq!(Policy::new(vec![allow]).decide(Kind::Grep), Decision::Deny);
+        assert_eq!(
+            Policy::new(vec![allow, ask]).decide(Kind::Read),
+            Decision::Ask
+        );
+        assert_eq!(
+            Policy::new(vec![allow, deny]).decide(Kind::Read),
+            Decision::Deny
+        );
+        assert_eq!(
+            Policy::new(vec![ask, deny]).decide(Kind::Read),
+            Decision::Deny
+        );
+        assert_eq!(
+            Policy::new(vec![rule(None, Decision::Ask), allow]).decide(Kind::Read),
+            Decision::Ask
+        );
+        assert_eq!(
+            Policy::new(vec![rule(None, Decision::Deny), allow]).decide(Kind::Read),
+            Decision::Deny
+        );
+    }
+
+    #[test]
+    fn cli_flags_translate_to_allow_ask_and_deny() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let flags = |parts: &[&str]| -> Vec<String> {
+            parts
+                .iter()
+                .map(|s| {
+                    if *s == "ROOT" {
+                        root.clone()
+                    } else {
+                        s.to_string()
+                    }
+                })
+                .collect()
+        };
+
+        let reg = registry(&[], &|| false).unwrap();
+        for kind in [
+            Kind::Read,
+            Kind::Glob,
+            Kind::Grep,
+            Kind::Edit,
+            Kind::Write,
+            Kind::Shell,
+        ] {
+            assert_eq!(reg.decision(kind), Decision::Deny);
+        }
+
+        let reg = registry(
+            &flags(&["--root", "ROOT", "--allow-read", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.decision(Kind::Read), Decision::Allow);
+        for kind in [Kind::Glob, Kind::Grep, Kind::Edit, Kind::Write, Kind::Shell] {
+            assert_eq!(reg.decision(kind), Decision::Deny);
+        }
+
+        let reg = registry(&flags(&["--root", "ROOT", "--share-project"]), &|| false).unwrap();
+        for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
+            assert_eq!(reg.decision(kind), Decision::Allow);
+        }
+        for kind in [Kind::Edit, Kind::Write, Kind::Shell] {
+            assert_eq!(reg.decision(kind), Decision::Deny);
+        }
+
+        let reg = registry(
+            &flags(&["--root", "ROOT", "--allow-edit", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.decision(Kind::Read), Decision::Allow);
+        assert_eq!(reg.decision(Kind::Edit), Decision::Ask);
+        assert_eq!(reg.decision(Kind::Write), Decision::Deny);
+        assert_eq!(reg.decision(Kind::Shell), Decision::Deny);
+
+        let reg = registry(
+            &flags(&["--root", "ROOT", "--allow-edit", "new.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.decision(Kind::Write), Decision::Ask);
+        assert_eq!(reg.decision(Kind::Read), Decision::Deny);
+        assert_eq!(reg.decision(Kind::Edit), Decision::Deny);
+
+        let reg = registry(&flags(&["--root", "ROOT", "--allow-shell"]), &|| false).unwrap();
+        assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
+        assert_eq!(reg.decision(Kind::Read), Decision::Deny);
+
+        std::fs::write(dir.join("RCC.md"), "project note").unwrap();
+        let reg = registry(
+            &flags(&["--root", "ROOT", "--trust-rcc", "--allow-shell"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
+        assert_eq!(reg.decision(Kind::Read), Decision::Deny);
+        assert_eq!(reg.instructions.as_deref(), Some("project note"));
+    }
+
+    #[test]
+    fn denial_tracker_keys_by_tool_and_target_and_resets() {
+        let mut tracker = DenialTracker::default();
+        let call = |id: &str, input: ToolInput| Call {
+            id: id.into(),
+            input,
+        };
+        let a1 = call("1", ToolInput::Read("a.txt".into()));
+        let a2 = call("2", ToolInput::Read("a.txt".into()));
+        let b = call("3", ToolInput::Read("b.txt".into()));
+        let shell = call(
+            "4",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo hi".into(),
+                timeout_ms: None,
+            }),
+        );
+        let shell_other_timeout = call(
+            "5",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo hi".into(),
+                timeout_ms: Some(1000),
+            }),
+        );
+        let shell_other_command = call(
+            "6",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo bye".into(),
+                timeout_ms: None,
+            }),
+        );
+        for _ in 0..(DENIAL_LIMIT - 1) {
+            tracker.record(&a1);
+        }
+        assert!(!tracker.blocked(&a2));
+        tracker.record(&a2);
+        assert!(tracker.blocked(&a1));
+        assert!(!tracker.blocked(&b));
+        tracker.reset(&a1);
+        assert!(!tracker.blocked(&a2));
+        for _ in 0..DENIAL_LIMIT {
+            tracker.record(&shell);
+        }
+        assert!(tracker.blocked(&shell_other_timeout));
+        assert!(!tracker.blocked(&shell_other_command));
+    }
 }
