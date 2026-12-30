@@ -121,6 +121,7 @@ pub struct Registry {
     pub trace: bool,
     pub target: Option<Target>,
     pub shell: Option<PathBuf>,
+    pub hooks: crate::hooks::Hooks,
     pub read_first: bool,
     pub policy: Policy,
     pub denials: DenialTracker,

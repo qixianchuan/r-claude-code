@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Hooks v0 · 0.2.5
+
+基线 `1aa8af9`（`0.2.4`）。按 `docs/21` 的 L5 路线新增 `src/hooks.rs`、`tests/hooks.py` 与 `.rcc/hooks.json` 信任加载，增加 `Message::Meta` 与 `try_run` stop_hook 回调；归口 HOOK-01（扩展边界）。
+
+| 专题 | 结论 |
+|---|---|
+|[30 Hooks v0 复核](30-hooks-v0.md)|显式信任与配置校验、Pre 阻断整批不执行、Post 仅告警、Stop meta 重试；Rust 66 + Python 159 = 225 测试通过，LLVM 行覆盖 91.17%|
+
 ## 会话元数据 · 0.2.4
 
 基线 `804565b`（`0.2.3`）。按 `docs/21` 的 L4 路线为 `Pair` 增加向后兼容可选字段（tools / result_summary / compressed）并写入清理与保留策略文档；归口 STORE-01。

@@ -1,4 +1,4 @@
-use crate::{USAGE, edit::Target, files, tools::Registry};
+use crate::{USAGE, edit::Target, files, hooks::Hooks, tools::Registry};
 use rcc::{Call, Kind, ToolInput};
 use std::collections::HashMap;
 use std::path::Path;
@@ -101,6 +101,7 @@ pub fn registry(
     let mut root = None;
     let mut trust = false;
     let mut editable = None;
+    let mut hooks_dir = None;
     let mut names = Vec::new();
     let (mut project, mut trace, mut shell) = (false, false, false);
     let mut args = options.iter();
@@ -113,6 +114,9 @@ pub fn registry(
             "--allow-shell" if !shell => shell = true,
             "--trace-tools" => trace = true,
             "--trust-rcc" if !trust => trust = true,
+            "--trust-hooks" if hooks_dir.is_none() => {
+                hooks_dir = Some(Path::new(args.next().ok_or(USAGE)?))
+            }
             _ => return Err(USAGE),
         }
     }
@@ -162,6 +166,10 @@ pub fn registry(
         (Some(_), false, None, true) if trust || shell => files::Files::new(),
         _ => return Err(USAGE),
     };
+    let hooks = match hooks_dir {
+        Some(dir) => Hooks::load(dir)?,
+        None => Hooks::empty(),
+    };
     let mut rules = Vec::new();
     if project {
         for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
@@ -207,6 +215,7 @@ pub fn registry(
         trace,
         target,
         shell: shell_root,
+        hooks,
         read_first: false,
         policy: Policy::new(rules),
         denials: DenialTracker::default(),

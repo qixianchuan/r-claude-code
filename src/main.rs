@@ -6,6 +6,7 @@ mod edit;
 mod editor;
 mod events;
 mod files;
+mod hooks;
 mod mcp;
 mod permissions;
 mod provider;
@@ -19,6 +20,7 @@ mod terminal;
 mod tools;
 use rcc::{Call, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
 use std::process::ExitCode;
+use tools::Tool;
 
 fn scripted(history: &[Message]) -> Turn {
     if let Some(Message::Batch(results)) = history.last() {
@@ -128,6 +130,17 @@ fn interruptible<T: Send>(
     })
 }
 
+fn hook_input(call: &Call) -> String {
+    match &call.input {
+        rcc::ToolInput::Read(path) | rcc::ToolInput::Glob(path) | rcc::ToolInput::Grep(path) => {
+            path.clone()
+        }
+        rcc::ToolInput::Edit(edit) => edit.file_path.clone(),
+        rcc::ToolInput::Write(create) => create.file_path.clone(),
+        rcc::ToolInput::Shell(shell) => shell.command.clone(),
+    }
+}
+
 fn ask(
     prompt: &str,
     options: &[String],
@@ -204,7 +217,32 @@ fn ask(
                 events.tool(call, None);
             }
             let mut registry = registry.borrow_mut();
-            let results = if calls
+            let mut blocked: Option<(usize, String)> = None;
+            for (index, call) in calls.iter().enumerate() {
+                if let Err(reason) =
+                    registry
+                        .hooks
+                        .pre_tool_use(call.kind().name(), &hook_input(call), &stop)
+                {
+                    blocked = Some((index, reason));
+                    break;
+                }
+            }
+            let results = if let Some((blocked_index, reason)) = &blocked {
+                calls
+                    .iter()
+                    .enumerate()
+                    .map(|(index, _)| {
+                        if index == *blocked_index {
+                            Outcome::Failed(format!("Hook blocked: {reason}"))
+                        } else {
+                            Outcome::Failed(format!(
+                                "Hook blocked: batch skipped after another call's PreToolUse hook blocked: {reason}"
+                            ))
+                        }
+                    })
+                    .collect()
+            } else if calls
                 .iter()
                 .any(|c| matches!(c.kind(), rcc::Kind::Edit | rcc::Kind::Write))
             {
@@ -241,7 +279,33 @@ fn ask(
             for (call, result) in calls.iter().zip(&results) {
                 events.tool(call, Some(result));
             }
+            if blocked.is_none() {
+                for (call, result) in calls.iter().zip(&results) {
+                    let outcome = match result {
+                        Outcome::Content(_) => "ok".to_string(),
+                        Outcome::Failed(message) => format!("failed: {message}"),
+                        Outcome::Cancelled => "cancelled".to_string(),
+                        Outcome::InvalidStop => "invalid_stop".to_string(),
+                        Outcome::BudgetExhausted => "budget_exhausted".to_string(),
+                    };
+                    for warning in registry
+                        .hooks
+                        .post_tool_use(call.kind().name(), &outcome, &stop)
+                    {
+                        eprintln!("Hook warning: {warning}");
+                    }
+                }
+            }
             results
+        },
+        |answer| {
+            let registry = registry.borrow();
+            let hooks = &registry.hooks;
+            match interruptible(runtime, live, &stop, || hooks.stop(answer, &stop)) {
+                Some(Ok(())) => Ok(()),
+                Some(Err(reason)) => Err(reason),
+                None => Err("cancelled".to_string()),
+            }
         },
         || stop.load(Ordering::Relaxed),
     );
@@ -283,9 +347,10 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
-       rcc chat [--trust-skills DIR]    (enable project skills for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE | --allow-shell]]
+       rcc chat [--trust-skills DIR] [--trust-hooks DIR]    (enable project skills/hooks for this chat)
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE | --allow-shell] [--trust-hooks DIR]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
+--trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop, 5s timeout, 32 KiB output cap).
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

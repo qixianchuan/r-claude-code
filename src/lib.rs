@@ -82,6 +82,8 @@ pub enum Message {
     Batch(Vec<(Call, Outcome)>),
     AnnotatedBatch(Vec<(usize, String)>, Vec<(Call, Outcome)>),
     Answer(String),
+    /// Local hook/system feedback sent to the model without being user input.
+    Meta(String),
 }
 
 pub enum Stop {
@@ -181,6 +183,7 @@ pub fn run(
                 })
                 .collect()
         },
+        |_| Ok(()),
         &cancelled,
     )
 }
@@ -190,6 +193,7 @@ pub fn try_run(
     budget: usize,
     mut model: impl FnMut(&[Message]) -> Result<Turn, Status>,
     mut execute: impl FnMut(&[Call]) -> Vec<Outcome>,
+    mut stop_hook: impl FnMut(&str) -> Result<(), String>,
     cancelled: impl Fn() -> bool,
 ) -> Run {
     let mut history = vec![Message::User(prompt.into())];
@@ -227,8 +231,22 @@ pub fn try_run(
             {
                 break Status::ProtocolError;
             }
-            history.push(Message::Answer(answer));
-            break Status::Complete;
+            match stop_hook(&answer) {
+                Ok(()) => {
+                    history.push(Message::Answer(answer));
+                    break Status::Complete;
+                }
+                Err(reason) => {
+                    if cancelled() {
+                        break Status::Cancelled;
+                    }
+                    history.push(Message::Answer(answer));
+                    history.push(Message::Meta(format!(
+                        "Stop hook blocked the previous answer: {reason}. Continue working or answer again."
+                    )));
+                    continue;
+                }
+            }
         }
 
         let results = if matches!(stop, Stop::End(_)) {

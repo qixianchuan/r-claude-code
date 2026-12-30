@@ -1,0 +1,157 @@
+"""Hooks v0 contracts: explicit trust, Pre fail-closed, Post warnings, Stop meta retry."""
+import json
+import os
+import unittest
+
+import network as mock
+import session
+
+
+class Hooks(unittest.TestCase):
+    def setUp(self):
+        session.Session.setUp(self)
+        self.hook_dir = self.root / '.rcc'
+        self.hook_dir.mkdir()
+
+    def cli(self, *args, text='', code=0, cwd=None):
+        return session.Session.cli(self, *args, text=text, code=code, cwd=cwd)
+
+    def script(self, name, windows, unix):
+        if os.name == 'nt':
+            path = self.root / f'{name}.cmd'
+            path.write_text(windows, encoding='ascii')
+            return path.name
+        path = self.root / f'{name}.sh'
+        path.write_text(unix, encoding='utf-8')
+        return f'sh {path.name}'
+
+    def hooks(self, config):
+        (self.hook_dir / 'hooks.json').write_text(json.dumps(config), encoding='utf-8')
+
+    def test_pre_block_requires_trust_and_skips_tool(self):
+        (self.root / 'a.txt').write_text('secret-value')
+        block = self.script(
+            'block',
+            '@echo off\r\necho {"decision":"block","reason":"no-read"}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"no-read\"}\\n'\n",
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': block}]})
+
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, err = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1]['content'], 'Hook blocked: no-read')
+        self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
+
+        self.server.requests.clear()
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, err = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m for m in body['messages'] if m['role'] == 'tool']
+        self.assertIn('secret-value', results[-1]['content'])
+
+    def test_pre_block_closes_whole_batch(self):
+        (self.root / 'a.txt').write_text('secret-a')
+        (self.root / 'b.txt').write_text('secret-b')
+        block = self.script(
+            'block',
+            '@echo off\r\necho {"decision":"block","reason":"no-read"}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"no-read\"}\\n'\n",
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': block}]})
+        calls = [
+            {'index': 0, 'id': 'c1', 'function': {'name': 'Read', 'arguments': json.dumps({'file_path': 'a.txt'})}},
+            {'index': 1, 'id': 'c2', 'function': {'name': 'Read', 'arguments': json.dumps({'file_path': 'b.txt'})}},
+        ]
+        self.server.responses.insert(0, (200, mock.event({'tool_calls': calls}, 'tool_calls') + mock.DONE))
+        out, _ = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--allow-read', 'b.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[0], 'Hook blocked: no-read')
+        self.assertIn('batch skipped', results[1])
+        self.assertNotIn('secret-a', json.dumps(body, ensure_ascii=False))
+        self.assertNotIn('secret-b', json.dumps(body, ensure_ascii=False))
+
+    def test_chat_accepts_trust_hooks(self):
+        (self.root / 'a.txt').write_text('secret-value')
+        block = self.script(
+            'block',
+            '@echo off\r\necho {"decision":"block","reason":"chat-no-read"}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"chat-no-read\"}\\n'\n",
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': block}]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli('chat', '--trust-hooks', '.', '--root', '.', '--allow-read', 'a.txt', text='read\n')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'Hook blocked: chat-no-read')
+
+    def test_pre_nonzero_fails_closed(self):
+        (self.root / 'a.txt').write_text('secret-value')
+        fail = self.script(
+            'fail',
+            '@echo off\r\necho bad 1>&2\r\nexit /b 1\r\n',
+            '#!/bin/sh\necho bad >&2\nexit 1\n',
+        )
+        self.hooks({'PreToolUse': [{'matcher': 'Read', 'command': fail}]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m for m in body['messages'] if m['role'] == 'tool']
+        self.assertIn('Hook blocked: exit 1', results[-1]['content'])
+        self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
+
+    def test_post_only_warns(self):
+        (self.root / 'a.txt').write_text('visible')
+        warn = self.script(
+            'warn',
+            '@echo off\r\necho {"warning":"post-check"}\r\n',
+            "#!/bin/sh\nprintf '{\"warning\":\"post-check\"}\\n'\n",
+        )
+        self.hooks({'PostToolUse': [{'matcher': 'Read', 'command': warn}]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, err = self.cli('-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Hook warning: PostToolUse hook for Read: post-check', err)
+        body = self.server.requests[1][2]
+        results = [m for m in body['messages'] if m['role'] == 'tool']
+        self.assertIn('visible', results[-1]['content'])
+
+    def test_stop_block_adds_meta_and_continues(self):
+        stop = self.script(
+            'stop',
+            '@echo off\r\nif exist stop.once exit /b 0\r\necho x> stop.once\r\necho {"decision":"block","reason":"keep going"}\r\n',
+            "#!/bin/sh\nif [ -f stop.once ]; then exit 0; fi\ntouch stop.once\nprintf '{\"decision\":\"block\",\"reason\":\"keep going\"}\\n'\n",
+        )
+        self.hooks({'Stop': [{'command': stop}]})
+        out, _ = self.cli('-p', 'hi', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        self.assertEqual(len(self.server.requests), 2)
+        messages = self.server.requests[1][2]['messages']
+        self.assertEqual([m['role'] for m in messages], ['user', 'assistant', 'user'])
+        self.assertEqual(messages[1]['content'], '蓝色')
+        self.assertIn('[rcc-hook] Stop hook blocked', messages[2]['content'])
+        self.assertIn('keep going', messages[2]['content'])
+        self.assertTrue((self.root / 'stop.once').exists())
+
+    def test_invalid_trusted_hooks_rejected(self):
+        (self.hook_dir / 'hooks.json').write_text('{bad', encoding='utf-8')
+        _, err = self.cli('-p', 'hi', '--trust-hooks', '.', code=2)
+        self.assertIn('hooks.json', err)
+        _, err = self.cli('chat', '--trust-hooks', '.', code=2)
+        self.assertIn('hooks.json', err)
+        self.assertFalse(self.server.requests)
+
+    def test_duplicate_trust_flag_rejected(self):
+        self.hooks({})
+        self.cli('chat', '--trust-hooks', '.', '--trust-hooks', '.', code=2)
+
+
+if __name__ == '__main__':
+    unittest.main()

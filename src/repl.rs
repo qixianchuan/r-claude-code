@@ -113,6 +113,15 @@ pub fn start(args: &[String]) -> Result<u8> {
                 options.push(flag.clone());
                 options.push(args.next().ok_or(USAGE)?.clone());
             }
+            "--trust-hooks" if !options.iter().any(|s| s == "--trust-hooks") => {
+                let path = std::path::Path::new(args.next().ok_or(USAGE)?);
+                if !path.is_dir() {
+                    return Err("Invalid hooks directory");
+                }
+                crate::hooks::Hooks::load(path)?;
+                options.push("--trust-hooks".into());
+                options.push(path.to_string_lossy().into_owned());
+            }
             "--trace-tools" | "--share-project" | "--trust-rcc" | "--allow-shell" => {
                 options.push(flag.clone())
             }

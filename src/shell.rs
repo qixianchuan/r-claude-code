@@ -130,10 +130,24 @@ pub fn run(
     timeout_ms: u64,
     stop_flag: &AtomicBool,
 ) -> Result<Output, Error> {
+    run_with_env(root, command_text, timeout_ms, stop_flag, &[])
+}
+
+/// Same bounded foreground execution with extra per-child environment variables.
+pub fn run_with_env(
+    root: &Path,
+    command_text: &str,
+    timeout_ms: u64,
+    stop_flag: &AtomicBool,
+    envs: &[(&str, &str)],
+) -> Result<Output, Error> {
     if stop_flag.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
     let mut command = build_command(command_text);
+    for (key, value) in envs {
+        command.env(key, value);
+    }
     command
         .current_dir(root)
         .stdin(Stdio::null())

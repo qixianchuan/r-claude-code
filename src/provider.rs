@@ -58,6 +58,9 @@ impl ChatProvider for Provider {
             match msg {
                 Message::User(text) => messages.push(json!({"role":"user","content":text})),
                 Message::Answer(text) => messages.push(json!({"role":"assistant","content":text})),
+                Message::Meta(text) => {
+                    messages.push(json!({"role":"user","content":format!("[rcc-hook] {text}")}))
+                }
                 Message::Batch(items) | Message::AnnotatedBatch(_, items) => {
                     let calls: Vec<_> = items
                         .iter()
