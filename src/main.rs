@@ -1,5 +1,6 @@
 mod files;
 mod provider;
+mod search;
 mod stream;
 use rcc::{Message, Outcome, Read, Run, Status, Stop, Turn, run, try_run};
 use std::process::ExitCode;
@@ -90,7 +91,14 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     ))
 }
 
-const USAGE: &str = "Usage: rcc demo | rcc -p PROMPT [--root DIR --allow-read FILE ...]";
+const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR | rcc -p PROMPT [--root DIR --allow-read FILE ...]";
+fn print_safe(text: &str) {
+    let safe: String = text
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect();
+    println!("{safe}");
+}
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os()
         .skip(1)
@@ -109,6 +117,23 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd, pattern, flag, root]
+            if matches!(cmd.as_str(), "glob" | "grep") && flag == "--root" =>
+        {
+            match files::project(root.as_ref())
+                .map_err(String::from)
+                .and_then(|files| search::search(&files, cmd == "glob", pattern))
+            {
+                Ok(text) => {
+                    print_safe(&text);
+                    return ExitCode::SUCCESS;
+                }
+                Err(error) => {
+                    eprintln!("{error}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
         [flag, prompt, options @ ..] if flag == "-p" && !prompt.trim().is_empty() => {
             match online(prompt, options) {
                 Ok(run) => run,
