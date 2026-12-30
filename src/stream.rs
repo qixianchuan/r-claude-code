@@ -55,7 +55,11 @@ pub struct Stream {
 }
 
 impl Stream {
-    pub fn push(&mut self, bytes: &[u8]) -> Result<Option<Turn>, Status> {
+    pub fn push(
+        &mut self,
+        bytes: &[u8],
+        emit: &mut dyn FnMut(&str),
+    ) -> Result<Option<Turn>, Status> {
         use Status::ProtocolError;
         for &b in bytes {
             self.bytes += 1;
@@ -84,7 +88,7 @@ impl Stream {
                 }
                 let chunk: Chunk = serde_json::from_slice(&self.data).map_err(|_| ProtocolError)?;
                 self.data.clear();
-                self.merge(chunk)?;
+                self.merge(chunk, emit)?;
             } else {
                 let line = if self.bytes == self.line.len() + 1 {
                     self.line
@@ -104,7 +108,7 @@ impl Stream {
         Ok(None)
     }
 
-    fn merge(&mut self, mut chunk: Chunk) -> Result<(), Status> {
+    fn merge(&mut self, mut chunk: Chunk, emit: &mut dyn FnMut(&str)) -> Result<(), Status> {
         use Status::ProtocolError;
         if let Some(total) = chunk.usage.and_then(|u| u.total_tokens) {
             self.tokens = Some(total);
@@ -117,6 +121,7 @@ impl Stream {
         }
         self.finish = choice.finish_reason;
         if let Some(text) = choice.delta.content {
+            emit(&text);
             self.text.push_str(&text);
         }
         for f in choice.delta.tool_calls.into_iter().flatten() {
@@ -192,7 +197,11 @@ data: [DONE]
                 let turn = bytes
                     .as_bytes()
                     .chunks(size)
-                    .find_map(|piece| stream.push(piece).unwrap())
+                    .find_map(|piece| {
+                        stream
+                            .push(piece, &mut |_| panic!("tool args leaked"))
+                            .unwrap()
+                    })
                     .unwrap();
                 assert_eq!(
                     turn.calls,

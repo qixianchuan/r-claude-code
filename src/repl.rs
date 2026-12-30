@@ -55,12 +55,18 @@ pub fn start(args: &[String]) -> Result<()> {
         args.next();
     }
     let mut save = true;
+    let mut live = crate::editor::supported();
+    let mut plain = false;
     let mut resume = None;
     let mut budget = 8192;
     let mut options = vec![];
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--no-save" => save = false,
+            "--plain" => {
+                live = false;
+                plain = true;
+            }
             "--resume" if resume.is_none() => {
                 resume = Some(args.next_if(|id| !id.starts_with('-')).map(String::as_str))
             }
@@ -90,7 +96,21 @@ pub fn start(args: &[String]) -> Result<()> {
     if io::stdin().is_terminal() {
         eprintln!("rcc · /help");
     }
-    while let Some(question) = input()? {
+    loop {
+        let line = if live {
+            crate::terminal::status(&current, &options, budget);
+            match crate::editor::input(&current.pairs) {
+                Ok(line) => line,
+                Err(_) => {
+                    live = false;
+                    eprintln!("Enhanced terminal unavailable; plain mode");
+                    input()?
+                }
+            }
+        } else {
+            input()?
+        };
+        let Some(question) = line else { break };
         let trimmed = question.trim();
         if trimmed.is_empty() {
             continue;
@@ -100,7 +120,7 @@ pub fn start(args: &[String]) -> Result<()> {
             match words.as_slice() {
                 ["/exit"] => break,
                 ["/help"] => println!(
-                    "{HELP}\n/doctor  Check local configuration without contacting the model"
+                    "{HELP}\n/doctor  Check local configuration without contacting the model\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
                 ["/doctor"] => {
                     crate::config::doctor();
@@ -161,10 +181,14 @@ pub fn start(args: &[String]) -> Result<()> {
         if past.len() < current.pairs.len() {
             eprintln!("History shortened: {} complete pairs sent", past.len());
         }
-        let run = ask(&question, &options, &provider, past, Some(&mut usage))?;
+        let run = ask(&question, &options, &provider, past, Some(&mut usage), live)?;
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {
-                crate::terminal::answer(&answer);
+                if plain {
+                    print_safe(&answer);
+                } else if !live {
+                    crate::terminal::answer(&answer);
+                }
                 current.remember(question, answer, usage, save, provider.identity())?;
             }
             (status, _) => eprintln!("{status}; turn not saved"),

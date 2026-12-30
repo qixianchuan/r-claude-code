@@ -194,7 +194,9 @@ impl Plan {
         eprintln!(
             "{action} {}\n{}",
             visible(&self.target.name),
-            visible(&diff.unified_diff().header("before", "after").to_string())
+            crate::terminal::diff(&visible(
+                &diff.unified_diff().header("before", "after").to_string()
+            ))
         );
         Ok(())
     }

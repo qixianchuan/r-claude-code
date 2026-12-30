@@ -296,6 +296,18 @@ class Contracts(unittest.TestCase):
         p=subprocess.run([BIN,'--no-save'],env=self.env,input=b'hello\n',capture_output=True,timeout=5)
         self.assertEqual(p.stdout,(answer+'\n').encode())
 
+    def test_plain_chat_fallback(self):
+        self.server.responses=[(200,event(dict(content='一'),None)+event(dict(content='二'),'stop')+DONE)]
+        p=subprocess.run([BIN,'chat','--plain','--no-save'],env=self.env,input=b'hello\n/exit\n',capture_output=True,timeout=6,check=True)
+        self.assertEqual(p.stdout,'一二\n'.encode())
+        self.assertNotIn(b'\x1b',p.stderr)
+
+    def test_no_preview_in_pipe(self):
+        self.server.responses=[(200,event(dict(content='unfinished'),None))]
+        p=subprocess.run([BIN,'--no-save'],env=self.env,input=b'hello\n/exit\n',capture_output=True,timeout=6,check=True)
+        self.assertEqual(p.stdout,b'')
+        self.assertIn(b'not saved',p.stderr)
+
     def test_a08_cancel(self):
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:

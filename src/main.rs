@@ -1,5 +1,6 @@
 mod config;
 mod edit;
+mod editor;
 mod files;
 mod permissions;
 mod provider;
@@ -51,7 +52,7 @@ fn demo() -> Run {
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     let provider = provider::Provider::from_env()?;
-    ask(prompt, options, &provider, &[], None)
+    ask(prompt, options, &provider, &[], None, false)
 }
 
 fn ask(
@@ -60,6 +61,7 @@ fn ask(
     provider: &impl provider::ChatProvider,
     past: &[session::Pair],
     mut usage: Option<&mut session::Usage>,
+    live: bool,
 ) -> Result<Run, &'static str> {
     let registry = std::cell::RefCell::new(permissions::registry(options)?);
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -72,24 +74,62 @@ fn ask(
         8,
         |history| {
             let registry = registry.borrow();
-            runtime.block_on(async {
+            let raw = live
+                .then(editor::Raw::enter)
+                .transpose()
+                .map_err(|_| Status::RequestFailed)?;
+            let mut output = terminal::Live::default();
+            let mut emit = |s: &str| {
+                if live {
+                    output.push(s)
+                }
+            };
+            let result=runtime.block_on(async {
                 tokio::select! {
                     biased;
+                    _=editor::cancel(),if raw.is_some()=>Err(Status::Cancelled),
                     signal = &mut interrupt => match signal {
                         Ok(()) => Err(Status::Cancelled),
                         Err(_) => Err(Status::RequestFailed),
                     },
-                    result = provider.request(history,&registry,past,usage.as_deref_mut()) => result,
+                    result = provider.request(history,&registry,past,usage.as_deref_mut(),&mut emit) => result,
                 }
-            })
+            });
+            drop(raw);
+            if live {
+                output.finish(result.is_err());
+            }
+            result
         },
-        |calls| registry.borrow_mut().batch(calls),
+        |calls| {
+            use tools::Tool;
+            if live {
+                for call in calls {
+                    eprintln!("  · {}", call.tool.name());
+                }
+            }
+            let results = registry.borrow_mut().batch(calls);
+            if live {
+                for (call, result) in calls.iter().zip(&results) {
+                    eprintln!(
+                        "  {} {}",
+                        if matches!(result, Outcome::Content(_)) {
+                            "✓"
+                        } else {
+                            "!"
+                        },
+                        call.tool.name()
+                    );
+                }
+            }
+            results
+        },
         || false,
     ))
 }
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
-       rcc [chat] [--resume [ID] | --no-save] [--history-budget N] [file options]
+       rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
        rcc sessions | rcc --resume [ID] | rcc doctor
        rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project | --allow-edit FILE)]
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
@@ -113,10 +153,12 @@ fn main() -> ExitCode {
         eprintln!("Invalid argument");
         return ExitCode::from(2);
     };
-    if args
-        .first()
-        .is_none_or(|cmd| matches!(cmd.as_str(), "chat" | "--resume" | "sessions" | "--no-save"))
-    {
+    if args.first().is_none_or(|cmd| {
+        matches!(
+            cmd.as_str(),
+            "chat" | "--resume" | "sessions" | "--no-save" | "--plain"
+        )
+    }) {
         return match repl::start(&args) {
             Ok(()) => ExitCode::SUCCESS,
             Err(msg) => {

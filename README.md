@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.1.0-rc.5**。支持交互式多轮对话、会话恢复、Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.1**。交互终端现支持流式预览、输入编辑、会话恢复、Read、Glob、Grep、Edit、Write。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -36,7 +36,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 先运行 `rcc doctor`（本地构建使用 `.\target\release\rcc.exe doctor`）。自检只检查目录存在与配置格式，不联网、不打印密钥或服务地址，不验证账号可用性。退出码 2 表示存在配置或目录问题。交互中也可以使用 `/doctor`。
 
-通过环境安全注入 `OPENAI_API_KEY`，设置 `OPENAI_MODEL` 为服务支持的模型 ID。`OPENAI_BASE_URL` 默认为 `https://api.openai.com/v1`，程序追加 `/chat/completions`。可指定可信 HTTPS 地址或本机回环 IP 的 HTTP 地址。客户端不跟随重定向、不读取系统代理。只支持单选 SSE，要求 `finish_reason` 和 `[DONE]`；完整校验后一次打印答案。
+通过环境安全注入 `OPENAI_API_KEY`，设置 `OPENAI_MODEL` 为服务支持的模型 ID。`OPENAI_BASE_URL` 默认为 `https://api.openai.com/v1`，程序追加 `/chat/completions`。可指定可信 HTTPS 地址或本机回环 IP 的 HTTP 地址。客户端不跟随重定向、不读取系统代理。只支持单选 SSE，要求 `finish_reason` 和 `[DONE]`；`-p` 与管道输出在完整校验后一次打印答案。
 
 ```powershell
 .\target\release\rcc.exe -p "解释 Rust 中的所有权"
@@ -46,6 +46,19 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 **数据边界**：问题与授权的相对文件名会发送给所配置的服务，工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据。不传文件参数时不提供工具。可重复 `--allow-read`，最多 8 个 UTF-8 文件，每个不超过 64 KiB。启动时读取快照，拒绝父路径、子目录链接和 Windows 重解析点。请选择稳定可信的根目录，避免授权期间并发替换路径。
 
 ## 连续对话与恢复
+
+交互式 `rcc chat` 在标准输入、输出和错误流均接入支持的终端时自动启用内联编辑，保留系统滚动历史。`rcc chat --plain` 使用原有逐行输入和完整答案输出。终端太窄、重定向或 `TERM=dumb` 时自动降级。
+
+|按键|操作|
+|---|---|
+|← →、Home、End、Backspace、Delete|按字素移动或删除；长行横向滚动，换行显示为 ↵|
+|↑ ↓|浏览本会话已完成的问题，返回末尾恢复草稿|
+|Tab|补全 `/` 命令，多个匹配时列出候选|
+|F2|切换多行粘贴模式。Windows 请先按 F2，看到 `paste>` 再粘贴；再按 F2 返回，检查后按 Enter 提交|
+|Esc / Ctrl+C|输入时清空草稿；等待模型时取消当次请求。同步工具和审批不在此范围内|
+|Ctrl+D|输入为空时退出|
+
+交互预览按 SSE 文本片段刷新，可能出现工具轮说明。中断前已显示的内容不会撤回，未完成回答不写入会话。状态行显示模型、文件授权模式、当前可携带问答数和服务上报的累计 token；工具进度只显示名称与状态。代码围栏提供基础关键字高亮，Diff 标色。详见[终端设计和验证](docs/13-terminal.md)。
 
 配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式。新会话首次成功后显示 `Session: s-...`。
 

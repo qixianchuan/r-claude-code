@@ -15,6 +15,7 @@ pub trait ChatProvider {
         registry: &Registry,
         past: &[crate::session::Pair],
         usage: Option<&mut crate::session::Usage>,
+        emit: &mut dyn FnMut(&str),
     ) -> Result<Turn, Status>;
 }
 
@@ -47,6 +48,7 @@ impl ChatProvider for Provider {
         registry: &Registry,
         past: &[crate::session::Pair],
         usage: Option<&mut crate::session::Usage>,
+        emit: &mut dyn FnMut(&str),
     ) -> Result<Turn, Status> {
         let mut messages = vec![];
         for pair in past {
@@ -103,7 +105,7 @@ impl ChatProvider for Provider {
         }
         let mut stream = Stream::default();
         while let Some(bytes) = response.chunk().await.map_err(transport_error)? {
-            if let Some(turn) = stream.push(&bytes)? {
+            if let Some(turn) = stream.push(&bytes, emit)? {
                 if let Some(counter) = usage {
                     counter.record(stream.tokens);
                 }
