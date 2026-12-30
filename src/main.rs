@@ -140,6 +140,7 @@ fn hook_input(call: &Call) -> String {
         rcc::ToolInput::Write(create) => create.file_path.clone(),
         rcc::ToolInput::Shell(shell) => shell.command.clone(),
         rcc::ToolInput::Subagent(prompt) => prompt.clone(),
+        rcc::ToolInput::Mcp { name, arguments } => format!("{name} {arguments}"),
     }
 }
 
@@ -244,6 +245,38 @@ fn ask(
                         }
                     })
                     .collect()
+            } else if calls.iter().any(|c| c.kind() == rcc::Kind::Mcp) {
+                if calls.len() != 1 || calls[0].kind() != rcc::Kind::Mcp {
+                    return calls
+                        .iter()
+                        .map(|_| Outcome::Failed("Submit MCP call alone".into()))
+                        .collect();
+                }
+                let call = &calls[0];
+                let outcome = match registry.precheck(call) {
+                    Err(outcome) => outcome,
+                    Ok(()) => match registry.prepare_mcp(calls) {
+                        Err(e) if e == crate::approval::CANCELLED => Outcome::Cancelled,
+                        Err(e) => Outcome::Failed(e.into()),
+                        Ok(()) => {
+                            let rcc::ToolInput::Mcp { name, arguments } = &call.input else {
+                                return vec![Outcome::Failed("Requires approval".into())];
+                            };
+                            match registry.mcp.call(runtime, name, arguments, live, &stop) {
+                                Ok(text) => Outcome::Content(text),
+                                Err(crate::mcp::CallFailure::Cancelled) => Outcome::Cancelled,
+                                Err(crate::mcp::CallFailure::Timeout) => {
+                                    Outcome::Failed("MCP request timed out".into())
+                                }
+                                Err(crate::mcp::CallFailure::Failed(message)) => {
+                                    Outcome::Failed(message)
+                                }
+                            }
+                        }
+                    },
+                };
+                registry.finish(call, &outcome);
+                vec![outcome]
             } else if calls.iter().any(|c| c.kind() == rcc::Kind::Subagent) {
                 if calls.len() != 1 || calls[0].kind() != rcc::Kind::Subagent {
                     return calls
@@ -367,10 +400,11 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR] [--trust-hooks DIR]    (enable project skills/hooks for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--trust-hooks DIR]]
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop, 5s timeout, 32 KiB output cap).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
+--mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

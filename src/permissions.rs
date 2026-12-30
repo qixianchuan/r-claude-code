@@ -75,6 +75,7 @@ impl DenialTracker {
             ToolInput::Write(c) => c.file_path.clone(),
             ToolInput::Shell(s) => s.command.clone(),
             ToolInput::Subagent(prompt) => prompt.clone(),
+            ToolInput::Mcp { name, arguments } => format!("{name}:{arguments}"),
         };
         (call.kind(), target)
     }
@@ -103,6 +104,7 @@ pub fn registry(
     let mut trust = false;
     let mut editable = None;
     let mut hooks_dir = None;
+    let mut mcp_config = None;
     let mut names = Vec::new();
     let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
     let mut args = options.iter();
@@ -119,6 +121,7 @@ pub fn registry(
             "--trust-hooks" if hooks_dir.is_none() => {
                 hooks_dir = Some(Path::new(args.next().ok_or(USAGE)?))
             }
+            "--mcp-config" if mcp_config.is_none() => mcp_config = Some(args.next().ok_or(USAGE)?),
             _ => return Err(USAGE),
         }
     }
@@ -178,6 +181,10 @@ pub fn registry(
         Some(dir) => Hooks::load(dir)?,
         None => Hooks::empty(),
     };
+    let mcp = match mcp_config {
+        Some(path) => crate::mcp::Bridge::load(path).map_err(|e| e.message())?,
+        None => crate::mcp::Bridge::empty(),
+    };
     let mut rules = Vec::new();
     if project {
         for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
@@ -222,6 +229,12 @@ pub fn registry(
             decision: Decision::Allow,
         });
     }
+    if mcp_config.is_some() {
+        rules.push(Rule {
+            kind: Some(Kind::Mcp),
+            decision: Decision::Ask,
+        });
+    }
     Ok(Registry {
         instructions,
         files,
@@ -230,6 +243,7 @@ pub fn registry(
         target,
         shell: shell_root,
         hooks,
+        mcp,
         read_first: false,
         policy: Policy::new(rules),
         denials: DenialTracker::default(),

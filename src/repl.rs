@@ -113,6 +113,10 @@ pub fn start(args: &[String]) -> Result<u8> {
                 options.push(flag.clone());
                 options.push(args.next().ok_or(USAGE)?.clone());
             }
+            "--mcp-config" if !options.iter().any(|s| s == "--mcp-config") => {
+                options.push(flag.clone());
+                options.push(args.next().ok_or(USAGE)?.clone());
+            }
             "--trust-hooks" if !options.iter().any(|s| s == "--trust-hooks") => {
                 let path = std::path::Path::new(args.next().ok_or(USAGE)?);
                 if !path.is_dir() {

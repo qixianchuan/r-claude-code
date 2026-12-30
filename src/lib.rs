@@ -39,6 +39,7 @@ pub enum ToolInput {
     Write(Create),
     Shell(Shell),
     Subagent(String),
+    Mcp { name: String, arguments: String },
 }
 impl Call {
     pub fn kind(&self) -> Kind {
@@ -50,6 +51,7 @@ impl Call {
             ToolInput::Write(_) => Kind::Write,
             ToolInput::Shell(_) => Kind::Shell,
             ToolInput::Subagent(_) => Kind::Subagent,
+            ToolInput::Mcp { .. } => Kind::Mcp,
         }
     }
 }
@@ -63,12 +65,13 @@ pub enum Kind {
     Write,
     Shell,
     Subagent,
+    Mcp,
 }
 impl Kind {
     pub fn side_effecting(self) -> bool {
         matches!(
             self,
-            Self::Edit | Self::Write | Self::Shell | Self::Subagent
+            Self::Edit | Self::Write | Self::Shell | Self::Subagent | Self::Mcp
         )
     }
 }

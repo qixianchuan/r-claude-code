@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## MCP stdio · 0.2.7
+
+基线 `8290520`（`0.2.6`）。按 `docs/21` 的 L7 路线让 `rcc mcp` 支持 stdio，新增 `--mcp-config FILE` 动态注册 `mcp__server__tool`、六位审批、16 KiB 结果预算与超时/取消远端通知；stdio 范围内关闭 MCP-01，剩余面转 MCP-02。
+
+| 专题 | 结论 |
+|---|---|
+|[32 MCP stdio 与动态工具复核](32-mcp-stdio.md)|stdio 传输与外部 schema 校验、动态注册/Ask 审批、结果预算与取消通知；Rust 74 + Python 172 = 246 测试通过，LLVM 行覆盖 90.81%|
+
 ## 只读同步子代理 · 0.2.6
 
 基线 `1342ea6`（`0.2.5`）。按 `docs/21` 的 L6 路线新增 `src/subagent.rs`、`tests/subagent.py`、`Kind::Subagent` / `ToolInput::Subagent` 与 `--allow-subagent`；归口 SUBAGENT-01（扩展边界）。
