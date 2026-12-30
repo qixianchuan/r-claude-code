@@ -3,8 +3,9 @@ use crate::{
     permissions::DenialTracker,
     print_safe,
     session::{self, Session, Usage},
+    tools::Tool,
 };
-use rcc::{Message, Status};
+use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -336,6 +337,34 @@ pub fn start(args: &[String]) -> Result<u8> {
         if !io::stdin().is_terminal() {
             last_exit = run.status.exit_code();
         }
+        let mut tools = Vec::new();
+        let mut outcomes = Vec::new();
+        for message in &run.history {
+            let (Message::Batch(items) | Message::AnnotatedBatch(_, items)) = message else {
+                continue;
+            };
+            for (call, outcome) in items {
+                let name = call.kind().name();
+                if !tools.iter().any(|t: &String| t.as_str() == name) {
+                    tools.push(name.to_string());
+                }
+                let status = match outcome {
+                    Outcome::Content(_) => "ok",
+                    Outcome::Failed(_) => "failed",
+                    Outcome::Cancelled => "cancelled",
+                    Outcome::InvalidStop => "invalid_stop",
+                    Outcome::BudgetExhausted => "budget_exhausted",
+                };
+                if outcomes.len() < 16 {
+                    outcomes.push(format!("{name}:{status}"));
+                }
+            }
+        }
+        let meta = session::PairMeta {
+            tools,
+            result_summary: (!outcomes.is_empty()).then(|| outcomes.join(", ")),
+            compressed: usage.last.excerpts > 0,
+        };
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {
                 if plain {
@@ -343,7 +372,14 @@ pub fn start(args: &[String]) -> Result<u8> {
                 } else if !live {
                     crate::terminal::answer(&answer);
                 }
-                current.remember(question, answer, usage, save, client.provider.identity())?;
+                current.remember_with_meta(
+                    question,
+                    answer,
+                    usage,
+                    save,
+                    client.provider.identity(),
+                    meta,
+                )?;
             }
             (status, _) => eprintln!("{status}; turn not saved"),
         }

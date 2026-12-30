@@ -252,6 +252,18 @@ class Session(unittest.TestCase):
         self.assertIn('second',content)
         self.assertEqual(self.messages()[0],original)
         self.assertEqual(json.loads(self.log().read_bytes().splitlines()[1])['question'],original)
+        pairs=[json.loads(line) for line in self.log().read_bytes().splitlines()[1:]]
+        self.assertTrue(pairs[3]['compressed'])
+        self.assertNotIn('compressed',pairs[4])
+
+    def test_pair_optional_metadata(self):
+        (self.root/'a.txt').write_text('x')
+        self.server.responses=[(200,mock.read('a.txt')+mock.DONE),(200,mock.ANSWER)]
+        self.cli('chat','--root','.','--share-project',text='read a\n/exit\n')
+        pair=json.loads(self.log().read_bytes().splitlines()[1])
+        self.assertEqual(pair['tools'],['Read'])
+        self.assertEqual(pair['result_summary'],'Read:ok')
+        self.assertNotIn('compressed',pair)
 
     def test_context_percent_warning_at_80(self):
         self.env['RCC_CONTEXT_TOKENS']='1024'

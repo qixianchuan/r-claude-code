@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-01 / TERM-01 / SH-01 / PERM-01 / CTX-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核与上下文模板改动见 [22-shell-v0](22-shell-v0.md)、[23-permission-kernel](23-permission-kernel.md)、[24-context-hints-template](24-context-hints-template.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板与会话元数据改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -39,6 +39,7 @@
 - [22-shell-v0.md](22-shell-v0.md) — M4 第一步/L1：Shell v0 授权、审批、超时与进程树清理
 - [23-permission-kernel.md](23-permission-kernel.md) — L2：Allow/Ask/Deny 权限判定内核与连续拒绝计数
 - [24-context-hints-template.md](24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
+- [25-session-metadata.md](25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理保留策略
 
 ## 4. 审查与复核（review/）
 
@@ -53,10 +54,11 @@
 | Shell v0 `0.2.1` | L1 Shell：授权 / 审批 / 超时 / 进程树清理的改前 / 改后复核 | [26-shell-v0.md](review/26-shell-v0.md) |
 | 权限内核 `0.2.2` | L2 权限：Allow/Ask/Deny 规则、flag 翻译、连续拒绝计数的改前 / 改后复核 | [27-permission-kernel.md](review/27-permission-kernel.md) |
 | 上下文模板 `0.2.3` | L3 上下文：百分比提示、七字段本地模板与自适应预算的改前 / 改后复核 | [28-context-hints-template.md](review/28-context-hints-template.md) |
+| 会话元数据 `0.2.4` | L4 Pair 可选字段、空字段省略、旧日志兼容与清理策略的改前 / 改后复核 | [29-session-metadata.md](review/29-session-metadata.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.3` / 210 测试 / LLVM 行覆盖 90.96%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.4` / 212 测试 / LLVM 行覆盖 91.02%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

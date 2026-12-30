@@ -37,6 +37,18 @@ pub struct Pair {
     pub answer: String,
     pub usage: Usage,
     at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compressed: bool,
+}
+#[derive(Default)]
+pub struct PairMeta {
+    pub tools: Vec<String>,
+    pub result_summary: Option<String>,
+    pub compressed: bool,
 }
 impl Pair {
     pub fn cost(&self) -> usize {
@@ -372,6 +384,7 @@ impl Session {
         }
         &self.pairs[start..]
     }
+    #[allow(dead_code)]
     pub fn remember(
         &mut self,
         question: String,
@@ -379,6 +392,17 @@ impl Session {
         usage: Usage,
         save: bool,
         identity: (&str, &str),
+    ) -> Result<()> {
+        self.remember_with_meta(question, answer, usage, save, identity, PairMeta::default())
+    }
+    pub fn remember_with_meta(
+        &mut self,
+        question: String,
+        answer: String,
+        usage: Usage,
+        save: bool,
+        identity: (&str, &str),
+        meta: PairMeta,
     ) -> Result<()> {
         if self.pairs.len() >= MAX_PAIRS {
             return Err(PAIR_LIMIT);
@@ -388,6 +412,9 @@ impl Session {
             answer,
             usage,
             at: now(),
+            tools: meta.tools,
+            result_summary: meta.result_summary,
+            compressed: meta.compressed,
         };
         if save {
             if let Some(log) = &mut self.log {
@@ -484,6 +511,37 @@ mod tests {
             }
             assert_eq!(selected.as_ptr(), s.pairs[omitted..].as_ptr());
         }
+    }
+    #[test]
+    fn pair_optional_metadata_is_backward_compatible() {
+        let old: Pair = serde_json::from_str(
+            r#"{"question":"q","answer":"a","usage":{"tokens":0,"missing":0},"at":1}"#,
+        )
+        .unwrap();
+        assert!(old.tools.is_empty());
+        assert!(old.result_summary.is_none());
+        assert!(!old.compressed);
+        let plain = serde_json::to_string(&old).unwrap();
+        assert!(!plain.contains("tools"));
+        assert!(!plain.contains("result_summary"));
+        assert!(!plain.contains("compressed"));
+        let full = Pair {
+            question: "q".into(),
+            answer: "a".into(),
+            usage: Usage::default(),
+            at: 1,
+            tools: vec!["Read".into(), "Edit".into()],
+            result_summary: Some("Read:ok, Edit:ok".into()),
+            compressed: true,
+        };
+        let json = serde_json::to_string(&full).unwrap();
+        assert!(json.contains(r#""tools":["Read","Edit"]"#));
+        assert!(json.contains(r#""result_summary":"Read:ok, Edit:ok""#));
+        assert!(json.contains(r#""compressed":true"#));
+        let round: Pair = serde_json::from_str(&json).unwrap();
+        assert_eq!(round.tools, full.tools);
+        assert_eq!(round.result_summary, full.result_summary);
+        assert!(round.compressed);
     }
     #[test]
     fn usage_saturates() {

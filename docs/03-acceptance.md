@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.4` Windows x86_64 MSVC：L4 Pair 可选元数据验收。旧 JSONL 行默认空字段可读、空字段序列化省略、`tools`/`result_summary`/`compressed` 端到端写入与压缩标记断言通过；清理与保留策略见 [25](25-session-metadata.md)；Rust 61（50 单测 + 11 离线集成）+ Python 151 = 212。
+
 2026-12-30 · `0.2.3` Windows x86_64 MSVC：L3 上下文预警与结构化压缩模板验收。`/context` 输出 `context_percent` 与 60%/80% 提示，压缩请求使用 Objective / Details / Completed / Active / Blocked / Next Move / Relevant Files 固定模板且不新增模型调用；Rust 60（49 单测 + 11 离线集成）+ Python 150 = 210。边界见 [CTX-01](OPEN-ITEMS.md) 与 [24 · 上下文预警与结构化压缩模板](24-context-hints-template.md)。
 
 2026-12-30 · `0.2.2` Windows x86_64 MSVC：L2 权限判定内核验收。策略优先级（deny > ask > allow、默认 Deny）、CLI flag 翻译矩阵、同工具同目标连续 3 次拒绝后不再弹确认均由 Rust/Python 覆盖；Rust 59（48 单测 + 11 离线集成）+ Python 149 = 208。边界见 [PERM-01](OPEN-ITEMS.md) 与 [23 · 权限判定内核](23-permission-kernel.md)。

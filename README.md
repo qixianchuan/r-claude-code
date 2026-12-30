@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-210%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-90.96%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.2.3-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-212%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-91.02%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.2.4-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -50,13 +50,13 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
 | 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 旧工具输出截短 · 结构化本地摘录压缩（7 字段模板，不调模型）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（需 `--trust-rcc`） |
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`，项目需 `--trust-skills`）· `rmcp 3.17.1` 进程内 MCP 演示（discover / initialize）· 每次调用独立审批 |
-| ✅ **质量纪律** | 210 项测试（Rust 49 单测 + 11 离线集成 + 150 Python）· LLVM 行覆盖 90.96% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 212 项测试（Rust 50 单测 + 11 离线集成 + 151 Python）· LLVM 行覆盖 91.02% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.2.3` | `210` | `6` / `15` | `2` | `90.96%` | `9.15 MB` |
+| `0.2.4` | `212` | `6` / `15` | `2` | `91.02%` | `9.22 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 60 + Python 150） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 61 + Python 151） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -70,7 +70,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.2.3` · 210 项测试（Rust 49 单测 + 11 离线集成 + 150 Python）· LLVM 行覆盖 90.96%（4195/4612）· Windows x86_64 MSVC 本机验收。
+> **项目状态**：`0.2.4` · 212 项测试（Rust 50 单测 + 11 离线集成 + 151 Python）· LLVM 行覆盖 91.02%（4266/4687）· Windows x86_64 MSVC 本机验收。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -84,7 +84,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 从最旧工具输出开始截短 · 结构化本地历史摘录（7 字段模板，不调模型）· `/context` 预算百分比与 60%/80% 提示 · `--history-budget` · `RCC.md`（`--trust-rcc`） |
 | **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · `--allow-shell` 单条前台命令（需 `--root`，与文件模式互斥）· 六位确认码 · Allow/Ask/Deny 判定内核（deny > ask > allow，默认拒绝；同工具同目标连续 3 次拒绝后直接拒绝并提示停止重试）· 提交锁 · 检查点与 `restore` |
 | **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
-| **质量与演进** | 210 项测试 · LLVM 行覆盖 90.96% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）与上下文模板（28 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 212 项测试 · LLVM 行覆盖 91.02% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）与会话元数据（29 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -184,10 +184,10 @@ git clone https://gitee.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 49 + 离线集成 11
+cargo test --locked              # Rust 单测 50 + 离线集成 11
 ```
 
-`rcc --version` 输出 `rcc 0.2.3`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.2.4`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -199,7 +199,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 ### 回归测试与质量脚本
 
-安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（150 项）。
+安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（151 项）。
 
 ```bash
 cargo fmt --check
@@ -381,12 +381,12 @@ $env:RCC_CONTEXT_TOKENS='32768'
 
 同一模型连续提问复用 Tokio 运行时和 HTTP 客户端；切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
 
-- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量。工具结果和授权不单独存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。
+- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量；成功问答可选记录 `tools`（执行过的工具名）、`result_summary`（最多 16 条工具状态）与 `compressed`（末次请求是否使用本地摘录），空字段不写入，旧日志可直接读取。工具参数/结果正文和授权不存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。详见 [25 · 会话元数据与清理策略](docs/25-session-metadata.md)。
 - **恢复**：`--resume [ID]` 选择当前目录最近有效会话或指定 ID；恢复只允许沿用原模型和服务地址，不能附带文件授权；不带 `--no-save` 时可用 `/resume [ID]` 切换。恢复逐行读取，遇到未以换行结尾的尾行时，只查看或取消不会改写原日志；首次追加用同目录临时文件保留有效前缀并写入新记录；检测到日志长度或修改时间变化则停止写入并退出。
 - **上限**：单日志 16 MiB；`--no-save` 内存模式对问答文本与结构大小之和也设 16 MiB；每会话最多 100,000 对完整问答，达到上限后请 `/clear`；旧版本超出条数的日志不会被列出，显式恢复会拒绝并保留原文件。
 - **用量**：OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时设 `RCC_INCLUDE_USAGE=0`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
 
-**隐私**：问答可能包含代码和私密信息；日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
+**隐私**：问答可能包含代码和私密信息；日志与检查点不自动过期、不自动清理，关闭会话后可手动删除对应会话目录中的 `.jsonl` / `.lock` 及检查点文件（保留与清理约定见 [25](docs/25-session-metadata.md)）。
 
 ### 编辑、审批与检查点
 
@@ -578,7 +578,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) | **当前未结事项唯一清单**（CR-008、REL-01/02、FS-01、STORE-01、RUN-01、MCP-01、TERM-01、SH-01、PERM-01、CTX-01） |
 | [docs/QUALITY.md](docs/QUALITY.md) | 质量检查与发布约定（入口脚本、覆盖率门槛、打包） |
 | [docs/03-acceptance.md](docs/03-acceptance.md) | 验收案例（A01–A12）与当前验收结论 |
-| [docs/review/00-index.md](docs/review/00-index.md) | 代码审查与文档轮索引（01–28 专题与复核结论） |
+| [docs/review/00-index.md](docs/review/00-index.md) | 代码审查与文档轮索引（01–29 专题与复核结论） |
 
 **阶段记录与设计层**
 
@@ -594,6 +594,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/22-shell-v0.md](docs/22-shell-v0.md) — M4 第一步/L1：Shell v0 授权、审批、超时与进程树清理
 - [docs/23-permission-kernel.md](docs/23-permission-kernel.md) — L2：Allow/Ask/Deny 权限判定内核与连续拒绝计数
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
+- [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - 阶段记录：[09-search](docs/09-search.md) · [10-edit](docs/10-edit.md) · [11-session](docs/11-session.md) · [12-quality](docs/12-quality.md) · [13-terminal](docs/13-terminal.md) · [14-context](docs/14-context.md) · [15-providers](docs/15-providers.md) · [16-skills](docs/16-skills.md) · [17-reliability](docs/17-reliability.md) · [18-mcp](docs/18-mcp.md)
 
 **三批代码审查（`docs/review/`）**
@@ -608,14 +609,15 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 Shell v0（`0.2.1`）：[26 Shell v0 复核](docs/review/26-shell-v0.md) — 改前风险清单与改后修复记录（Windows 引号 / 取消控制台 / 审批取消映射）。
 权限判定内核（`0.2.2`）：[27 权限判定内核复核](docs/review/27-permission-kernel.md) — 规则优先级、CLI flag 等值翻译、拒绝计数与单入口改前 / 改后复核。
 上下文预警与模板（`0.2.3`）：[28 上下文预警与结构化压缩模板复核](docs/review/28-context-hints-template.md) — 60%/80% 提示、七字段本地摘录模板与自适应预算的改前 / 改后复核。
+会话元数据（`0.2.4`）：[29 Pair 可选元数据复核](docs/review/29-session-metadata.md) — 兼容字段、空字段省略与清理策略的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.2.3（当前）**: L3 上下文预警与结构化压缩：`/context` 预算百分比与 60%/80% 提示（仅提示）；本地压缩摘录改为 Objective / Details / Completed / Active / Blocked / Next Move / Relevant Files 固定模板，自适应 32/16/8/4 token 截取；仍不调模型；边界见 [CTX-01](docs/OPEN-ITEMS.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）
-- **后续**: L4 Pair 可选字段（STORE-01）· L5 Hooks v0 · L6 只读子代理 · L7 MCP stdio · HTTP 服务 · Shell 沙箱/后台任务 · 权限规则文件与路径/命令匹配 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
+- **0.2.4（当前）**: L4 / STORE-01 会话元数据：`Pair` 增加向后兼容可选字段 `tools`（执行工具名）、`result_summary`（最多 16 条工具状态）、`compressed`（末次请求使用本地摘录）；空字段不序列化、旧日志可读；清理与保留策略见 [25](docs/25-session-metadata.md)
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）
+- **后续**: L5 Hooks v0 · L6 只读子代理 · L7 MCP stdio · HTTP 服务 · Shell 沙箱/后台任务 · 权限规则文件与路径/命令匹配 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
 
 ---
 
