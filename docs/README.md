@@ -48,11 +48,11 @@
 | 第二批 `0.2.0-dev.7` | 09 文件提交 · 10 恢复 · 11 取消 · 12 会话压力 · 13 协议 · 14 架构 · 15 变异 · 16 发布 | [09-file-commit.md](review/09-file-commit.md) … [16-release.md](review/16-release.md) |
 | 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [17-context.md](review/17-context.md) … [24-release.md](review/24-release.md) |
 | 文档轮 `0.2.0-dev.9` | README 重构与源码导读的改前 / 改后复核 | [25-doc-round.md](review/25-doc-round.md) |
-| Shell v0 `0.2.0-dev.10` | L1 Shell：授权 / 审批 / 超时 / 进程树清理的改前 / 改后复核 | [26-shell-v0.md](review/26-shell-v0.md) |
+| Shell v0 `0.2.1` | L1 Shell：授权 / 审批 / 超时 / 进程树清理的改前 / 改后复核 | [26-shell-v0.md](review/26-shell-v0.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.0-dev.10` / 202 测试 / LLVM 行覆盖 90.36%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.1` / 202 测试 / LLVM 行覆盖 90.36%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

@@ -1,6 +1,6 @@
 # 26 · Shell v0 复核（M4 第一步，L1）
 
-日期：2026-12-30 · 基线：`6e53e33`（`0.2.0-dev.9`）→ 目标版本：`0.2.0-dev.10`
+日期：2026-12-30 · 基线：`6e53e33`（`0.2.0-dev.9`）→ 目标版本：`0.2.1`
 
 范围：新增 `src/shell.rs`、`tests/shell.py`，修改 `src/lib.rs`、`src/tools.rs`、`src/permissions.rs`、`src/main.rs`、`src/repl.rs`、`src/terminal.rs`、`src/skills.rs`、`src/edit.rs`、`tests/offline.rs`。按 [21 · Harness 五轮学习](../21-harness-5-rounds.md) 的 L1 路线实现最小可审批 Shell；不改其它工具与协议。
 
@@ -39,7 +39,7 @@
 | `cargo test --offline --locked` | 44 单测（含 shell.rs 4 项）+ 11 离线集成（含 `last_round_pairs_shell_without_dispatch`）通过 |
 | Python 全量（debug） | 147 项通过（139 + `tests/shell.py` 8 项）；`tests/shell.py` 单独 8 项通过 |
 | LLVM 行覆盖 | `python scripts/coverage.py`：3854/4265 = **90.36%**（门禁 85%）；`shell.rs` 161 行中 7 行未覆盖（95.65%） |
-| Release 构建 | `cargo build --release --offline --locked` 通过；`rcc.exe --version` = `0.2.0-dev.10`；体积 9.18 MB |
+| Release 构建 | `cargo build --release --offline --locked` 通过；`rcc.exe --version` = `0.2.1`；体积 9.18 MB |
 | `python scripts/verify.py` | 格式、严格 Clippy、Rust 55 项、Debug 147 项、Release 147 项全部通过 |
 | A11（Windows） | 超时 600 ms 与 Ctrl+C 取消均清理父子进程、输出 32 KiB/流截断、管道关闭；Linux/macOS 未运行（REL-01） |
 

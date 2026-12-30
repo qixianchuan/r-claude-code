@@ -1,6 +1,6 @@
 # 22 · Shell v0（M4 第一步）
 
-日期：2026-12-30 · 版本：`0.2.0-dev.10` · 平台：Windows x86_64 MSVC（实测）；Linux/macOS 仅实现分支未实测（REL-01）
+日期：2026-12-30 · 版本：`0.2.1` · 平台：Windows x86_64 MSVC（实测）；Linux/macOS 仅实现分支未实测（REL-01）
 
 对应 [21 · Harness 五轮学习](21-harness-5-rounds.md) 建议的 **L1**：先落一个最小可审批、有超时、可清理进程树的前台命令工具，不做后台任务、不做 Hooks/子代理。
 

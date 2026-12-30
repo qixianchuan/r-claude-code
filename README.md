@@ -54,7 +54,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 ## 📊 数字速览
 
-| `0.2.0-dev.10` | `202` | `6` / `15` | `2` | `90.36%` | `9.18 MB` |
+| `0.2.1` | `202` | `6` / `15` | `2` | `90.36%` | `9.18 MB` |
 |---|---|---|---|---|---|
 | 当前版本 | 测试（Rust 55 + Python 147） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
@@ -70,7 +70,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.2.0-dev.10` · 202 项测试（Rust 44 单测 + 11 离线集成 + 147 Python）· LLVM 行覆盖 90.36%（3854/4265）· Windows x86_64 MSVC 本机验收。
+> **项目状态**：`0.2.1` · 202 项测试（Rust 44 单测 + 11 离线集成 + 147 Python）· LLVM 行覆盖 90.36%（3854/4265）· Windows x86_64 MSVC 本机验收。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -187,7 +187,7 @@ cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.e
 cargo test --locked              # Rust 单测 44 + 离线集成 11
 ```
 
-`rcc --version` 输出 `rcc 0.2.0-dev.10`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.2.1`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -603,13 +603,13 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | 第三批 `0.2.0-dev.8` | 17 上下文 · 18 会话 · 19 流 · 20 编辑 · 21 工具 · 22 审批 · 23 驻留 · 24 发布 | [00-index](docs/review/00-index.md) |
 
 文档轮（`0.2.0-dev.9`）：[25 文档与 README 复核](docs/review/25-doc-round.md) — README 重构与源码导读的改前 / 改后 review 记录。
-Shell v0（`0.2.0-dev.10`）：[26 Shell v0 复核](docs/review/26-shell-v0.md) — 改前风险清单与改后修复记录（Windows 引号 / 取消控制台 / 审批取消映射）。
+Shell v0（`0.2.1`）：[26 Shell v0 复核](docs/review/26-shell-v0.md) — 改前风险清单与改后修复记录（Windows 引号 / 取消控制台 / 审批取消映射）。
 
 ---
 
 ## 路线图
 
-- **0.2.0-dev.10（当前）**: M4 第一步 / L1：Shell v0（`--allow-shell` 单条前台命令审批、默认 10 s/上限 60 s 超时、每流 32 KiB 输出、超时/取消清理进程树）；未结边界见 [SH-01](docs/OPEN-ITEMS.md)
+- **0.2.1（当前）**: M4 第一步 / L1：Shell v0（`--allow-shell` 单条前台命令审批、默认 10 s/上限 60 s 超时、每流 32 KiB 输出、超时/取消清理进程树）；未结边界见 [SH-01](docs/OPEN-ITEMS.md)
 - **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示
 - **后续**: M4 余项（权限判定内核 Allow/Ask/Deny、上下文预警与结构化压缩、Hooks v0、只读子代理）· 真实 MCP stdio/HTTP · HTTP 服务 · Shell 沙箱/后台任务 · 真实模型与 Linux/macOS 验收 · 许可与签名发布
 
