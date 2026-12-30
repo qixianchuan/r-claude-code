@@ -36,7 +36,7 @@ def smoke():
     server.stop=threading.Event()
     server.prompts=[]
     threading.Thread(target=server.serve_forever,daemon=True).start()
-    env=dict(os.environ,OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='pty-model',NO_COLOR='1',
+    env=dict(os.environ,RCC_PROVIDER='openai',OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='pty-model',NO_COLOR='1',
              OPENAI_BASE_URL=f'http://127.0.0.1:{server.server_port}/v1',TERM='xterm-256color')
     p=PtyProcess.spawn([str(mock.BIN),'chat','--no-save'],env=env,dimensions=(25,100))
     chunks=queue.Queue()

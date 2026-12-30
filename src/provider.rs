@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, Protocol, Selection};
 use crate::{
     stream::Stream,
     tools::{Registry, Tool},
@@ -6,7 +6,6 @@ use crate::{
 use rcc::{Message, Outcome, Status, Turn};
 use reqwest::{Client, redirect::Policy};
 use serde_json::{Value, json};
-use std::time::Duration;
 
 pub trait ChatProvider {
     async fn request(
@@ -25,12 +24,12 @@ pub struct Provider {
 }
 
 impl Provider {
-    pub fn from_env() -> Result<Self, &'static str> {
-        let config = Config::load()?;
+    pub fn new(selection: &Selection) -> Result<Self, &'static str> {
+        let config = Config::load(selection)?;
         let client = Client::builder()
             .redirect(Policy::none())
             .no_proxy()
-            .timeout(Duration::from_secs(90))
+            .timeout(config.timeout)
             .build()
             .map_err(|_| "Cannot initialize HTTP client")?;
         Ok(Self { client, config })
@@ -50,6 +49,7 @@ impl ChatProvider for Provider {
         mut usage: Option<&mut crate::session::Usage>,
         emit: &mut dyn FnMut(&str),
     ) -> Result<Turn, Status> {
+        let anthropic = self.config.protocol == Protocol::Anthropic;
         let mut messages = vec![];
         for msg in history {
             match msg {
@@ -74,14 +74,18 @@ impl ChatProvider for Provider {
                             Outcome::Content(text) | Outcome::Failed(text) => text.as_str(),
                             _ => "Read denied",
                         };
-                        messages
-                            .push(json!({"role":"tool","tool_call_id":call.id,"content":content}));
+                        let mut result =
+                            json!({"role":"tool","tool_call_id":call.id,"content":content});
+                        if anthropic {
+                            result["is_error"] = json!(!matches!(outcome, Outcome::Content(_)));
+                        }
+                        messages.push(result);
                     }
                 }
             }
         }
         let mut body: Value = json!({"model":self.config.model,"messages":messages,"stream":true});
-        if usage.is_some() && self.config.include_usage {
+        if !anthropic && usage.is_some() && self.config.include_usage {
             body["stream_options"] = json!({"include_usage":true});
         }
         let schemas = registry.schemas();
@@ -106,18 +110,24 @@ impl ChatProvider for Provider {
         if let Some(counter) = usage.as_deref_mut() {
             counter.last = stats;
         }
-        let mut response = self
-            .client
-            .post(self.config.endpoint.clone())
-            .bearer_auth(&self.config.key)
-            .json(&body)
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let request = self.client.post(self.config.endpoint.clone());
+        let request = match self.config.protocol {
+            Protocol::OpenAi => request.bearer_auth(&self.config.key),
+            Protocol::Anthropic => {
+                crate::anthropic::encode(&mut body, self.config.window)?;
+                request
+                    .header("x-api-key", &self.config.key)
+                    .header("anthropic-version", "2023-06-01")
+            }
+        };
+        let mut response = request.json(&body).send().await.map_err(transport_error)?;
         if !response.status().is_success() {
             return Err(Status::Http(response.status().as_u16()));
         }
         let mut stream = Stream::default();
+        if anthropic {
+            stream.anthropic = Some(crate::anthropic::Decoder::default());
+        }
         while let Some(bytes) = response.chunk().await.map_err(transport_error)? {
             if let Some(turn) = stream.push(&bytes, emit)? {
                 if let Some(counter) = usage {

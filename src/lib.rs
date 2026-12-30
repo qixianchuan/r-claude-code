@@ -50,6 +50,8 @@ pub enum Status {
     Http(u16),
     Timeout,
     ContextFull,
+    StreamError,
+    OutputLimit,
     Limit,
     Cancelled,
 }
@@ -64,8 +66,8 @@ impl Status {
         match self {
             Self::Complete => 0,
             Self::ProtocolError => 3,
-            Self::Limit | Self::ContextFull => 4,
-            Self::Http(_) | Self::Timeout | Self::RequestFailed => 5,
+            Self::Limit | Self::ContextFull | Self::OutputLimit => 4,
+            Self::Http(_) | Self::Timeout | Self::RequestFailed | Self::StreamError => 5,
             Self::Cancelled => 130,
         }
     }
@@ -80,7 +82,8 @@ impl std::fmt::Display for Status {
                 match code {
                     401 | 403 => "check credentials and access",
                     429 => "rate limit or quota reached",
-                    400 | 422 => "check model and parameters; for chat try RCC_INCLUDE_USAGE=0",
+                    400 | 422 =>
+                        "check model and parameters; for OpenAI chat try RCC_INCLUDE_USAGE=0",
                     _ => "model request rejected",
                 }
             ),
@@ -88,6 +91,8 @@ impl std::fmt::Display for Status {
                 f.write_str("ContextFull: shorten the prompt, instructions or tool arguments")
             }
             Self::Timeout => f.write_str("Model request timed out"),
+            Self::StreamError => f.write_str("Provider reported a streaming error"),
+            Self::OutputLimit => f.write_str("Model output truncated at max_tokens"),
             Self::ProtocolError => {
                 f.write_str("ProtocolError: invalid or incomplete model response")
             }

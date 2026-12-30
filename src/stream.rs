@@ -44,6 +44,7 @@ struct Draft {
 
 #[derive(Default)]
 pub struct Stream {
+    pub anthropic: Option<crate::anthropic::Decoder>,
     pub tokens: Option<u64>,
     bytes: usize,
     line: Vec<u8>,
@@ -81,6 +82,15 @@ impl Stream {
                 }
                 self.data.pop();
                 if self.data.is_empty() {
+                    continue;
+                }
+                if let Some(decoder) = &mut self.anthropic {
+                    let result = decoder.event(&self.data, emit)?;
+                    self.data.clear();
+                    if result.is_some() {
+                        self.tokens = decoder.tokens();
+                        return Ok(result);
+                    }
                     continue;
                 }
                 if self.data == b"[DONE]" {

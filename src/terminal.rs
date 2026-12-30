@@ -6,8 +6,7 @@ fn color() -> bool {
     std::env::var_os("NO_COLOR").is_none() && std::env::var("TERM").as_deref() != Ok("dumb")
 }
 
-pub fn status(session: &crate::session::Session, options: &[String], budget: usize) {
-    let model = std::env::var("OPENAI_MODEL").unwrap_or_else(|_| "unconfigured".into());
+pub fn status(session: &crate::session::Session, options: &[String], budget: usize, model: &str) {
     let model: String = model.chars().filter(|c| !c.is_control()).take(36).collect();
     let mode = if options.iter().any(|v| v == "--allow-edit") {
         "edit:confirm"

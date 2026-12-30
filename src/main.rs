@@ -1,3 +1,4 @@
+mod anthropic;
 mod config;
 mod context;
 mod edit;
@@ -52,7 +53,7 @@ fn demo() -> Run {
 }
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
-    let provider = provider::Provider::from_env()?;
+    let provider = provider::Provider::new(&config::Selection::default_env()?)?;
     ask(
         prompt,
         options,
@@ -138,7 +139,7 @@ fn ask(
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
-       rcc sessions | rcc --resume [ID] | rcc doctor
+       rcc sessions | rcc --resume [ID] | rcc doctor | rcc models
        rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
@@ -179,7 +180,7 @@ fn main() -> ExitCode {
     let result = match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
             println!(
-                "{USAGE}\n\nOPENAI_MODEL and OPENAI_API_KEY are required for -p. Optional: OPENAI_BASE_URL.\nEach --allow-read shares a UTF-8 file (max 64 KiB) with the configured model.\n最多授权 8 个文件，文件名和内容可能发送给模型。请勿授权含密钥的文件。"
+                "{USAGE}\n\nRCC_PROVIDER=openai (default) or anthropic. Set OPENAI_MODEL + OPENAI_API_KEY or ANTHROPIC_MODEL + ANTHROPIC_API_KEY.\nEach --allow-read shares a UTF-8 file (max 64 KiB) with the configured model.\n最多授权 8 个文件，文件名和内容可能发送给模型。请勿授权含密钥的文件。"
             );
             return ExitCode::SUCCESS;
         }
@@ -188,8 +189,12 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd] if cmd == "models" => {
+            config::list();
+            return ExitCode::SUCCESS;
+        }
         [cmd] if cmd == "doctor" => {
-            return if config::doctor() {
+            return if config::doctor(config::Selection::default_env().as_ref().map_err(|e| *e)) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(2)

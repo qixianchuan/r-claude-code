@@ -25,7 +25,7 @@ class Session(unittest.TestCase):
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
         self.env = dict(os.environ, LOCALAPPDATA=str(self.home), HOME=str(self.home),
-                        OPENAI_MODEL='mock', OPENAI_API_KEY=mock.KEY,
+                        RCC_PROVIDER='openai',OPENAI_MODEL='mock', OPENAI_API_KEY=mock.KEY,
                         OPENAI_BASE_URL=f'http://127.0.0.1:{s.server_port}/v1')
 
     def cli(self, *args, text='', code=0, cwd=None):

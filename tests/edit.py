@@ -133,7 +133,7 @@ class Edit(unittest.TestCase):
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
         threading.Thread(target=s.serve_forever,args=(0.02,),daemon=True).start()
-        self.env.update(OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='mock',
+        self.env.update(RCC_PROVIDER='openai',OPENAI_API_KEY=mock.KEY,OPENAI_MODEL='mock',
                         OPENAI_BASE_URL=f'http://127.0.0.1:{s.server_port}/v1')
         return s.requests
 

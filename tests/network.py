@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.requests.append((self.path, self.headers['Authorization'], body))
+        if hasattr(self.server, 'auth'):
+            self.server.auth.append((self.headers.get('x-api-key'), self.headers.get('anthropic-version')))
         status, data = self.server.responses.pop(0) if self.server.responses else (500, b'')
         self.send_response(status)
         if status == 307:
@@ -68,7 +70,7 @@ class Contracts(unittest.TestCase):
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
         self.addCleanup(s.release.set)
-        self.env = dict(os.environ, OPENAI_API_KEY=KEY, OPENAI_MODEL='mock',
+        self.env = dict(os.environ, RCC_PROVIDER='openai', OPENAI_API_KEY=KEY, OPENAI_MODEL='mock',
                         OPENAI_BASE_URL=f'http://127.0.0.1:{s.server_port}/v1')
 
     def command(self, name='a.txt'):
@@ -350,10 +352,17 @@ class Contracts(unittest.TestCase):
         self.assertFalse(self.server.requests)
 
     def test_a08_cancel(self):
+        self.cancel_request('openai')
+
+    def test_anthropic_cancel(self):
+        self.cancel_request('anthropic')
+
+    def cancel_request(self, provider):
+        self.env.update(RCC_PROVIDER=provider, ANTHROPIC_API_KEY=KEY,ANTHROPIC_MODEL='mock',ANTHROPIC_BASE_URL=self.env['OPENAI_BASE_URL'])
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:
             # Never deliver a console signal to the developer's terminal.
-            child = subprocess.run([sys.executable, __file__, '--isolated'], capture_output=True,
+            child = subprocess.run([sys.executable, __file__, '--isolated',self._testMethodName], capture_output=True,
                                    creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=12)
             self.assertEqual(child.returncode, 0, child.stderr.decode(errors='replace'))
             return
@@ -382,4 +391,4 @@ class Contracts(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main(argv=[sys.argv[0], 'Contracts.test_a08_cancel'] if '--isolated' in sys.argv else None)
+    unittest.main(argv=[sys.argv[0], 'Contracts.'+sys.argv[-1]] if '--isolated' in sys.argv else None)

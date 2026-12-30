@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.2**。支持请求预算、本地历史摘录、显式项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.3**。支持 OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、显式项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -36,7 +36,25 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 先运行 `rcc doctor`（本地构建使用 `.\target\release\rcc.exe doctor`）。自检只检查目录存在与配置格式，不联网、不打印密钥或服务地址，不验证账号可用性。退出码 2 表示存在配置或目录问题。交互中也可以使用 `/doctor`。
 
-通过环境安全注入 `OPENAI_API_KEY`，设置 `OPENAI_MODEL` 为服务支持的模型 ID。`OPENAI_BASE_URL` 默认为 `https://api.openai.com/v1`，程序追加 `/chat/completions`。可指定可信 HTTPS 地址或本机回环 IP 的 HTTP 地址。客户端不跟随重定向、不读取系统代理。只支持单选 SSE，要求 `finish_reason` 和 `[DONE]`；`-p` 与管道输出在完整校验后一次打印答案。
+通过环境安全注入所选协议的密钥，模型 ID 以账号实际可用值为准。`RCC_PROVIDER` 默认 `openai`，也可设为 `anthropic` 或 `协议:模型ID`。两种协议的密钥、地址独立，不会自动切换或重试。只向可信服务发送数据；自定义地址允许 HTTPS 或回环 IP 的 HTTP。客户端不跟随重定向、不读取系统代理。
+
+|协议|密钥 / 默认模型|地址|
+|---|---|---|
+|`openai`|`OPENAI_API_KEY` / `OPENAI_MODEL`|`OPENAI_BASE_URL` 默认 `https://api.openai.com/v1`，追加 `/chat/completions`|
+|`anthropic`|`ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`|`ANTHROPIC_BASE_URL` 默认 `https://api.anthropic.com/v1`，追加 `/messages`；未带 `/v1` 时追加 `/v1/messages`|
+
+OpenAI 要求单选 SSE、`finish_reason` 与 `[DONE]`；Anthropic 使用 `anthropic-version: 2023-06-01`，要求普通文本或客户端工具块、`stop_reason` 和 `message_stop`。`max_tokens` 取窗口的 1/8 向上取整，最多 4096。未支持图片、扩展思考和服务端工具。`-p` 与管道输出在完整校验后一次打印答案。
+
+```powershell
+# 已通过环境配置 ANTHROPIC_API_KEY 后
+$env:RCC_PROVIDER='anthropic'
+$env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
+.\target\release\rcc.exe models
+.\target\release\rcc.exe doctor
+.\target\release\rcc.exe chat
+```
+
+`models` 只列本地环境定义的默认模型配置，不联网验证。`/model anthropic` 选择该默认配置，`/model openai:模型ID` 可覆盖本次模型。**切换成功会另开会话并清除文件和项目指令授权**；如使用 `--no-save`，旧对话将从内存移除。切换前仅校验本地配置，失败保持原状态。需要接续旧会话时先选择原协议、模型和地址，再用 `/resume ID`。参见[协议设计与验收](docs/15-providers.md)。
 
 ```powershell
 .\target\release\rcc.exe -p "解释 Rust 中的所有权"
@@ -77,6 +95,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 |`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
 |`/history`|查看当前会话成功问答中的用户输入|
 |`/doctor`|离线检查本地目录和环境变量|
+|`/model`、`/models`|查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换|
 |`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
 |`/clear`|从空白对话开始并清除文件权限，保留原日志|
 |`/usage`|显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数|
@@ -114,7 +133,7 @@ $env:RCC_CONTEXT_TOKENS='32768'
 
 本地命令和项目模式使用相同扫描规则：读取目录内分层 `.gitignore`，跳过点文件、链接、常见构建目录、部分密钥文件及大于 64 KiB 的文件。支持 UTF-8、带 BOM 的 UTF-16 LE/BE，忽略无法解码或含 NUL 的内容。上限 10,000 个文件、16 MiB 解码文本、50,000 个遍历项、64 层目录；超限请缩小根目录。详细规则见[搜索记录](docs/09-search.md)。
 
-每次最多 8 次请求，每次 90 秒、4 MiB、16 个工具调用，同时最多 4 个只读工具。请求等待时可按 Ctrl+C，扫描和同步工具期间不保证立即中断。退出码：0 成功、2 配置或授权错误、3 协议错误、4 轮次耗尽或上下文放不下、5 网络或服务错误、130 取消。
+每次最多 8 次请求，每次默认 90 秒（`RCC_TIMEOUT_SECONDS` 可设 1–600）、4 MiB、16 个工具调用，同时最多 4 个只读工具。请求等待时可按 Ctrl+C，扫描和同步工具期间不保证立即中断。退出码：0 成功、2 配置或授权错误、3 协议错误、4 轮次耗尽或上下文/输出达到上限、5 网络或服务错误、130 取消。
 
 ## 修改与恢复单个文件
 
@@ -154,6 +173,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
 python tests/network.py -v
+python tests/providers.py -v
 python tests/search.py -v
 python tests/edit.py -v
 python tests/session.py -v

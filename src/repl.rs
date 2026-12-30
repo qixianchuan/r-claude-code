@@ -55,6 +55,7 @@ pub fn start(args: &[String]) -> Result<()> {
         args.next();
     }
     let mut save = true;
+    let mut selected = crate::config::Selection::default_env()?;
     let mut live = crate::editor::supported();
     let mut plain = false;
     let mut resume = None;
@@ -99,7 +100,7 @@ pub fn start(args: &[String]) -> Result<()> {
     }
     loop {
         let line = if live {
-            crate::terminal::status(&current, &options, budget);
+            crate::terminal::status(&current, &options, budget, &selected.label());
             match crate::editor::input(&current.pairs) {
                 Ok(line) => line,
                 Err(_) => {
@@ -121,8 +122,27 @@ pub fn start(args: &[String]) -> Result<()> {
             match words.as_slice() {
                 ["/exit"] => break,
                 ["/help"] => println!(
-                    "{HELP}\n/doctor  Check local configuration without contacting the model\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
+                    "{HELP}\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
+                ["/models"] => crate::config::list(),
+                ["/model"] => println!("{}", selected.label()),
+                ["/model", alias] => {
+                    let next = crate::config::Selection::parse(alias).and_then(|s| {
+                        crate::config::Config::load(&s)?;
+                        Ok(s)
+                    });
+                    match next {
+                        Err(msg) => eprintln!("{msg}; model unchanged"),
+                        Ok(s) if s == selected => println!("{} (unchanged)", selected.label()),
+                        Ok(s) => {
+                            selected = s;
+                            current = Session::default();
+                            compact = false;
+                            options.clear();
+                            println!("{} (new session; no file access)", selected.label());
+                        }
+                    }
+                }
                 ["/context"] | ["/compact"] | ["/compact", "off"] => {
                     if words[0] == "/compact" {
                         compact = words.len() == 1;
@@ -146,7 +166,7 @@ pub fn start(args: &[String]) -> Result<()> {
                     );
                 }
                 ["/doctor"] => {
-                    crate::config::doctor();
+                    crate::config::doctor(Ok(&selected));
                 }
                 ["/history"] => {
                     for (i, p) in current.pairs.iter().enumerate() {
@@ -200,7 +220,7 @@ pub fn start(args: &[String]) -> Result<()> {
             }
             continue;
         }
-        let provider = Provider::from_env()?;
+        let provider = Provider::new(&selected)?;
         current.verify(provider.identity())?;
         let mut usage = Usage::default();
         let past = crate::context::History {
