@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.14` Windows x86_64 MSVC：权限审计日志验收。`--rules-audit FILE` 对每次 precheck 追加 JSONL（`time_ms/tool/target/base/decision/repeated_denial`）；目标截断 256 字符（Mcp 仅工具名）；拒绝链接/非普通文件，候选为目录时退出码 2 且无网络请求；运行中审计写失败使调用失败闭合；重复 flag 拒绝；Rust 86（75 单测 + 11 离线集成）+ Python 184 = 270。
+
 2026-12-30 · `0.2.13` Windows x86_64 MSVC：会话保存失败降级验收。存储不可用（`.rcc/sessions` 被占为文件）时 `chat` 当前轮保留在内存并继续提问，stderr 仅一次 `session save failed` 警告；外改/同尺寸篡改等完整性错误仍以退出码 2 保持失败闭合；Rust 85（74 单测 + 11 离线集成）+ Python 183 = 268。
 
 2026-12-30 · `0.2.12` Windows x86_64 MSVC：用户级权限规则验收。`%LOCALAPPDATA%\.rcc\rules.json`（Unix `$HOME/.rcc/rules.json`）自动加载；`.rcc` 或文件缺失视为无规则；真实目录/普通文件、拒绝链接/重解析点、严格 JSON ≤16 KiB/1..64 条；非法文件联网前退出码 2；与 CLI/项目规则合并后仍取最严格结果且受 CLI 硬下限约束；`chat` 启动预校验。Rust 85（74 单测 + 11 离线集成）+ Python 182 = 267。

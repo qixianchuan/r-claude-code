@@ -405,8 +405,8 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
-       rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR]    (enable project skills/hooks or rules for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR]]
+       rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]    (enable project skills/hooks or rules for this chat)
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; 32 KiB output cap).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
@@ -414,6 +414,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.
 User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when present, validated strictly and merged with CLI/project rules under the same precedence.
+--rules-audit FILE appends one JSONL record per tool precheck (time_ms, tool, bounded target, base/decision, repeated_denial); rejects links/non-files; write failure fails closed.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

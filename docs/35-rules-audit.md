@@ -1,0 +1,62 @@
+# 35 · 权限审计日志 v0（PERM-03 续）
+
+日期：2026-12-30 · 版本：`0.2.14` · 平台：Windows x86_64 MSVC（实测）
+
+对应 [29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[33](33-user-rules.md) 的权限规则体系：新增显式 `--rules-audit FILE`，对每次工具 `precheck` 追加一行 JSONL 审计记录；**审计写入失败按失败闭合处理**，不继续执行工具。
+
+## 用法与记录格式
+
+```powershell
+.\target\release\rcc.exe -p "检查项目" --root . --share-project --rules .\rules.json --rules-audit .\audit.jsonl
+.\target\release\rcc.exe chat --root . --allow-edit notes.txt --trust-rules . --rules-audit .\audit.jsonl
+```
+
+- 每个被检查的工具调用写入一行 JSON（追加到指定文件；文件不存在时创建，父目录必须已存在）。
+- 字段：
+
+| 字段 | 含义 |
+|---|---|
+| `time_ms` | Unix 毫秒时间戳 |
+| `tool` | 工具名：`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell` / `Subagent` / `Mcp` |
+| `target` | 被审计的目标字符串，最多 256 字符（超出追加 `…`）；来源与权限规则的目标口径一致：`Read/Edit/Write` 为 `file_path`，`Glob/Grep` 为 `pattern`，`Shell` 为原始 `command`，`Subagent` 为 `prompt`，`Mcp` 为完整工具名（不含参数） |
+| `base` | CLI 能力下限决策：`allow` / `ask` / `deny` |
+| `decision` | 合并用户/CLI/项目规则后的调用决策；连续拒绝封锁时为 `deny` |
+| `repeated_denial` | 是否触发“同工具同目标连续 3 次拒绝后直接拒绝”的封锁 |
+
+- 示例（实际为单行压缩 JSON）：
+
+```json
+{"base":"allow","decision":"deny","repeated_denial":false,"target":"secret.txt","time_ms":1790000000000,"tool":"Read"}
+```
+
+## 安全与失败行为
+
+- `--rules-audit FILE` 显式传入、只能出现一次；启动时校验：若路径已存在，必须是普通文件且非符号链接/Windows 重解析点（`Invalid rules audit file`）；否则尝试以追加模式打开（`Cannot open rules audit file`），失败即退出码 2 / `chat` 启动失败，不进入网络请求。
+- 运行时 `append_audit` 失败（打开/写入错误）时，`Registry::precheck` 返回 `Tool denied: permission audit failed (<原因>)`，工具不执行；不会静默跳过审计。
+- 审计记录只包含 `precheck` 时已知的决策信息，不记录审批码、用户输入、工具输出、`args` 具体内容（`Mcp` 只记工具名）、规则来源文件名或耗时结果。
+- `Read`/`Glob`/`Grep` 的路径过滤（`Glob/Grep` 候选文件过滤）在 `invoke/search` 内完成；审计只记录调用级 `base/decision`，不逐文件列出被过滤的隐藏文件。
+- `chat` 中 `--rules-audit FILE` 与其他文件授权参数同生命周期：`/clear`、成功 `/model` 切换、`/resume` 清空；`--resume` 不能与它同用；每条问题重建注册表时复验审计路径。
+- 只读子代理的 `readonly_child()` 不继承审计路径（`audit: None`），子代理内部调用不写入父审计文件；父级仅记录一次 `Subagent` 调用。
+
+## 实现位置
+
+| 文件 | 内容 | 入口 |
+|---|---|---|
+| `src/permissions.rs` | `check_audit_path`、`audit_clamp`、`append_audit`、`--rules-audit` 解析与启动校验 | `decision_name`(356)、`check_audit_path`(365)、`audit_clamp`(379)、`append_audit`(387)、解析(484)、装配(621) |
+| `src/tools.rs` | `Registry.audit` 字段与 `precheck` 审计/失败闭合 | 字段(170)、`precheck`(182) |
+| `src/repl.rs` | `chat --rules-audit FILE` 启动校验并存入 options | 132 |
+
+## 测试与验收
+
+- Rust 新增 `rules_audit_logs_precheck_and_fails_closed_on_write_error`：注册表带 `--rules` 拒绝 `secret.txt` 与 `--rules-audit`；`precheck` 产生两行 JSONL（`secret.txt` base `allow`/decision `deny`，`ok.txt` `allow`）；随后将审计文件替换为目录，`precheck` 返回含 `permission audit failed` 的失败结果（失败闭合）。
+- Python `tests/rules.py` 新增 `test_rules_audit_logs_decisions_and_rejects_invalid_path`：端到端脚本模型产生两条审计记录并断言字段；`--rules-audit` 指向目录时退出码 2 且无网络请求；重复 `--rules-audit` 退出码 2。
+- 全量：Rust **86**（75 单测 + 11 离线集成）+ Python **184** = **270** 项测试；`python scripts/verify.py` 通过（Debug/Release 各 184 项 Python）。
+- LLVM 行覆盖 **6426/6998 = 91.83%**（门限 85%）。
+- Release `rcc 0.2.14`，10,260,992 字节（9.79 MB）。
+
+## 已知边界（PERM-03 剩余）
+
+- 不记录审批结果（批准/拒绝/取消）、执行结果、耗时、规则命中来源（用户/CLI/项目）或规则模式；不是完整安全事件日志。
+- 不轮转/压缩日志；文件持续追加由外部管理；不自动加锁，多个 RCC 进程并发写同一审计文件时依赖 OS 追加写原子性（每行通常小于 1 KiB），未做跨进程序列化保证。
+- `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数。
+- 仍无隐式项目规则自动发现、`allow-always` 交互记忆、规则命中差异诊断或跨会话信任持久化；`Read` 路径 deny 不自动扩大为 Glob/Grep 过滤。

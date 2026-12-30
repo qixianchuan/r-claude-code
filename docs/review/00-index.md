@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 权限审计日志 · 0.2.14
+
+基线 `bf9b399`（`0.2.13`）。新增显式 `--rules-audit FILE`：`Registry::precheck` 每次追加一行 JSONL（`time_ms/tool/target/base/decision/repeated_denial`），目标前 256 字符（Mcp 仅工具名）；启动校验链接/非普通文件与可写性；运行时写失败使调用失败闭合；子代理不继承审计。
+
+| 专题 | 结论 |
+|---|---|
+|[39 权限审计日志复核](39-rules-audit.md)|决策 JSONL、目标截断、路径校验与写失败闭合；Rust 86 + Python 184 = 270 测试通过，LLVM 行覆盖 91.83%；PERM-03 剩余隐式发现/allow-always/事件级审计|
+
 ## 会话保存降级 · 0.2.13
 
 基线 `1aa8b54`（`0.2.12`）。存储类失败（`Session storage unavailable`/`Session cannot be opened`）时 `Session::remember_with_meta` 打印一次警告并降级为内存会话继续交互；外改/锁冲突等完整性错误仍返回错误（退出码 2）；降级后不再新建日志文件，按内存上限计量。

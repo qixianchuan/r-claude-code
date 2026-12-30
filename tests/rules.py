@@ -171,6 +171,48 @@ class Rules(unittest.TestCase):
         self.assertIn(b'Invalid rules file', proc.stderr)
         self.assertFalse(self.server.requests)
 
+    def test_rules_audit_logs_decisions_and_rejects_invalid_path(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        (self.root / 'secret.txt').write_text('hidden', encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Read', 'match': 'secret.txt', 'decision': 'deny'},
+        ])
+        audit = self.dir / 'audit.jsonl'
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='secret.txt')))),
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules', rules, '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(len(records), 2)
+        self.assertEqual(records[0]['tool'], 'Read')
+        self.assertEqual(records[0]['target'], 'secret.txt')
+        self.assertEqual(records[0]['base'], 'allow')
+        self.assertEqual(records[0]['decision'], 'deny')
+        self.assertFalse(records[0]['repeated_denial'])
+        self.assertEqual(records[1]['target'], 'ok.txt')
+        self.assertEqual(records[1]['decision'], 'allow')
+
+        self.server.requests.clear()
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(self.root),
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'Invalid rules audit file', proc.stderr)
+        self.assertFalse(self.server.requests)
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(audit), '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(self.server.requests)
+
     def test_project_rules_merge_with_cli_rules(self):
         (self.root / '.rcc').mkdir()
         (self.root / '.rcc' / 'rules.json').write_text(json.dumps({'rules': [

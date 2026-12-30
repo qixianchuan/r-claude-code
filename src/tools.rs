@@ -167,6 +167,7 @@ pub struct Registry {
     pub shell: Option<PathBuf>,
     pub hooks: crate::hooks::Hooks,
     pub mcp: crate::mcp::Bridge,
+    pub audit: Option<PathBuf>,
     pub read_first: bool,
     pub policy: Policy,
     pub denials: DenialTracker,
@@ -179,14 +180,26 @@ impl Registry {
         self.policy.decide_call(call)
     }
     pub fn precheck(&self, call: &Call) -> Result<(), Outcome> {
-        if self.denials.blocked(call) {
+        let base = self.decision(call.kind());
+        let decision = self.decision_call(call);
+        let repeated = self.denials.blocked(call);
+        if let Some(path) = &self.audit {
+            let logged = if repeated { Decision::Deny } else { decision };
+            if let Err(error) = crate::permissions::append_audit(path, call, base, logged, repeated)
+            {
+                return Err(Outcome::Failed(format!(
+                    "Tool denied: permission audit failed ({error})"
+                )));
+            }
+        }
+        if repeated {
             return Err(Outcome::Failed(format!(
                 "Tool denied: repeated attempts for {} on the same target after {} denials; stop retrying this call",
                 call.kind().name(),
                 crate::permissions::DENIAL_LIMIT
             )));
         }
-        if self.decision_call(call) == Decision::Deny {
+        if decision == Decision::Deny {
             return Err(Outcome::Failed("Tool denied".into()));
         }
         Ok(())
@@ -373,6 +386,7 @@ impl Registry {
             shell: None,
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
+            audit: None,
             read_first: false,
             policy: Policy::new(rules).with_target_rules(target_rules),
             denials: DenialTracker::default(),

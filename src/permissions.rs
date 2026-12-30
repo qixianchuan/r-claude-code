@@ -1,9 +1,15 @@
-use crate::{USAGE, edit::Target, files, hooks::Hooks, tools::Registry};
+use crate::{
+    USAGE,
+    edit::Target,
+    files,
+    hooks::Hooks,
+    tools::{Registry, Tool},
+};
 use globset::GlobBuilder;
 use rcc::{Call, Kind, ToolInput};
 use std::collections::HashMap;
-use std::io::Read;
-use std::path::Path;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -145,7 +151,7 @@ impl Policy {
     }
 }
 
-fn target_of(call: &Call) -> &str {
+pub(crate) fn target_of(call: &Call) -> &str {
     match &call.input {
         ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) => s,
         ToolInput::Edit(edit) => &edit.file_path,
@@ -347,6 +353,67 @@ fn read_limited(
 
 pub const DENIAL_LIMIT: u32 = 3;
 
+fn decision_name(decision: Decision) -> &'static str {
+    match decision {
+        Decision::Allow => "allow",
+        Decision::Ask => "ask",
+        Decision::Deny => "deny",
+    }
+}
+
+/// Reject unsafe audit targets and verify the file is writable before any model request.
+pub fn check_audit_path(path: &Path) -> Result<(), &'static str> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (files::linked(&meta) || !meta.is_file())
+    {
+        return Err("Invalid rules audit file");
+    }
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|_| "Cannot open rules audit file")?;
+    Ok(())
+}
+
+fn audit_clamp(text: &str) -> String {
+    let mut out: String = text.chars().take(256).collect();
+    if text.chars().count() > 256 {
+        out.push('…');
+    }
+    out
+}
+
+pub(crate) fn append_audit(
+    path: &Path,
+    call: &Call,
+    base: Decision,
+    decision: Decision,
+    repeated: bool,
+) -> Result<(), &'static str> {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let record = serde_json::json!({
+        "time_ms": since as u64,
+        "tool": call.kind().name(),
+        "target": audit_clamp(target_of(call)),
+        "base": decision_name(base),
+        "decision": decision_name(decision),
+        "repeated_denial": repeated,
+    });
+    let mut line = record.to_string();
+    line.push('\n');
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .map_err(|_| "opening audit file failed")?;
+    file.write_all(line.as_bytes())
+        .map_err(|_| "writing audit record failed")?;
+    Ok(())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DenialTracker {
     counts: HashMap<(Kind, String), u32>,
@@ -392,6 +459,7 @@ pub fn registry(
     let mut mcp_config = None;
     let mut rules_dir = None;
     let mut rules_path = None;
+    let mut audit_path: Option<PathBuf> = None;
     let mut names = Vec::new();
     let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
     let mut args = options.iter();
@@ -413,6 +481,9 @@ pub fn registry(
                 rules_path = Some(Path::new(args.next().ok_or(USAGE)?))
             }
             "--trust-rules" if rules_dir.is_none() => rules_dir = Some(args.next().ok_or(USAGE)?),
+            "--rules-audit" if audit_path.is_none() => {
+                audit_path = Some(PathBuf::from(args.next().ok_or(USAGE)?))
+            }
             _ => return Err(USAGE),
         }
     }
@@ -485,6 +556,9 @@ pub fn registry(
         let project = Rules::load_project(Path::new(dir))?;
         rule_file.target_rules.extend(project.target_rules);
     }
+    if let Some(path) = &audit_path {
+        check_audit_path(path)?;
+    }
     let mut rules = Vec::new();
     if project {
         for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
@@ -544,6 +618,7 @@ pub fn registry(
         shell: shell_root,
         hooks,
         mcp,
+        audit: audit_path,
         read_first: false,
         policy: Policy::new(rules).with_target_rules(rule_file.target_rules),
         denials: DenialTracker::default(),
@@ -1047,6 +1122,64 @@ mod tests {
         );
         let path = write("large", &" ".repeat(MAX_RULES_BYTES + 1));
         assert_eq!(Rules::load(&path).unwrap_err(), "Rules file exceeds 16 KiB");
+    }
+
+    #[test]
+    fn rules_audit_logs_precheck_and_fails_closed_on_write_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("ok.txt"), "hello").unwrap();
+        std::fs::write(dir.join("secret.txt"), "hidden").unwrap();
+        let rules_file = dir.join("rules.json");
+        std::fs::write(
+            &rules_file,
+            r#"{"rules":[{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        )
+        .unwrap();
+        let audit = dir.join("audit.jsonl");
+        let root = dir.to_str().unwrap().to_string();
+        let reg = registry(
+            &[
+                "--root".into(),
+                root,
+                "--share-project".into(),
+                "--rules".into(),
+                rules_file.to_str().unwrap().into(),
+                "--rules-audit".into(),
+                audit.to_str().unwrap().into(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let secret = call("r1", ToolInput::Read("secret.txt".into()));
+        let ok = call("r2", ToolInput::Read("ok.txt".into()));
+        assert_eq!(
+            reg.precheck(&secret),
+            Err(rcc::Outcome::Failed("Tool denied".into()))
+        );
+        assert_eq!(reg.precheck(&ok), Ok(()));
+        let lines: Vec<serde_json::Value> = std::fs::read_to_string(&audit)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["tool"], "Read");
+        assert_eq!(lines[0]["target"], "secret.txt");
+        assert_eq!(lines[0]["base"], "allow");
+        assert_eq!(lines[0]["decision"], "deny");
+        assert_eq!(lines[0]["repeated_denial"], false);
+        assert_eq!(lines[1]["target"], "ok.txt");
+        assert_eq!(lines[1]["decision"], "allow");
+
+        std::fs::remove_file(&audit).unwrap();
+        std::fs::create_dir(&audit).unwrap();
+        match reg.precheck(&ok) {
+            Err(rcc::Outcome::Failed(message)) => {
+                assert!(message.contains("permission audit failed"), "{message}")
+            }
+            other => panic!("expected fail-closed audit error, got {other:?}"),
+        }
     }
 
     #[test]

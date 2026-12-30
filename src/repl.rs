@@ -129,6 +129,12 @@ pub fn start(args: &[String]) -> Result<u8> {
                 options.push("--trust-rules".into());
                 options.push(path.to_string_lossy().into_owned());
             }
+            "--rules-audit" if !options.iter().any(|s| s == "--rules-audit") => {
+                let path = std::path::Path::new(args.next().ok_or(USAGE)?);
+                crate::permissions::check_audit_path(path)?;
+                options.push("--rules-audit".into());
+                options.push(path.to_string_lossy().into_owned());
+            }
             "--trust-hooks" if !options.iter().any(|s| s == "--trust-hooks") => {
                 let path = std::path::Path::new(args.next().ok_or(USAGE)?);
                 if !path.is_dir() {
