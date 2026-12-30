@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 用户级权限规则 · 0.2.12
+
+基线 `943d4f7`（`0.2.11`）。用户级 `~/.rcc/rules.json`（Windows `%LOCALAPPDATA%\.rcc\rules.json`）自动加载：缺失即空、严格校验、拒绝链接/重解析点、≤16 KiB/1..64 条；非法文件联网前失败；与 CLI/项目规则合并后仍取最严格结果且受 CLI 硬下限约束；`chat` 启动预校验。
+
+| 专题 | 结论 |
+|---|---|
+|[37 用户级权限规则文件复核](37-user-rules.md)|缺失/空/非法/超限/非目录与三来源合并；Rust 85 + Python 182 = 267 测试通过，LLVM 行覆盖 91.88%|
+
 ## Hooks stdin 与超时 · 0.2.11
 
 基线 `92865fc`（`0.2.10`）。hook 子进程 stdin 接收同一事件 JSON（字段上限 3800 字符、整体 ≤16 KiB），环境变量 `RCC_HOOK_EVENT/TOOL/PAYLOAD` 保留（payload 仍 1024 字符）；每条 hook 支持可选 `timeout_ms`（100..30000，默认 5000）；`shell::run_with_env_input` 用独立写线程避免 stdin 阻塞。

@@ -413,6 +413,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.
+User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when present, validated strictly and merged with CLI/project rules under the same precedence.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

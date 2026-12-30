@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-01 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则与 Hooks v0.2 改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2 与用户规则改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -47,6 +47,7 @@
 - [30-permission-path-filter.md](30-permission-path-filter.md) — PERM-02 收口：`Glob`/`Grep` 按实际候选文件路径过滤（Deny 隐藏 / Allow 白名单）
 - [31-project-rules.md](31-project-rules.md) — PERM-03：`--trust-rules DIR` 项目 `.rcc/rules.json` 安全加载、与 `--rules` 合并与聊天撤销
 - [32-hooks-stdin-timeout.md](32-hooks-stdin-timeout.md) — HOOK-02：Hooks v0.2 stdin 事件 JSON（≤16 KiB）与单 hook `timeout_ms`
+- [33-user-rules.md](33-user-rules.md) — PERM-03：用户级 `~/.rcc/rules.json` 自动加载与三来源合并
 
 ## 4. 审查与复核（review/）
 
@@ -69,10 +70,11 @@
 | 搜索路径过滤 `0.2.9` | `Glob`/`Grep` 逐实际候选路径过滤、Allow 白名单、取消检查与只读继承的改前 / 改后复核 | [34-permission-path-filter.md](review/34-permission-path-filter.md) |
 | 项目规则信任 `0.2.10` | `.rcc/rules.json` 安全加载、显式 `--trust-rules`、合并最严格优先与聊天撤销的改前 / 改后复核 | [35-project-rules.md](review/35-project-rules.md) |
 | Hooks stdin 与超时 `0.2.11` | stdin 事件 JSON 有界传递、环境变量兼容、写线程/进程树清理与单 hook `timeout_ms` 校验的改前 / 改后复核 | [36-hooks-stdin-timeout.md](review/36-hooks-stdin-timeout.md) |
+| 用户级规则 `0.2.12` | `~/.rcc/rules.json` 自动加载、缺失即空、链接/大小/JSON 校验与三来源合并的改前 / 改后复核 | [37-user-rules.md](review/37-user-rules.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.11` / 265 测试 / LLVM 行覆盖 91.89%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.2.12` / 267 测试 / LLVM 行覆盖 91.88%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

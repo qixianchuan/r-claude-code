@@ -146,6 +146,31 @@ class Rules(unittest.TestCase):
         self.assertIn('ok.txt:1:needle', results[1])
         self.assertNotIn('secret', results[1])
 
+    def test_user_rules_auto_load_and_invalid_fails_before_network(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        (self.root / 'secret.txt').write_text('hidden', encoding='utf-8')
+        state = self.home / '.rcc'
+        state.mkdir()
+        user_rules = state / 'rules.json'
+        user_rules.write_text(json.dumps({'rules': [
+            {'tool': 'Read', 'match': 'secret.txt', 'decision': 'deny'},
+        ]}), encoding='utf-8')
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='secret.txt')))),
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.tool_results(self.server.requests[-1]), ['Tool denied', 'hello'])
+
+        self.server.requests.clear()
+        user_rules.write_text('{', encoding='utf-8')
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'Invalid rules file', proc.stderr)
+        self.assertFalse(self.server.requests)
+
     def test_project_rules_merge_with_cli_rules(self):
         (self.root / '.rcc').mkdir()
         (self.root / '.rcc' / 'rules.json').write_text(json.dumps({'rules': [

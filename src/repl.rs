@@ -143,6 +143,7 @@ pub fn start(args: &[String]) -> Result<u8> {
             _ => return Err(USAGE),
         }
     }
+    crate::permissions::Rules::load_user()?;
     let mut current = if let Some(id) = resume {
         if !save || !options.is_empty() || skill_root.is_some() {
             return Err("Resume without file flags or --no-save");

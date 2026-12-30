@@ -218,6 +218,48 @@ impl Rules {
         Self::parse(&text)
     }
 
+    /// Load the user-level `~/.rcc/rules.json` if present; missing file is not an error.
+    pub fn load_user() -> Result<Self, &'static str> {
+        let Some(home) = user_state_home() else {
+            return Ok(Self::default());
+        };
+        Self::load_user_from(&home)
+    }
+
+    pub fn load_user_from(home: &Path) -> Result<Self, &'static str> {
+        let state = home.join(".rcc");
+        let meta = match std::fs::symlink_metadata(&state) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(_) => return Err("Cannot read user rules directory"),
+        };
+        if files::linked(&meta) || !meta.is_dir() {
+            return Err("Invalid user rules directory");
+        }
+        let path = state.join("rules.json");
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(_) => return Err("Cannot read user rules file"),
+        };
+        if files::linked(&meta) || !meta.is_file() {
+            return Err("Invalid user rules file");
+        }
+        if meta.len() > MAX_RULES_BYTES as u64 {
+            return Err("User rules file exceeds 16 KiB");
+        }
+        let text = read_limited(
+            &path,
+            "User rules file exceeds 16 KiB",
+            "Cannot read user rules file",
+        )?;
+        Self::parse(&text)
+    }
+
     fn parse(text: &str) -> Result<Self, &'static str> {
         if text.contains('\0') {
             return Err("Invalid rules file");
@@ -274,6 +316,15 @@ impl Rules {
         }
         Ok(Self { target_rules })
     }
+}
+
+fn user_state_home() -> Option<std::path::PathBuf> {
+    let home = std::path::PathBuf::from(std::env::var_os(if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "HOME"
+    })?);
+    home.is_absolute().then_some(home)
 }
 
 fn read_limited(
@@ -425,10 +476,11 @@ pub fn registry(
         Some(path) => crate::mcp::Bridge::load(path).map_err(|e| e.message())?,
         None => crate::mcp::Bridge::empty(),
     };
-    let mut rule_file = match rules_path {
-        Some(path) => Rules::load(path)?,
-        None => Rules::default(),
-    };
+    let mut rule_file = Rules::load_user()?;
+    if let Some(path) = rules_path {
+        let cli = Rules::load(path)?;
+        rule_file.target_rules.extend(cli.target_rules);
+    }
     if let Some(dir) = rules_dir {
         let project = Rules::load_project(Path::new(dir))?;
         rule_file.target_rules.extend(project.target_rules);
@@ -995,6 +1047,39 @@ mod tests {
         );
         let path = write("large", &" ".repeat(MAX_RULES_BYTES + 1));
         assert_eq!(Rules::load(&path).unwrap_err(), "Rules file exceeds 16 KiB");
+    }
+
+    #[test]
+    fn user_rules_load_from_state_home() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert_eq!(Rules::load_user_from(dir).unwrap().target_rules.len(), 0);
+        std::fs::create_dir(dir.join(".rcc")).unwrap();
+        assert_eq!(Rules::load_user_from(dir).unwrap().target_rules.len(), 0);
+        let path = dir.join(".rcc").join("rules.json");
+        std::fs::write(
+            &path,
+            r#"{"rules":[{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        )
+        .unwrap();
+        let loaded = Rules::load_user_from(dir).unwrap();
+        assert_eq!(loaded.target_rules.len(), 1);
+        std::fs::write(&path, "{").unwrap();
+        assert_eq!(
+            Rules::load_user_from(dir).unwrap_err(),
+            "Invalid rules file"
+        );
+        std::fs::write(&path, " ".repeat(MAX_RULES_BYTES + 1)).unwrap();
+        assert_eq!(
+            Rules::load_user_from(dir).unwrap_err(),
+            "User rules file exceeds 16 KiB"
+        );
+        std::fs::remove_dir_all(dir.join(".rcc")).unwrap();
+        std::fs::write(dir.join(".rcc"), "not a dir").unwrap();
+        assert_eq!(
+            Rules::load_user_from(dir).unwrap_err(),
+            "Invalid user rules directory"
+        );
     }
 
     #[test]
