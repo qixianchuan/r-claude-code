@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.3**。支持 OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、显式项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.4**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 ## 构建与运行
 
@@ -63,6 +63,50 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 
 **数据边界**：问题与授权的相对文件名会发送给所配置的服务，工具调用成功后还会发送相应内容。只选择愿意分享的文件，避免 `.env`、密钥和私人数据。不传文件参数时不提供工具。可重复 `--allow-read`，最多 8 个 UTF-8 文件，每个不超过 64 KiB。启动时读取快照，拒绝父路径、子目录链接和 Windows 重解析点。请选择稳定可信的根目录，避免授权期间并发替换路径。
 
+## 使用 Skills
+
+`skills`（复数）离线列出或预览，`skill`（单数）会把选中技能的正文、显式指定的参考资料和任务发给当前模型。先预览再调用。两个内置示例已经编译进 EXE，单独使用 EXE 也能运行。
+
+```powershell
+.\target\release\rcc.exe skills
+.\target\release\rcc.exe skills builtin:rust-review
+.\target\release\rcc.exe skill learning-driven-development '为会话导出功能设计验收计划'
+.\target\release\rcc.exe skill rust-review --ref checklist.md '审阅以下代码：fn main() {}'
+```
+
+单次 `skill` 不提供项目工具。需要审阅本地源码时，在 `chat` 中单独授权。例如本仓库：
+
+```powershell
+.\target\release\rcc.exe chat --root src --allow-read skills.rs --no-save
+```
+
+```text
+/skills
+/skills rust-review
+/skill rust-review --ref checklist.md 请读取 skills.rs，检查错误处理和资源限制
+```
+
+### 编写自己的技能
+
+用户目录是 Windows `%LOCALAPPDATA%\.rcc\skills` 或其他系统 `$HOME/.rcc/skills`。项目目录为 `<DIR>/.rcc/skills`，只有指定 `--trust-skills DIR` 才参与技能发现。每项放在 `<name>/SKILL.md`，例如 `api-design/SKILL.md`：
+
+```markdown
+---
+name: api-design
+description: 规划 API 参数、错误响应和兼容性验收案例。
+---
+先列出调用者和输入约束，再给出请求、响应示例及回归案例。
+```
+
+```powershell
+.\target\release\rcc.exe skills --trust-skills . project:api-design
+.\target\release\rcc.exe chat --trust-skills .
+```
+
+在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 和 `--root` 独立；授权技能不会自动提供文件工具。`/clear`、成功切换模型或恢复会话会撤销项目技能信任。`--allow-edit` 模式禁用技能调用。
+
+支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾或连续使用连字符。描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB。`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB。每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。对话记录保存原始 `/skill` 命令及模型答案，答案可能复述技能内容。详见[技能设计与验收](docs/16-skills.md)。
+
 ## 连续对话与恢复
 
 交互式 `rcc chat` 在标准输入、输出和错误流均接入支持的终端时自动启用内联编辑，保留系统滚动历史。`rcc chat --plain` 使用原有逐行输入和完整答案输出。终端太窄、重定向或 `TERM=dumb` 时自动降级。
@@ -95,6 +139,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 |`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
 |`/history`|查看当前会话成功问答中的用户输入|
 |`/doctor`|离线检查本地目录和环境变量|
+|`/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]`|离线列举或预览；单数命令调用模型|
 |`/model`、`/models`|查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换|
 |`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
 |`/clear`|从空白对话开始并清除文件权限，保留原日志|
@@ -174,6 +219,7 @@ cargo test --locked
 cargo build --locked
 python tests/network.py -v
 python tests/providers.py -v
+python tests/skills.py -v
 python tests/search.py -v
 python tests/edit.py -v
 python tests/session.py -v

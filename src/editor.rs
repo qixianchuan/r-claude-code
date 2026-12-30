@@ -26,6 +26,8 @@ pub const COMMANDS: &[&str] = &[
     "/compact",
     "/model",
     "/models",
+    "/skills",
+    "/skill",
 ];
 
 pub fn supported() -> bool {

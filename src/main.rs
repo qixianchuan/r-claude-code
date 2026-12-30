@@ -9,6 +9,7 @@ mod provider;
 mod repl;
 mod search;
 mod session;
+mod skills;
 mod stream;
 mod terminal;
 mod tools;
@@ -140,6 +141,9 @@ fn ask(
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
        rcc sessions | rcc --resume [ID] | rcc doctor | rcc models
+       rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
+       rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
+       rcc chat [--trust-skills DIR]    (enable project skills for this chat)
        rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
@@ -189,6 +193,18 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd, rest @ ..] if matches!(cmd.as_str(), "skills" | "skill") => {
+            match skills::cli(rest, cmd == "skill")
+                .and_then(|prompt| prompt.map(|s| online(&s, &[])).transpose())
+            {
+                Ok(None) => return ExitCode::SUCCESS,
+                Ok(Some(run)) => run,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
         [cmd] if cmd == "models" => {
             config::list();
             return ExitCode::SUCCESS;

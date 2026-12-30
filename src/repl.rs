@@ -61,10 +61,18 @@ pub fn start(args: &[String]) -> Result<()> {
     let mut resume = None;
     let mut budget = 8192;
     let mut compact = false;
+    let mut skill_root = None;
     let mut options = vec![];
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--no-save" => save = false,
+            "--trust-skills" if skill_root.is_none() => {
+                let path = std::path::Path::new(args.next().ok_or(USAGE)?);
+                if !path.is_dir() {
+                    return Err("Invalid project skills directory");
+                }
+                skill_root = Some(path);
+            }
             "--plain" => {
                 live = false;
                 plain = true;
@@ -82,7 +90,7 @@ pub fn start(args: &[String]) -> Result<()> {
         }
     }
     let mut current = if let Some(id) = resume {
-        if !save || !options.is_empty() {
+        if !save || !options.is_empty() || skill_root.is_some() {
             return Err("Resume without file flags or --no-save");
         }
         Session::resume(id)?
@@ -117,12 +125,24 @@ pub fn start(args: &[String]) -> Result<()> {
         if trimmed.is_empty() {
             continue;
         }
+        let mut expanded = None;
         if trimmed.starts_with('/') {
             let words = trimmed.split_whitespace().collect::<Vec<_>>();
             match words.as_slice() {
                 ["/exit"] => break,
+                ["/skills"] | ["/skills", _] => {
+                    if let Err(e) = crate::skills::show(skill_root, words.get(1).copied()) {
+                        eprintln!("{e}");
+                    }
+                }
+                ["/skill", ..] => {
+                    match crate::skills::expand(skill_root, &trimmed["/skill".len()..], &options) {
+                        Ok(text) => expanded = Some(text),
+                        Err(e) => eprintln!("{e}"),
+                    }
+                }
                 ["/help"] => println!(
-                    "{HELP}\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
+                    "{HELP}\n/skills [NAME]  List or preview offline; /skill NAME [--ref NAME.md] [task]  Send skill and task\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
                 ["/models"] => crate::config::list(),
                 ["/model"] => println!("{}", selected.label()),
@@ -136,6 +156,7 @@ pub fn start(args: &[String]) -> Result<()> {
                         Ok(s) if s == selected => println!("{} (unchanged)", selected.label()),
                         Ok(s) => {
                             selected = s;
+                            skill_root = None;
                             current = Session::default();
                             compact = false;
                             options.clear();
@@ -187,6 +208,7 @@ pub fn start(args: &[String]) -> Result<()> {
                     );
                 }
                 ["/clear"] => {
+                    skill_root = None;
                     compact = false;
                     current = Session::default();
                     options.clear();
@@ -201,6 +223,7 @@ pub fn start(args: &[String]) -> Result<()> {
                     };
                     let id = words.get(1).copied().or(latest.as_deref());
                     if id == Some(current.id()) {
+                        skill_root = None;
                         compact = false;
                         options.clear();
                         eprintln!("Current session; no file access");
@@ -208,6 +231,7 @@ pub fn start(args: &[String]) -> Result<()> {
                     }
                     match Session::resume(id) {
                         Ok(next) => {
+                            skill_root = None;
                             compact = false;
                             current = next;
                             options.clear();
@@ -218,7 +242,9 @@ pub fn start(args: &[String]) -> Result<()> {
                 }
                 _ => eprintln!("Unknown or unavailable command; use /help"),
             }
-            continue;
+            if expanded.is_none() {
+                continue;
+            }
         }
         let provider = Provider::new(&selected)?;
         current.verify(provider.identity())?;
@@ -228,7 +254,14 @@ pub fn start(args: &[String]) -> Result<()> {
             budget,
             compact,
         };
-        let run = ask(&question, &options, &provider, past, Some(&mut usage), live)?;
+        let run = ask(
+            expanded.as_deref().unwrap_or(&question),
+            &options,
+            &provider,
+            past,
+            Some(&mut usage),
+            live,
+        )?;
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {
                 if plain {
