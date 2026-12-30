@@ -18,4 +18,6 @@
 
 ## 验收场景
 
+`0.2.0-dev.9`，实现 `dafd7d5`。Windows 本机 `scripts/verify.py` 通过格式、严格 Clippy、40 单元 + 10 离线集成 + 139 Python 测试，共 189 项。Python 在 Debug、Release 和显式 MSVC x64 目标分别通过，ConPTY 单列。覆盖率脚本由顶层 glob 改为递归，重跑确认 `src/mcp/mod.rs` 95.41%、`src/mcp/mock.rs` 92.65% 行覆盖。LLVM 含内联测试与 ConPTY 总行覆盖 3732/3991（93.51%）、函数 95.72%、区域 90.28%，未测分支。开发包 EXE 9,499,648 字节。新增依赖带来体积和首次编译成本。未验证外部 MCP、真实供应商、跨平台或远程 CI。
+
 `tests/mcp.py` 使用临时用户目录，移除两个模型密钥。验证默认状态、旧版握手、双服务分页和 Schema、非法配置、无效参数、EOF 与拒绝、批准、超时及 REPL。`tests/network.py` 单独开启隔离控制台，在观察到 `server/discover` 后发送 Ctrl+C，要求两秒内返回 130 且无模型请求。Rust 单测以独立对端检查拒绝后的真实方法序列、缺少能力时不拉清单、协议顺序、名称及 `_meta`。
