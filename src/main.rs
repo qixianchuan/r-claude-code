@@ -1,10 +1,12 @@
 mod anthropic;
+mod approval;
 mod config;
 mod context;
 mod edit;
 mod editor;
 mod events;
 mod files;
+mod mcp;
 mod permissions;
 mod provider;
 mod repl;
@@ -234,6 +236,7 @@ fn ask(
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
        rcc sessions | rcc --resume [ID] | rcc doctor | rcc models
+       rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR]    (enable project skills for this chat)
@@ -286,6 +289,15 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "demo" => demo(),
+        [cmd, rest @ ..] if cmd == "mcp" => {
+            return match mcp::cli(rest) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::from(e.code())
+                }
+            };
+        }
         [cmd, rest @ ..] if matches!(cmd.as_str(), "skills" | "skill") => {
             match skills::cli(rest, cmd == "skill")
                 .and_then(|prompt| prompt.map(|s| online(&s, &[])).transpose())

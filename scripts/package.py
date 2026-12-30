@@ -24,8 +24,8 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
     tmp=Path(temp)/archive.name
     # Stable ordering, UTF-8 relative names and a fixed timestamp for identical build inputs.
     # A local scratch script or review note must not silently enter a distribution.
-    tracked=subprocess.check_output(['git','ls-files','-z','--','docs','src','tests','scripts','skills']).decode('utf8')
-    sources=[Path(s) for s in tracked.split('\0') if s.endswith(('.md','.rs','.py'))]
+    tracked=subprocess.check_output(['git','ls-files','-z','--','docs','src','tests','scripts','skills','examples']).decode('utf8')
+    sources=[Path(s) for s in tracked.split('\0') if s.endswith(('.md','.rs','.py')) or s=='examples/mcp-memory.json']
     files=[binary,Path('README.md'),Path('Cargo.toml'),Path('Cargo.lock'),*sorted(sources,key=Path.as_posix)]
     with zipfile.ZipFile(tmp,'w') as z:
         for file in files:
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
             if not destination.is_relative_to(Path(temp).resolve()) or not destination.is_file():
                 raise SystemExit(f'Broken archive link: {link}')
     exe=Path(temp)/'rcc.exe'
-    for args,expected in [(['--version'],'rcc '+version),(['demo'],'蓝色'),(['--help'],'Usage:'),
+    for args,expected in [(['--version'],'rcc '+version),(['demo'],'蓝色'),(['--help'],'Usage:'),(['mcp','list'],'demo.count'),
                           (['skills','builtin:rust-review'],'builtin:rust-review')]:
         out=subprocess.check_output([exe,*args],cwd=temp,timeout=10,env=dict(os.environ,LOCALAPPDATA=temp,HOME=temp)).decode().strip()
         if not out.startswith(expected):

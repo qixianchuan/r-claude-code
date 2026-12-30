@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.8**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.9**。新增进程内 MCP 协议演示。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 [审查索引](docs/review/00-index.md) · [未结事项](docs/OPEN-ITEMS.md) · [质量与兼容性](docs/QUALITY.md)
 
@@ -35,6 +35,23 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 ```
 
 第二条返回 `tools.rs:5:pub trait Tool {`。Glob 用 `/` 分隔相对路径，`*` 不跨目录，`**` 可跨目录。Grep 使用 Rust 正则，按行匹配，行号从 1 开始。模式最多 512 字节，分别显示前 200 个路径、前 100 行，单行最多 200 字符，结果约 32 KB 封顶，截断时标注总量。无匹配显示 `No matches`。
+
+## MCP 离线演示
+
+无需 API Key。官方 Rust SDK 客户端通过内存字节流与程序内的模拟服务交互。每条命令独立连接、发现、列举并关闭。**只支持 `memory`。** 暂不启动 stdio 子进程、不连接 HTTP MCP 服务、不向聊天模型注册这些工具。以下命令不会产生模型费用。
+
+```powershell
+.\target\release\rcc.exe mcp status
+.\target\release\rcc.exe mcp list
+.\target\release\rcc.exe mcp schema openai
+.\target\release\rcc.exe mcp schema anthropic
+.\target\release\rcc.exe mcp call demo.echo '你好 Rust'
+.\target\release\rcc.exe mcp call demo.count '你好 Rust'
+```
+
+`demo.echo` 原样返回文本，`demo.count` 统计 Unicode 标量值（示例为 7，含空格）。参数限 1–1024 个非控制字符。每次调用先显示本地参数和六位确认码；核对后输入当次数字回车，直接回车或 EOF 会拒绝。参数会显示在终端，命令行也可能保留在 Shell 历史中，请使用合成数据。
+
+内置默认配置与 [示例配置](examples/mcp-memory.json) 一致。命令 `rcc mcp --config examples/mcp-memory.json list` 显式加载配置；不会自动扫描仓库。`mode` 可选 `discover`（2026-07-28）和 `initialize`（2025-11-25），服务器名在配置内唯一。`schema` 命令仅导出两种模型格式，用于检查转换结果。详见[MCP 学习和验收记录](docs/18-mcp.md)。
 
 ## 询问模型
 
@@ -147,6 +164,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 |`/help`、`/exit`|查看帮助或退出。行尾用 `\` 续行，EOF 退出|
 |`/history`|查看当前会话成功问答中的用户输入|
 |`/doctor`|离线检查本地目录和环境变量|
+|`/mcp`、`/mcp list`、`/mcp call demo.echo 你好`|本地 MCP 演示；不发给模型，不写聊天历史。管道模式下该命令的成功或错误状态也参与最终退出码|
 |`/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]`|离线列举或预览；单数命令调用模型|
 |`/model`、`/models`|查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换|
 |`/sessions`、`/resume [ID]`|列出本目录的会话或切换；成功切换后清除文件权限|
@@ -232,6 +250,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 cargo build --locked
 python tests/network.py -v
+python tests/mcp.py -v
 python tests/providers.py -v
 python tests/skills.py -v
 python tests/search.py -v

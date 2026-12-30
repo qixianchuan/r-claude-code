@@ -1,0 +1,6 @@
+{
+  "timeout_ms": 3000,
+  "servers": [
+    {"name": "demo", "transport": "memory", "mode": "discover"}
+  ]
+}

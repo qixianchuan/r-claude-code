@@ -431,7 +431,10 @@ class Contracts(unittest.TestCase):
     def test_project_scan_cancel(self):
         self.cancel_request('openai',scan=True)
 
-    def cancel_request(self, provider, scan=False):
+    def test_mcp_cancel(self):
+        self.cancel_request('openai',mcp=True)
+
+    def cancel_request(self, provider, scan=False,mcp=False):
         self.env.update(RCC_PROVIDER=provider, ANTHROPIC_API_KEY=KEY,ANTHROPIC_MODEL='mock',ANTHROPIC_BASE_URL=self.env['OPENAI_BASE_URL'])
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:
@@ -448,9 +451,16 @@ class Contracts(unittest.TestCase):
             for i in range(1024):
                 (self.root/f'{i}.txt').touch()
         cmd=self.project_command() if scan else self.command()
+        if mcp:
+            cfg=self.root/'mcp.json'
+            cfg.write_text(json.dumps(dict(timeout_ms=10000,servers=[dict(name='slow',transport='memory',mode='discover',delay_ms=5000)])))
+            self.env['RCC_LOG']='trace'
+            cmd=[BIN,'mcp','--config',cfg,'list']
         with subprocess.Popen(cmd, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
             try:
-                if scan:
+                if mcp:
+                    self.assertEqual(p.stderr.readline().strip(),b'mcp.memory.request server/discover')
+                elif scan:
                     self.assertEqual(p.stderr.readline().strip(),b'snapshot.start')
                 else:
                     self.assertTrue(self.server.ready.wait(4), 'waiting for request')
@@ -466,7 +476,7 @@ class Contracts(unittest.TestCase):
                 out, err = p.communicate(timeout=2)
                 self.assertLess(time.monotonic()-start, 2)
                 self.assertEqual((p.returncode, out), (130, b''), err)
-                self.assertEqual(len(self.server.requests), 0 if scan else 1)
+                self.assertEqual(len(self.server.requests), 0 if scan or mcp else 1)
             finally:
                 if p.poll() is None:
                     p.kill()

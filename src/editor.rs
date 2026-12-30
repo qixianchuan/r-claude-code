@@ -25,6 +25,7 @@ pub const COMMANDS: &[&str] = &[
     "/context",
     "/compact",
     "/model",
+    "/mcp",
     "/models",
     "/skills",
     "/skill",

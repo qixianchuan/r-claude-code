@@ -14,7 +14,7 @@ const MAX: usize = 65536;
 const UNSAFE: &str = "Invalid or linked edit path";
 const STALE: &str = "File changed; refusing to overwrite";
 const STORAGE: &str = "Checkpoint unavailable";
-pub const CANCELLED: &str = "Approval cancelled";
+pub use crate::approval::CANCELLED;
 
 use rcc::{Create, Edit};
 
@@ -221,39 +221,7 @@ impl Plan {
     }
     pub fn apply(&self, restore: bool) -> Result<()> {
         self.preview()?;
-        let code = std::collections::hash_map::RandomState::new();
-        use std::hash::BuildHasher;
-        let token = format!("{:06}", code.hash_one(&self.target.name) % 1_000_000);
-        let approved = if crate::editor::supported() {
-            crate::editor::confirm(&token)
-                .map_err(|_| "Approval unavailable")?
-                .ok_or(CANCELLED)?
-        } else {
-            eprintln!("Confirm {token} (type the number to apply; anything else declines):");
-            let mut answer = Vec::new();
-            use std::io::BufRead;
-            io::stdin()
-                .lock()
-                .take(32)
-                .read_until(b'\n', &mut answer)
-                .map_err(|_| "Approval unavailable")?;
-            if !answer.ends_with(b"\n") {
-                // Consume the remainder of one oversized approval, never as a new question.
-                io::stdin()
-                    .lock()
-                    .skip_until(b'\n')
-                    .map_err(|_| "Approval unavailable")?;
-                false
-            } else {
-                let digits = answer
-                    .strip_suffix(b"\r\n")
-                    .unwrap_or(&answer[..answer.len() - 1]);
-                digits == token.as_bytes()
-            }
-        };
-        if !approved {
-            return Err("Declined");
-        }
+        crate::approval::confirm(&self.target.name)?;
         // Serialize cooperating writers only during commit, never while waiting for approval.
         let state = store()?.parent().ok_or(STORAGE)?.to_path_buf();
         fs::create_dir_all(&state).map_err(|_| STORAGE)?;

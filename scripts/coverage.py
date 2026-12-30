@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory(dir=target) as tmp:
     for obj in objects:
         args.extend(['-object',obj])
     args.append('-sources')
-    args.extend(sorted((root/'src').glob('*.rs')))
+    args.extend(sorted((root/'src').rglob('*.rs')))
     sp.run([tools/'llvm-cov','report',*args],check=True)
     sp.run([tools/'llvm-cov','show',*args,'-format=html','-output-dir',target/'html'],check=True)
     summary=json.loads(sp.check_output([tools/'llvm-cov','export','-summary-only',*args]))['data'][0]['totals']

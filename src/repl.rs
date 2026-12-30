@@ -6,7 +6,7 @@ use rcc::{Message, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /clear  /exit\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;
@@ -165,6 +165,26 @@ pub fn start(args: &[String]) -> Result<u8> {
             let words = trimmed.split_whitespace().collect::<Vec<_>>();
             match words.as_slice() {
                 ["/exit"] => break,
+                ["/mcp", ..] => {
+                    let rest = trimmed[4..].trim();
+                    let args = if let Some(tail) = rest.strip_prefix("call ") {
+                        let (tool, text) = tail
+                            .trim_start()
+                            .split_once(char::is_whitespace)
+                            .unwrap_or((tail, ""));
+                        vec!["call".to_string(), tool.to_string(), text.to_string()]
+                    } else {
+                        rest.split_whitespace().map(str::to_owned).collect()
+                    };
+                    if let Err(e) = crate::mcp::cli(&args) {
+                        eprintln!("{e}");
+                        if !io::stdin().is_terminal() {
+                            last_exit = e.code();
+                        }
+                    } else if !io::stdin().is_terminal() {
+                        last_exit = 0;
+                    }
+                }
                 ["/skills"] | ["/skills", _] => {
                     if let Err(e) = crate::skills::show(*skill_root, words.get(1).copied()) {
                         eprintln!("{e}");

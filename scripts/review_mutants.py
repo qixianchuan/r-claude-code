@@ -19,10 +19,13 @@ with tempfile.TemporaryDirectory(prefix='rcc-mutation-') as tmp:
     work = Path(tmp)
     for f in ('Cargo.toml','Cargo.lock'):
         shutil.copy(root/f,work/f)
-    for d in ('src','skills','tests'):
+    for d in ('src','skills','tests','examples'):
         shutil.copytree(root/d,work/d,ignore=shutil.ignore_patterns('__pycache__'))
     if label=='baseline':
-        for path in ['Cargo.toml','Cargo.lock','tests/offline.rs']+[f'src/{p.name}' for p in (root/'src').glob('*.rs')]:
+        baseline=subprocess.check_output(['git','ls-tree','-r','--name-only','e0a16f0','--','src'],cwd=root,text=True).splitlines()
+        shutil.rmtree(work/'src')
+        for path in ['Cargo.toml','Cargo.lock','tests/offline.rs',*baseline]:
+            (work/path).parent.mkdir(parents=True,exist_ok=True)
             (work/path).write_bytes(subprocess.check_output(['git','show',f'e0a16f0:{path}'],cwd=root))
     cmd=['cargo','mutants','--no-shuffle','-F',pattern]
     selected=subprocess.check_output(cmd+['--list'],cwd=work,env=env,text=True).splitlines()
