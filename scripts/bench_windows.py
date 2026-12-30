@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-BIN = Path(__file__).resolve().parents[1]/'target/release/rcc.exe'
+BIN = Path(__file__).resolve().parents[1]/os.environ.get('CARGO_TARGET_DIR','target')/'release/rcc.exe'
 
 
 def measure(root, env, args, expected, runs):
@@ -45,10 +45,19 @@ def bench():
         sid='s-'+'a'*16
         meta=dict(id=sid,version=1,cwd='\\\\?\\'+str(root.resolve()),endpoint='https://api.openai.com/v1/chat/completions',model='bench',created=1)
         pair=dict(question='q',answer='a'*1024,at=1,usage=dict(tokens=0,missing=1))
-        (folder/(sid+'.jsonl')).write_bytes((json.dumps(meta)+'\n'+(json.dumps(pair)+'\n')*12000).encode())
-        print(subprocess.check_output([BIN,'--version']).decode().strip())
+        path=folder/(sid+'.jsonl')
+        path.write_bytes((json.dumps(meta)+'\n'+(json.dumps(pair)+'\n')*12000).encode())
+        version=subprocess.check_output([BIN,'--version']).decode().strip()
+        print(version)
+        import tomllib
+        expected=tomllib.loads((Path(__file__).resolve().parents[1]/'Cargo.toml').read_text(encoding='utf8'))['package']['version']
+        if version!='rcc '+expected:
+            raise SystemExit('Stale binary: build the selected release target before measuring')
         for args,expected,runs in [(['--version'],b'rcc ',20),(['sessions'],b'12000',10),(['--resume',sid],b'Resumed:',10)]:
             print(args[0],measure(root,env,args,expected,runs))
+        pair['answer']='a'
+        path.write_bytes((json.dumps(meta)+'\n'+(json.dumps(pair)+'\n')*100000).encode())
+        print('100000 short pairs',measure(root,env,['--resume',sid],b'Resumed:',10))
 
 
 if __name__=='__main__':

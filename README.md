@@ -2,9 +2,11 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.6**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.7**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 [审查索引](docs/review/00-index.md) · [未结事项](docs/OPEN-ITEMS.md) · [质量与兼容性](docs/QUALITY.md)
+
+本地 Windows 开发包包括 EXE、源码、测试和文档。`python scripts/verify.py` 自动列出 Python 各模块测试数量。第二批审查记录含[检查点校验](docs/review/10-restore.md)、[会话压力测试](docs/review/12-session-pressure.md)和[定向变异结果](docs/review/15-mutation.md)。
 
 ## 构建与运行
 
@@ -155,7 +157,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 
 **隐私**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统为 `$HOME/.rcc/sessions`）。记录目录、模型、服务地址、时间、完整问题与最终答案、用量。问答可能包含代码和私密信息。工具结果和授权不单独存入日志；恢复后问答会再次发给模型。`--no-save` 仅保留内存对话，不影响文件修改检查点。日志不自动过期，关闭会话后可手动清理对应 `.jsonl` 和 `.lock`。
 
-单日志上限 16 MiB，内存模式对问答文本与结构大小之和也设置 16 MiB 限制。交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时，在 PowerShell 设置 `$env:RCC_INCLUDE_USAGE='0'`。没有回传 `usage.total_tokens` 的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
+单日志上限 16 MiB，内存模式对问答文本与结构大小之和也设置 16 MiB 限制。每会话最多 100,000 对完整问答，达到上限后请 `/clear`。旧版本超出该条数的日志不会被列出，显式恢复会拒绝并保留原文件。OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时，在 PowerShell 设置 `$env:RCC_INCLUDE_USAGE='0'`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
 
 ### 上下文窗口与项目约定
 
@@ -184,7 +186,7 @@ $env:RCC_CONTEXT_TOKENS='32768'
 
 本地命令和项目模式使用相同扫描规则：读取目录内分层 `.gitignore`，跳过点文件、链接、常见构建目录、部分密钥文件及大于 64 KiB 的文件。支持 UTF-8、带 BOM 的 UTF-16 LE/BE，忽略无法解码或含 NUL 的内容。上限 10,000 个文件、16 MiB 解码文本、50,000 个遍历项、64 层目录；超限请缩小根目录。详细规则见[搜索记录](docs/09-search.md)。
 
-每次最多 8 次请求，每次默认 90 秒（`RCC_TIMEOUT_SECONDS` 可设 1–600）、4 MiB、16 个工具调用，同时最多 4 个只读工具。最后一次请求提出的写操作不会进入审批。此前若已批准修改而模型任务随后失败，stderr 会提示 `Partial completion`，重试前请先检查文件和检查点。只读搜索协作取消；初始化目录快照、单次正则匹配和提交期间不保证立即中断。
+每次最多 8 次请求，每次默认 90 秒（`RCC_TIMEOUT_SECONDS` 可设 1–600）、4 MiB、16 个工具调用，同时最多 4 个只读工具。最后一次请求提出的写操作不会进入审批。此前若已批准修改而模型任务随后失败，stderr 会提示 `Partial completion`，重试前请先检查文件和检查点。模型任务的 `--share-project` 初始化扫描和只读搜索可协作取消（Ctrl+C，增强终端也支持 ESC）。单次文件读取、正则匹配和提交期间不保证立即中断。
 
 退出码：0 成功、2 配置或授权错误、3 协议错误（含空回答）、4 预算或输出超限、5 网络或服务错误、130 取消。**兼容性变化**：管道输入的 chat 在 EOF 或 `/exit` 时返回最后一次模型任务的状态；失败后成功重试返回 0。仅交互命令的错误不计入模型状态。`-p` 仍按单次任务返回。逐行输入上限 64 KiB，增强编辑器超限提示后第一次 Enter 只确认提示，需复核后再提交。
 
@@ -214,7 +216,7 @@ $id = Read-Host '输入 Checkpoint 编号'
 .\target\release\rcc.exe -p '请先读 notes.txt，把旧标题改成新标题' --root . --allow-edit notes.txt
 ```
 
-检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。请保护此目录；清理后相应恢复功能失效。仅在可信且稳定的目录使用，避免其他程序同时修改。最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[编辑设计与验收](docs/10-edit.md)。
+检查点以明文保存修改前后内容，位于 Windows `%LOCALAPPDATA%\.rcc\checkpoints` 或其他系统 `$HOME/.rcc/checkpoints`，不自动过期。新记录会核对操作类型和前后内容；旧记录必须显式包含 `before`。请保护此目录；清理后相应恢复功能失效。使用同一用户状态目录的新版 RCC 进程在提交阶段共享 `.rcc/commit.lock`，锁忙时拒绝本次提交，需重新预览。锁文件可保留，不要在程序运行时删除。仅在可信且稳定的目录使用，避免其他程序同时修改。外部编辑器不参与这把锁，最终内容检查与文件替换之间仍有竞争窗口，不保证完整保留 ACL、扩展属性或硬链接关系。详见[第二批审查](docs/review/09-file-commit.md)。
 
 ## 回归测试
 

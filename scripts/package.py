@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import os
 import platform
+import re
 import subprocess
 import tempfile
 import tomllib
@@ -21,16 +22,29 @@ folder.mkdir(parents=True,exist_ok=True)
 archive=folder/f'rcc-{version}-windows-x64.zip'
 with tempfile.TemporaryDirectory(dir=folder) as temp:
     tmp=Path(temp)/archive.name
-    with zipfile.ZipFile(tmp,'w',zipfile.ZIP_DEFLATED) as z:
-        z.write(binary,'rcc.exe')
-        for file in [Path('README.md'),Path('Cargo.lock'),*sorted(Path('docs').rglob('*.md')),
+    # Stable ordering, UTF-8 relative names and a fixed timestamp for identical build inputs.
+    files=[binary,Path('README.md'),Path('Cargo.toml'),Path('Cargo.lock'),*sorted(Path('docs').rglob('*.md')),
+                     *sorted(Path('src').glob('*.rs')),*sorted(Path('tests').glob('*.rs')),
+                     *sorted(Path('tests').glob('*.py')),*sorted(Path('scripts').glob('*.py')),
                      Path('skills/learning-driven-development/SKILL.md'),Path('skills/rust-review/SKILL.md'),
-                     Path('skills/rust-review/references/checklist.md')]:
-            z.write(file,file.as_posix())
+                     Path('skills/rust-review/references/checklist.md')]
+    with zipfile.ZipFile(tmp,'w') as z:
+        for file in files:
+            if not file.is_file() or file.is_symlink():
+                raise SystemExit('Invalid package input')
+            info=zipfile.ZipInfo('rcc.exe' if file==binary else file.as_posix())
+            info.create_system=0
+            info.external_attr=0x20
+            z.writestr(info,file.read_bytes(),compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(tmp) as z:
         if z.testzip() is not None:
             raise SystemExit('Archive verification failed')
         z.extractall(temp)
+    for md in Path(temp).rglob('*.md'):
+        for link in re.findall(r'\]\((?!https?:)([^)]+)\)',md.read_text(encoding='utf8')):
+            destination=(md.parent/link).resolve()
+            if not destination.is_relative_to(Path(temp).resolve()) or not destination.is_file():
+                raise SystemExit(f'Broken archive link: {link}')
     exe=Path(temp)/'rcc.exe'
     for args,expected in [(['--version'],'rcc '+version),(['demo'],'蓝色'),(['--help'],'Usage:'),
                           (['skills','builtin:rust-review'],'builtin:rust-review')]:

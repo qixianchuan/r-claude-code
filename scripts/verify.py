@@ -3,9 +3,14 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import unittest
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
+sys.path.insert(0,str(root/'tests'))
+counts={p.stem:unittest.defaultTestLoader.loadTestsFromName(p.stem).countTestCases()
+        for p in sorted((root/'tests').glob('*.py'))}
+print('Python test inventory:',counts,'total:',sum(counts.values()),flush=True)
 for args in [
     ['fmt','--check'],
     ['clippy','--locked','--all-targets','--','-D','warnings'],
