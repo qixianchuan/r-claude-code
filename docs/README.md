@@ -55,6 +55,7 @@
 - [38-hook-total-timeout.md](38-hook-total-timeout.md) — HOOK-02：Hooks 链总时长预算 `total_timeout_ms`、单链截短与失败闭合
 - [39-session-save-retry.md](39-session-save-retry.md) — STORE-02：`/save` 人发起重试落盘，首次创建失败新建、续写失败追加，成功恢复常规落盘
 - [40-rust-advantage.md](40-rust-advantage.md) — 同机对照：启动 / 峰值内存 / 体积 / 搜索吞吐（rcc vs jcc native vs jcc jar），缺测项与未兑现优势路线
+- [41-roadmap.md](41-roadmap.md) — 路线图：L8–L12 批次表、0.4.0 / 1.0.0 触发条件与明确不做
 
 ## 4. 审查与复核（review/）
 

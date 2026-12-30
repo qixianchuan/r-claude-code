@@ -1,5 +1,9 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.3.0` Windows x86_64 MSVC：**REL-01 真实模型验收（OpenAI 协议）**。`scripts/accept_real.py` 对 HyperAI（OpenAI Chat Completions 兼容中转，模型 `gpt-6-astra`）**8/8 通过**：`doctor` 离线配置解析；`-p` 纯文本 5.0 s 答案 `蓝色`、stderr 零行；`--allow-read` 单工具 11.5 s（schema 发送 → `tool_use` 解析 → `tool_result` 回传 → 第二轮）；双工具 23.3 s 严格输出 `a=蓝色,b=红色`；`chat` 两问落盘 3 行后 `--resume` 第三问准确回忆 `甲乙`；错误 key → HTTP 401 退出码 5 且诊断不含 key；不可达回环端点 → `RequestFailed` 退出码 5 无重试；`/usage` 记录 `reported_tokens=4131 missing_requests=0`（供应商 usage 帧被捕获）。这是 rcc 自 M2 以来第一次对接真实模型。**未验收**：Anthropic 协议（Moonshot `api.moonshot.cn/anthropic/` 返回 429 `insufficient balance`，账户余额不足；官方 Anthropic / OpenAI 无 key）、Linux / macOS、远程 Gitee CI。顺带记录：Moonshot 的 429 响应体含 org ID 与 key 前缀，rcc 按设计只输出 `HTTP 429: rate limit or quota reached` 不输出响应体——该策略在真实场景下保护了凭据。
+
+2026-12-30 · `0.2.18` Windows x86_64 MSVC：会话保存重试验收。`.rcc/sessions` 占位为文件使首次创建失败，两问降级后解除阻塞，`/save` 输出 `Saved 2 pairs to new session <id>`、无 `save failed again`，第 3 问常规落盘，`--resume` 读到全部 3 问；续写失败（只读属性）场景降级前日志字节为前缀不变、`/save` 追加 1 对；非降态与 `--no-save` 只提示；Rust 93（82 单测 + 11 离线集成）+ Python 191 = 284。
+
 2026-12-30 · `0.2.17` Windows x86_64 MSVC：Hooks 链总时长预算验收。`total_timeout_ms` 越界拒绝；150 ms 预算下两条慢 Pre hook 在第一条即按 `hook chain total timeout exceeded` 阻断且工具不执行；Post 同场景仅 1 条告警并停止后续 hook；Stop 返回链超时；Rust 92（81 单测 + 11 离线集成）+ Python 188 = 280。
 
 2026-12-30 · `0.2.16` Windows x86_64 MSVC：子代理用量归属验收。聊天中触发 `Subagent`，父请求 10 + 子 Read 20 + 子回答缺失 usage + 父最终回答 40；`/usage` 输出 `reported_tokens=70 missing_requests=1`（Rust 88：77 单测 + 11 离线集成；Python 187；合计 275）。
