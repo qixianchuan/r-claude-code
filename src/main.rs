@@ -64,6 +64,7 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
         .map_err(|_| "Runtime unavailable")?;
     let provider = provider::Provider::from_env()
         .ok_or("Check OPENAI_MODEL, OPENAI_API_KEY and OPENAI_BASE_URL")?;
+    let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     Ok(try_run(
         prompt,
         8,
@@ -71,7 +72,10 @@ fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
             runtime.block_on(async {
                 tokio::select! {
                     biased;
-                    _ = tokio::signal::ctrl_c() => Err(Status::Cancelled),
+                    signal = &mut interrupt => match signal {
+                        Ok(()) => Err(Status::Cancelled),
+                        Err(_) => Err(Status::RequestFailed),
+                    },
                     result = provider.request(history,&files) => result,
                 }
             })
@@ -94,6 +98,16 @@ fn main() -> ExitCode {
         .collect::<Result<_, _>>()
         .unwrap_or_default();
     let result = match args.as_slice() {
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!(
+                "{USAGE}\n\nOPENAI_MODEL and OPENAI_API_KEY are required for -p. Optional: OPENAI_BASE_URL.\nEach --allow-read shares a UTF-8 file (max 64 KiB) with the configured model.\n最多授权 8 个文件，文件名和内容可能发送给模型。请勿授权含密钥的文件。"
+            );
+            return ExitCode::SUCCESS;
+        }
+        [flag] if flag == "--version" => {
+            println!("rcc {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
         [cmd] if cmd == "demo" => demo(),
         [flag, prompt, options @ ..] if flag == "-p" && !prompt.trim().is_empty() => {
             match online(prompt, options) {
@@ -111,7 +125,11 @@ fn main() -> ExitCode {
     };
     match (result.status, result.history.last()) {
         (Status::Complete, Some(Message::Answer(text))) => {
-            println!("{text}");
+            let safe: String = text
+                .chars()
+                .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+                .collect();
+            println!("{safe}");
             ExitCode::SUCCESS
         }
         (status, _) => {

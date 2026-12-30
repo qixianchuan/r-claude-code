@@ -13,7 +13,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 WIN = os.name == 'nt'
-BIN = Path(__file__).resolve().parents[1] / 'target/debug' / ('rcc.exe' if WIN else 'rcc')
+PROFILE = 'release' if os.environ.get('RCC_TEST_RELEASE') == '1' else 'debug'
+BIN = Path(__file__).resolve().parents[1] / 'target' / PROFILE / ('rcc.exe' if WIN else 'rcc')
 KEY = 'test-only-sentinel'
 
 
@@ -41,12 +42,16 @@ class Handler(BaseHTTPRequestHandler):
         self.server.requests.append((self.path, self.headers['Authorization'], body))
         status, data = self.server.responses.pop(0) if self.server.responses else (500, b'')
         self.send_response(status)
+        if status == 307:
+            self.send_header('Location', '/another')
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
         self.server.ready.set()
         if data is None:
             self.server.release.wait(6)
         else:
+            if callable(data):
+                data = data()
             self.wfile.write(data)
 
 
@@ -114,6 +119,85 @@ class Contracts(unittest.TestCase):
                 link.symlink_to(other, target_is_directory=True)
             self.assertEqual(self.invoke('link/other.txt').returncode, 2)
             self.assertFalse(self.server.requests)
+
+    def test_r11_help(self):
+        for arg, expected in [('--help', b'--allow-read'), ('--version', b'rcc ' )]:
+            env = self.env.copy()
+            del env['OPENAI_API_KEY']
+            p = subprocess.run([BIN, arg], env=env, capture_output=True, timeout=4, check=True)
+            self.assertIn(expected, p.stdout)
+        self.assertFalse(self.server.requests)
+
+    def test_r12_configuration(self):
+        for name, value in [('OPENAI_MODEL', ' '), ('OPENAI_API_KEY', ''),
+                            ('OPENAI_BASE_URL', ''), ('OPENAI_BASE_URL', 'http://example.invalid'),
+                            ('OPENAI_BASE_URL', self.env['OPENAI_BASE_URL'] + '?query')]:
+            with self.subTest(name=name):
+                p = subprocess.run(self.command(), env={**self.env, name: value}, timeout=4, capture_output=True)
+                self.assertEqual(p.returncode, 2)
+                self.assertNotIn(KEY.encode(), p.stderr)
+        self.assertFalse(self.server.requests)
+
+    def test_r13_redirect(self):
+        self.server.responses = [(307, b''), (200, ANSWER)]
+        self.assertEqual(self.invoke().returncode, 5)
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_r14_text_only(self):
+        self.server.responses = [(200, ANSWER)]
+        subprocess.run([BIN, '-p', 'color?'], env=self.env, capture_output=True, check=True, timeout=5)
+        self.assertNotIn('tools', self.server.requests[0][2])
+
+    def test_r15_bom(self):
+        wire = b'\xef\xbb\xbf' + event(dict(content='蓝'), None) + b'data:\n\n' + event(dict(content='色'), 'stop') + DONE
+        self.server.responses = [(200, wire)]
+        self.assertEqual(self.invoke().stdout, '蓝色\n'.encode())
+
+    def test_r16_invalid_tool_batches(self):
+        call = dict(index=0, id='c', function=dict(name='Read', arguments='{"file_path":"a.txt"}'))
+        for calls in [[call, dict(call, index=1)], [dict(call, index=1)],
+                      [dict(call, function=dict(name='Write', arguments='{}'))],
+                      [dict(call, function=dict(name='Read', arguments='{'))]]:
+            self.server.responses = [(200, event(dict(tool_calls=calls), 'tool_calls') + DONE)]
+            self.assertEqual(self.invoke().returncode, 3)
+        self.server.responses = [(200, read('a.txt').replace(b'"finish_reason": "tool_calls"', b'"finish_reason": "stop"') + DONE)]
+        self.assertEqual(self.invoke().returncode, 3)
+        self.assertEqual(len(self.server.requests), 5)
+
+    def test_r17_limits(self):
+        self.server.responses = [(200, b':' + b'x' * (4 * 1024 * 1024))]
+        self.assertEqual(self.invoke().returncode, 3)
+        calls = [dict(index=i, id=str(i), function=dict(name='Read', arguments='{"file_path":"a.txt"}')) for i in range(17)]
+        self.server.responses = [(200, event(dict(tool_calls=calls), 'tool_calls') + DONE)]
+        self.assertEqual(self.invoke().returncode, 3)
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_r18_snapshot(self):
+        other = self.root / 'other'
+        for data in [b'\xff', b'abc\0def']:
+            other.write_bytes(data)
+            self.assertEqual(self.invoke('other').returncode, 2)
+        original = 'x' * 65536
+        other.write_bytes(original.encode())
+        def change_file():
+            other.write_text('changed')
+            return read('other') + DONE
+        self.server.responses = [(200, change_file), (200, ANSWER)]
+        subprocess.run(self.command() + ['--allow-read', 'other'], env=self.env,
+                       capture_output=True, check=True, timeout=6)
+        first, second = self.server.requests
+        schema = first[2]['tools'][0]['function']['parameters']['properties']['file_path']
+        self.assertEqual(schema['enum'], ['a.txt', 'other'])
+        self.assertTrue(second[2]['messages'][-1]['content'] == original)
+
+    def test_r19_terminal(self):
+        self.server.responses = [(200, event(dict(content='蓝\x1b[31m色\n\t尾\x07'), 'stop') + DONE)]
+        self.assertEqual(self.invoke().stdout, '蓝[31m色\n\t尾\n'.encode())
+
+    def test_r20_budget(self):
+        self.server.responses = [(200, read('a.txt') + DONE)] * 9
+        self.assertEqual(self.invoke().returncode, 4)
+        self.assertEqual(len(self.server.requests), 8)
 
     def test_a08_cancel(self):
         self.server.responses = [(200, None)]

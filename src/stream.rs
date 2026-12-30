@@ -75,6 +75,9 @@ impl Stream {
                     continue;
                 }
                 self.data.pop();
+                if self.data.is_empty() {
+                    continue;
+                }
                 if self.data == b"[DONE]" {
                     return self.complete().map(Some);
                 }
@@ -82,7 +85,14 @@ impl Stream {
                 self.data.clear();
                 self.merge(chunk)?;
             } else {
-                if let Some(value) = self.line.strip_prefix(b"data:") {
+                let line = if self.bytes == self.line.len() + 1 {
+                    self.line
+                        .strip_prefix(b"\xef\xbb\xbf")
+                        .unwrap_or(&self.line)
+                } else {
+                    &self.line
+                };
+                if let Some(value) = line.strip_prefix(b"data:") {
                     self.data
                         .extend_from_slice(value.strip_prefix(b" ").unwrap_or(value));
                     self.data.push(b'\n');
