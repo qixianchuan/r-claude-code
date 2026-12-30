@@ -13,7 +13,7 @@
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-289%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.41%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.1-f59e0b?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.2-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -56,7 +56,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 ## 📊 数字速览
 
-| `0.3.1` | `289` | `7` / `16` | `2` | `92.41%` | `9.81 MB` |
+| `0.3.2` | `292` | `7` / `16` | `2` | `92.49%` | `9.87 MB` |
 |---|---|---|---|---|---|
 | 当前版本 | 测试（Rust 97 + Python 192） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
@@ -72,7 +72,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.1` · 289 项测试（Rust 86 单测 + 11 离线集成 + 192 Python）· LLVM 行覆盖 92.41%（6926/7495）· Windows x86_64 MSVC 本机验收。
+> **项目状态**：`0.3.2` · 292 项测试（Rust 88 单测 + 11 离线集成 + 193 Python）· LLVM 行覆盖 92.49%（7003/7572）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）8/8。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -384,6 +384,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 
 - `Glob` 最多显示前 200 个路径、`Grep` 最多前 100 行，输出约 32 KB 封顶，截断时标 `[truncated: shown/total]`；模式 1–512 字节；无匹配显示 `No matches`。
 - 只读工具每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write`/`Shell`/`Subagent` 的批次要求只有一个调用，否则整批拒绝（Shell/Subagent 与其它工具混批分别返回 `Submit Shell alone` / `Submit Subagent alone`）。
+- 工具描述是能力导向的（`0.3.2`）：每条写"能力 / 何时用 / 怎么组合 / 注意事项"，每个参数带 `description`（唯一匹配、regex 方言、超时范围就近说明）；必须单独提交的四条统一写 `as the only tool call in the turn`。单测守每条 ≤512 B、合计 ≤3200 B、数字跟随各模块常量。`Edit` 每次应用后必须重新 `Read` 目标，否则返回 `Read the authorized file first`。详见 [43 · 工具描述能力化](docs/43-tool-descriptions.md)。
 - 最后一轮（第 8 次请求）若提出 `Edit`/`Write`/`Shell`/`Subagent`，全部结果记为 `BudgetExhausted`，不进入审批/子请求。
 - `Shell` 的输出格式为 `exit_code: N\nstdout:\n…\nstderr:\n…`；每流最多保留 32 KiB（超出标 `[truncated: shown/total bytes]`），默认 10 s、最长 60 s 超时，超时或取消会结束整个进程树。它不能与文件授权参数同时使用，`--allow-shell` 时模型只能看到 `Shell`；非零退出码以 `exit_code` 返回而不记为工具失败。详见 [22 · Shell v0](docs/22-shell-v0.md)。
 - `Subagent` 子注册表复用父只读文件快照，只允许 `Read`/`Glob`/`Grep`（按父策略 Allow 子集），内层 `try_run` 固定 4 轮，返回摘要 ≤8 KiB；详见 [27 · 只读同步子代理](docs/27-subagent-v0.md)。
@@ -679,6 +680,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/40-rust-advantage.md](docs/40-rust-advantage.md) — Rust 版同机对照：启动 <1 ms、峰值 7.2 MB、单文件 9.81 MB；搜索并行化 11× 的未兑现优势与路线
 - [docs/41-roadmap.md](docs/41-roadmap.md) — 路线图：L8–L12 批次表、版本策略（0.4.0 / 1.0.0 触发条件）与明确不做
 - [docs/42-compact-user-words.md](docs/42-compact-user-words.md) — 压缩摘录保真：`/compact` 用户原话逐字（≤256 token），答案仍截断；极小预算回退旧 cap 摘录
+- [docs/43-tool-descriptions.md](docs/43-tool-descriptions.md) — L8：工具描述能力化（能力 / 何时用 / 怎么组合 / 注意事项），每条文案的代码出处核对表
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
 - [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - [docs/26-hooks-v0.md](docs/26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
@@ -714,19 +716,21 @@ PreToolUse 输入改写（`0.2.15`）：[40 PreToolUse 输入改写复核](docs/
 Hooks 链总预算（`0.2.17`）：[42 Hooks 链总时长预算复核](docs/review/42-hook-total-timeout.md) — `total_timeout_ms` 范围校验、单链剩余预算截短、Pre/Stop fail-closed 与 Post 单条告警停止链的改前 / 改后复核。
 会话保存重试（`0.2.18`）：[43 会话保存重试复核](docs/review/43-session-save-retry.md) — 续写失败保留 `Log`、`persisted` 游标防重复、新建/追加两路径、部分成功推进与外改失败闭合的改前 / 改后复核。
 压缩摘录保真（`0.3.1`）：[44 压缩摘录保真复核](docs/review/44-compact-user-words.md) — `Q` 优先脱离选择器 `cap`、超长粘贴仍界于 256、极小预算回退旧 `cap`、覆盖数不变、`Objective` 冗余转 L12 的改前 / 改后复核。
+工具描述能力化（`0.3.2`）：[45 工具描述能力化复核](docs/review/45-tool-descriptions.md) — 七条描述逐条对照代码的事实核对（含一条核实后否决）、按授权模式实测的 token 增量、数字跟随常量守卫与“应用后必须重新 `Read`”新测试的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.3.1（当前）**: 压缩摘录保真：`/compact` 的 Details 段用户原话优先逐字（固定上限 256 估算 token，不再跟随 `cap` 降到 4 个汉字）；极小预算放不下时回退旧 `cap` 摘录；答案仍按预算截断；见 [42](docs/42-compact-user-words.md)
+- **0.3.2（当前）**: L8 工具描述能力化：七条工具 `description` 从约束导向改为“能力 / 何时用 / 怎么组合 / 注意事项”，每个参数带说明；逻辑、依赖、参数结构零改动；单测守上限、短语与数字跟随常量；真实模型 `accept_real.py` 重跑 8/8，R4 仍严格输出 `a=蓝色,b=红色`；见 [43](docs/43-tool-descriptions.md)
+- **0.3.1**: 压缩摘录保真：`/compact` 的 Details 段用户原话优先逐字（固定上限 256 估算 token，不再跟随 `cap` 降到 4 个汉字）；极小预算放不下时回退旧 `cap` 摘录；答案仍按预算截断；见 [42](docs/42-compact-user-words.md)
 - **0.3.0**: REL-01 真实模型验收（OpenAI 协议）：`scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容中转）8/8 通过——纯文本 / 单双工具 / 会话恢复 / 401 不泄露 key / 不可达端点失败闭合 / usage 捕获；rcc 第一次对接真实模型，minor 版本第一次因“真实可用”而跳；Anthropic 协议（Moonshot 余额不足）、Linux/macOS、CI 仍开；下一批 L8–L12 见 [41](docs/41-roadmap.md)
 - **0.2.18**: 会话保存重试：`chat` 新增 `/save`，对 `0.2.13` 降级后的内存会话做一次人发起的重试落盘；首次创建失败则新建日志写入全部内存问答，续写失败则保留 `Log`（id/锁/已落盘字节）并对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级且不改变退出码；非降级会话或 `--no-save` 只打印提示；见 [39](docs/39-session-save-retry.md)
 - **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）
-- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8 工具描述能力化 · L9 `RCC.md` 默认注入 · L10 Skills 模型可发现 · L11 搜索并行化 · L12 模型驱动 compaction；穿插 REL-01 剩余（Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）
+- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L9 `RCC.md` 默认注入 · L10 Skills 模型可发现 · L11 搜索并行化 · L12 模型驱动 compaction；穿插 REL-01 剩余（Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
 
 ---
 

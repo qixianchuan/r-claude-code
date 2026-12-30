@@ -273,6 +273,17 @@ class Edit(unittest.TestCase):
         self.assertEqual(requests[3][2]['messages'][-1]['content'],'\ufefftwo\r\n中文\r\n')
         self.assertEqual(json.loads(requests[2][2]['messages'][-2]['tool_calls'][0]['function']['arguments']),args)
 
+    def test_agent_edit_requires_fresh_read_after_apply(self):
+        # The Edit description promises a refusal unless the target is re-Read after each applied change.
+        first=dict(file_path='a.txt',old_string='one',new_string='two')
+        second=dict(file_path='a.txt',old_string='two',new_string='three')
+        requests=self.server(mock.read('a.txt')+mock.DONE,tools(frame('Edit',first)),tools(frame('Edit',second)))
+        log,_=self.invoke(self.online(),approve=True)
+        self.assertEqual(log.count('Confirm '),1)
+        self.assertEqual(requests[2][2]['messages'][-1]['content'],'Applied')
+        self.assertEqual(requests[3][2]['messages'][-1]['content'],'Read the authorized file first')
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+
     def test_agent_write(self):
         requests=self.server(tools(frame('Write',dict(file_path='new.txt',content='new'))))
         self.invoke(self.online('new.txt'),approve=True)
