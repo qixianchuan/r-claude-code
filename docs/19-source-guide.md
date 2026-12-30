@@ -173,6 +173,6 @@
 
 ## 8. 继续阅读
 
-- 文档分层导航：[README.md](README.md)。阶段记录：[01-learning](01-learning.md)、[07-m2](07-m2.md)、[08-rounds](08-rounds.md)、[09-search](09-search.md) … [18-mcp](18-mcp.md)；外部 harness 研读：[20-harness-study](20-harness-study.md)；代码审查与文档轮见 [review/00-index](review/00-index.md)。
+- 文档分层导航：[README.md](README.md)。阶段记录：[01-learning](01-learning.md)、[07-m2](07-m2.md)、[08-rounds](08-rounds.md)、[09-search](09-search.md) … [18-mcp](18-mcp.md)；外部 harness 研读：[20-harness-study](20-harness-study.md)、[21-harness-5-rounds](21-harness-5-rounds.md)；代码审查与文档轮见 [review/00-index](review/00-index.md)。
 - 当前边界：[OPEN-ITEMS](OPEN-ITEMS.md)；质量约定：[QUALITY](QUALITY.md)。
 - 外部资料：Rust Book 的 [Ownership](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html) 与 [Traits](https://doc.rust-lang.org/book/ch10-02-traits.html)；[Tokio select!](https://docs.rs/tokio/latest/tokio/macro.select.html)；[WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation)；[serde](https://serde.rs/)。

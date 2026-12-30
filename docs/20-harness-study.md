@@ -91,4 +91,4 @@ rcc 的 `Pair{question,answer,usage,at}` + 成功后 `Session::remember`（`sess
 | 6 | 只读子代理 | 独立上下文 + 摘要回填 | 不开放写工具、后台、worktree |
 | 7 | MCP 真实 stdio | 动态注册、审批、结果与取消预算 | 逐条关闭 MCP-01 |
 
-> 研读材料的性质说明：`claurst-spec` 与 `claude-code-deep-dive.txt` 是第三方对 Claude Code 的分析文本，`yak-agent-harness-learn` 是学习用最小实现，`study/opencode` 是源码片段。本文只记设计观察与取舍，不复制上游代码；真要做同类能力时仍按 [04-research](04-research.md) 的规则独立实现并核对许可。
+> 研读材料的性质说明：`claurst-spec` 与 `claude-code-deep-dive.txt` 是第三方对 Claude Code 的分析文本，`yak-agent-harness-learn` 是学习用最小实现，`study/opencode` 是源码片段。本文只记设计观察与取舍，不复制上游代码；真要做同类能力时仍按 [04-research](04-research.md) 的规则独立实现并核对许可。更细的五轮学习记录见 [21-harness-5-rounds](21-harness-5-rounds.md)。

@@ -581,6 +581,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/07-m2.md](docs/07-m2.md) — M2 研究和验收合同
 - [docs/08-rounds.md](docs/08-rounds.md) — M2 20 轮记录
 - [docs/20-harness-study.md](docs/20-harness-study.md) — Harness 研读：Claude Code / OpenCode / yak harness 与 rcc 的对照
+- [docs/21-harness-5-rounds.md](docs/21-harness-5-rounds.md) — Harness 五轮学习：从源码机制收敛到 rcc 决策与批次顺序
 - 阶段记录：[09-search](docs/09-search.md) · [10-edit](docs/10-edit.md) · [11-session](docs/11-session.md) · [12-quality](docs/12-quality.md) · [13-terminal](docs/13-terminal.md) · [14-context](docs/14-context.md) · [15-providers](docs/15-providers.md) · [16-skills](docs/16-skills.md) · [17-reliability](docs/17-reliability.md) · [18-mcp](docs/18-mcp.md)
 
 **三批代码审查（`docs/review/`）**

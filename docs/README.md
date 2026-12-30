@@ -22,6 +22,7 @@
 - [07-m2.md](07-m2.md) — M2 研究和验收合同
 - [08-rounds.md](08-rounds.md) — M2 20 轮记录
 - [20-harness-study.md](20-harness-study.md) — Harness 源码研读：Claude Code / OpenCode / yak harness 对照与可吸收点
+- [21-harness-5-rounds.md](21-harness-5-rounds.md) — Harness 五轮学习：查询循环 / 权限 / 压缩 / 会话与 Hooks / 子代理与 MCP 的决策收敛
 
 ## 3. 阶段记录（R21–R220）
 
