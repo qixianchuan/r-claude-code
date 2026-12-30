@@ -213,6 +213,36 @@ impl Stream {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn exact_response_ceiling() {
+        let mut stream = Stream {
+            bytes: 4 * 1024 * 1024 - 1,
+            ..Default::default()
+        };
+        assert!(matches!(stream.push(b"x", &mut |_| {}), Ok(None)));
+        assert!(matches!(
+            stream.push(b"x", &mut |_| {}),
+            Err(Status::ProtocolError)
+        ));
+    }
+    #[test]
+    fn refusal_survives_empty_frames() {
+        let mut stream = Stream::default();
+        for delta in [
+            serde_json::json!({"refusal":"declined"}),
+            serde_json::json!({}),
+            serde_json::json!({"tool_calls":[{"index":0,"id":"id"}]}),
+        ] {
+            let wire = format!("data: {{\"choices\":[{{\"index\":0,\"delta\":{delta}}}]}}\n\n");
+            let result = stream.push(wire.as_bytes(), &mut |_| {});
+            if delta.get("tool_calls").is_some() {
+                assert!(matches!(result, Err(Status::ProtocolError)));
+            } else {
+                assert!(matches!(result, Ok(None)));
+            }
+        }
+    }
     #[test]
     fn every_split_preserves_text() {
         let wire="data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"蓝🙂\"},\"finish_reason\":\"stop\"}]}\r\n\r\ndata: [DONE]\r\n\r\n".as_bytes();
@@ -227,7 +257,6 @@ mod tests {
             assert_eq!(seen, "蓝🙂");
         }
     }
-    use super::*;
     #[test]
     fn a06_interleaved_calls() {
         let input = r#": ping

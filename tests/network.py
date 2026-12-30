@@ -223,6 +223,17 @@ class Contracts(unittest.TestCase):
         self.assertEqual(self.invoke().returncode,3)
         self.assertEqual(len(self.server.requests),1)
 
+    def test_whole_batch_rejected_on_bad_argument(self):
+        valid=dict(index=0,id='good',function=dict(name='Read',arguments='{"file_path":"a.txt"}'))
+        for name,args in [('Read',{'file_path':'bad\0name'}),('Grep',{'pattern':'蓝'*171}),
+                          ('Edit',{'file_path':'','old_string':'x','new_string':'y'}),
+                          ('Write',{'file_path':'new','content':'\0'})]:
+            bad=dict(index=1,id='bad',function=dict(name=name,arguments=json.dumps(args)))
+            self.server.responses=[(200,event(dict(tool_calls=[valid,bad]),'tool_calls')+DONE),(200,ANSWER)]
+            p=subprocess.run(self.project_command()+['--trace-tools'],env=self.env,capture_output=True,timeout=6)
+            self.assertEqual(p.returncode,3,(name,p.stderr))
+            self.assertNotIn(b'tool.start',p.stderr)
+
     def project_command(self):
         return [BIN, '-p', 'summary', '--root', self.root, '--share-project']
 

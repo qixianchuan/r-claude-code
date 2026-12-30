@@ -2,7 +2,7 @@
 
 用 Rust 开发终端编程助手。以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，先在本地验证一轮完整的模型与工具交互。
 
-**当前：0.2.0-dev.7**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
+**当前：0.2.0-dev.8**。支持显式 Markdown 技能、OpenAI Chat Completions 和 Anthropic Messages 两种协议、请求预算、本地历史摘录、项目指令、流式预览、会话恢复与五种文件工具。默认不授权模型修改文件。Windows 回归使用本地模拟服务，尚未用真实供应商账号验收。暂不支持 Shell。
 
 [审查索引](docs/review/00-index.md) · [未结事项](docs/OPEN-ITEMS.md) · [质量与兼容性](docs/QUALITY.md)
 
@@ -191,6 +191,8 @@ $env:RCC_CONTEXT_TOKENS='32768'
 退出码：0 成功、2 配置或授权错误、3 协议错误（含空回答）、4 预算或输出超限、5 网络或服务错误、130 取消。**兼容性变化**：管道输入的 chat 在 EOF 或 `/exit` 时返回最后一次模型任务的状态；失败后成功重试返回 0。仅交互命令的错误不计入模型状态。`-p` 仍按单次任务返回。逐行输入上限 64 KiB，增强编辑器超限提示后第一次 Enter 只确认提示，需复核后再提交。
 
 ## 修改与恢复单个文件
+
+管道确认必须精确输入六位数字后接 LF 或 CRLF，多余空格或制表符会被拒绝。检查点兼容旧版缺失的 `operation`，显式 `null` 无效。详见[审批与恢复](docs/review/22-approval.md)。
 
 本地命令默认只向 stderr 输出统一差异。加 `--apply` 后再检查差异，输入当次显示的六位数字并回车才会写盘；直接回车或输入 `no` 拒绝。示例假设 `notes.txt` 已有一处 `旧标题`：
 

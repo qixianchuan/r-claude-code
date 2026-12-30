@@ -187,6 +187,37 @@ class Edit(unittest.TestCase):
         self.assertFalse((self.home/'.rcc').exists())
         self.assertEqual(self.file.read_bytes(),self.original)
 
+    def test_confirmation_requires_exact_digits(self):
+        for transform in [lambda n:b' '+n+b'\n',lambda n:n+b'\t\n',lambda n:n,lambda n:n+b'1\n']:
+            self.file.write_bytes(self.original)
+            with subprocess.Popen([mock.BIN,*self.edit,'--apply'],env=self.env,stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE,stderr=subprocess.PIPE) as p:
+                timer=threading.Timer(8,p.kill)
+                timer.start()
+                try:
+                    for line in p.stderr:
+                        match=re.match(rb'^Confirm (\d{6}) ',line)
+                        if match:
+                            break
+                    self.assertIsNotNone(match)
+                    p.communicate(transform(match[1]),timeout=5)
+                    self.assertEqual(p.returncode,2)
+                    self.assertEqual(self.file.read_bytes(),self.original)
+                finally:
+                    timer.cancel()
+                    if p.poll() is None:
+                        p.kill()
+
+    def test_checkpoint_trailing_garbage_or_null_operation(self):
+        checkpoint=self.apply(self.edit)
+        path=self.home/'.rcc/checkpoints'/checkpoint
+        valid=path.read_bytes()
+        for raw in [valid+b'garbage',valid[:-3],json.dumps(dict(json.loads(valid),operation=None)).encode()]:
+            path.write_bytes(raw)
+            log,_=self.invoke(['restore','a.txt','--root',self.root,checkpoint],2)
+            self.assertNotIn('Confirm',log)
+            self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+
     def test_checkpoint_failure(self):
         (self.home/'.rcc').write_text('occupied')
         log,_=self.invoke(self.edit+['--apply'],2,approve=True)

@@ -112,7 +112,7 @@ struct Checkpoint {
     #[serde(deserialize_with = "Option::<String>::deserialize")]
     before: Option<String>,
     after: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_operation")]
     operation: Option<Operation>,
 }
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone, Copy)]
@@ -245,7 +245,10 @@ impl Plan {
                     .map_err(|_| "Approval unavailable")?;
                 false
             } else {
-                answer.trim_ascii() == token.as_bytes()
+                let digits = answer
+                    .strip_suffix(b"\r\n")
+                    .unwrap_or(&answer[..answer.len() - 1]);
+                digits == token.as_bytes()
             }
         };
         if !approved {
@@ -448,5 +451,38 @@ pub fn local(args: &[String]) -> Result<()> {
         plan.apply(cmd == "restore")
     } else {
         plan.preview()
+    }
+}
+
+fn present_operation<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Operation>, D::Error> {
+    Operation::deserialize(d).map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_size_and_overlapping_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = Target::new(dir.path(), "a.txt").unwrap();
+        let change = |old: &str, new: String, all: bool| Edit {
+            file_path: target.name.clone(),
+            old_string: old.into(),
+            new_string: new,
+            replace_all: all,
+        };
+        let result = Plan::edit(&target, "a".into(), change("a", "x".repeat(MAX), false)).unwrap();
+        assert_eq!(result.after.unwrap().len(), MAX);
+        assert!(Plan::edit(&target, "a".into(), change("a", "x".repeat(MAX + 1), false)).is_err());
+        assert!(Plan::edit(&target, "aaa".into(), change("aa", "x".into(), false)).is_err());
+        assert_eq!(
+            Plan::edit(&target, "aaa".into(), change("aa", "x".into(), true))
+                .unwrap()
+                .after
+                .unwrap(),
+            "xa"
+        );
     }
 }

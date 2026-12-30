@@ -258,4 +258,32 @@ mod tests {
             Err(Status::ContextFull)
         ));
     }
+    #[test]
+    fn exact_capacity_and_one_over() {
+        for n in [883, 884, 885] {
+            let mut b = json!({"messages":[{"role":"user","content":"蓝".repeat(n)}]});
+            match fit(&mut b, History::default(), 1024, None) {
+                Ok(stats) => {
+                    assert!(n <= 884);
+                    assert_eq!(stats.input, 12 + n);
+                }
+                Err(e) => {
+                    assert_eq!(n, 885);
+                    assert_eq!(e, Status::ContextFull);
+                }
+            }
+        }
+    }
+    #[test]
+    fn only_edit_requires_the_complete_read() {
+        for name in ["Read", "Edit"] {
+            let mut body = json!({"tools":[{"function":{"name":name}}],"messages":[{"role":"tool","content":"a".repeat(5000),"tool_call_id":"id"}]});
+            let result = fit(&mut body, History::default(), 1024, None);
+            if name == "Edit" {
+                assert!(matches!(result, Err(Status::ContextFull)));
+            } else {
+                assert_eq!(result.unwrap().shortened, 1);
+            }
+        }
+    }
 }

@@ -59,21 +59,39 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
     if !args.trim_start().starts_with('{') {
         return None;
     }
-    let arg = match kind {
-        Kind::Read => serde_json::from_str::<ReadArgs>(args).ok()?.file_path,
-        Kind::Glob | Kind::Grep => serde_json::from_str::<SearchArgs>(args).ok()?.pattern,
-        Kind::Edit => return serde_json::from_str(args).ok().map(ToolInput::Edit),
-        Kind::Write => return serde_json::from_str(args).ok().map(ToolInput::Write),
-    };
-    if arg.is_empty() || arg.len() > 4096 {
-        return None;
+    let valid_path =
+        |s: &str| !s.trim().is_empty() && s.len() <= 4096 && !s.chars().any(char::is_control);
+    let valid_text = |s: &str| s.len() <= 65536 && !s.contains('\0');
+    match kind {
+        Kind::Read => {
+            let path = serde_json::from_str::<ReadArgs>(args).ok()?.file_path;
+            valid_path(&path).then_some(ToolInput::Read(path))
+        }
+        Kind::Glob | Kind::Grep => {
+            let pattern = serde_json::from_str::<SearchArgs>(args).ok()?.pattern;
+            if pattern.is_empty() || pattern.len() > 512 || pattern.contains('\0') {
+                return None;
+            }
+            Some(if kind == Kind::Glob {
+                ToolInput::Glob(pattern)
+            } else {
+                ToolInput::Grep(pattern)
+            })
+        }
+        Kind::Edit => {
+            let edit: rcc::Edit = serde_json::from_str(args).ok()?;
+            (valid_path(&edit.file_path)
+                && !edit.old_string.is_empty()
+                && valid_text(&edit.old_string)
+                && valid_text(&edit.new_string))
+            .then_some(ToolInput::Edit(edit))
+        }
+        Kind::Write => {
+            let create: rcc::Create = serde_json::from_str(args).ok()?;
+            (valid_path(&create.file_path) && valid_text(&create.content))
+                .then_some(ToolInput::Write(create))
+        }
     }
-    Some(match kind {
-        Kind::Read => ToolInput::Read(arg),
-        Kind::Grep => ToolInput::Grep(arg),
-        Kind::Glob => ToolInput::Glob(arg),
-        _ => return None,
-    })
 }
 
 pub struct Registry {
@@ -240,6 +258,12 @@ mod tests {
                         Kind::Write => json!({"file_path":"a","content":text}).to_string(),
                         _ => json!({(kind.field()):text}).to_string(),
                     };
+                    if (kind == Kind::Read && s == "\r\n")
+                        || (matches!(kind, Kind::Glob | Kind::Grep) && s.len() * n > 512)
+                    {
+                        assert!(parse(kind.name(), &argument).is_none());
+                        continue;
+                    }
                     let call = Call {
                         id: "id".into(),
                         input: parse(kind.name(), &argument).unwrap(),
@@ -261,5 +285,21 @@ mod tests {
         let results = registry.batch(&calls, &AtomicBool::new(true));
         assert_eq!(results.len(), calls.len());
         assert!(results.iter().all(|r| r == &Outcome::Cancelled));
+    }
+    #[test]
+    fn byte_limits_follow_decoded_text() {
+        for n in [511, 512, 513] {
+            let arg = json!({"pattern":"a".repeat(n)}).to_string();
+            for name in ["Grep", "Glob"] {
+                assert_eq!(parse(name, &arg).is_some(), n <= 512);
+            }
+        }
+        for n in [65535, 65536, 65537] {
+            let arg = json!({"file_path":"a","content":"x".repeat(n)}).to_string();
+            assert_eq!(parse("Write", &arg).is_some(), n <= 65536);
+        }
+        for name in ["Read", "Edit", "Write"] {
+            assert!(parse(name, &json!({"file_path":"x\r\ny"}).to_string()).is_none());
+        }
     }
 }

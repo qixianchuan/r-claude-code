@@ -23,11 +23,10 @@ archive=folder/f'rcc-{version}-windows-x64.zip'
 with tempfile.TemporaryDirectory(dir=folder) as temp:
     tmp=Path(temp)/archive.name
     # Stable ordering, UTF-8 relative names and a fixed timestamp for identical build inputs.
-    files=[binary,Path('README.md'),Path('Cargo.toml'),Path('Cargo.lock'),*sorted(Path('docs').rglob('*.md')),
-                     *sorted(Path('src').glob('*.rs')),*sorted(Path('tests').glob('*.rs')),
-                     *sorted(Path('tests').glob('*.py')),*sorted(Path('scripts').glob('*.py')),
-                     Path('skills/learning-driven-development/SKILL.md'),Path('skills/rust-review/SKILL.md'),
-                     Path('skills/rust-review/references/checklist.md')]
+    # A local scratch script or review note must not silently enter a distribution.
+    tracked=subprocess.check_output(['git','ls-files','-z','--','docs','src','tests','scripts','skills']).decode('utf8')
+    sources=[Path(s) for s in tracked.split('\0') if s.endswith(('.md','.rs','.py'))]
+    files=[binary,Path('README.md'),Path('Cargo.toml'),Path('Cargo.lock'),*sorted(sources,key=Path.as_posix)]
     with zipfile.ZipFile(tmp,'w') as z:
         for file in files:
             if not file.is_file() or file.is_symlink():

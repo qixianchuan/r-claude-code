@@ -415,6 +415,53 @@ impl Session {
 mod tests {
     use super::*;
     #[test]
+    fn isolated_resume_contract() {
+        // A child test process keeps HOME and cwd isolated from parallel tests.
+        if std::env::var_os("RCC_RESUME_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "session::tests::isolated_resume_contract"])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_RESUME_CHILD", "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let mut s = Session::default();
+        s.remember(
+            "question".into(),
+            "answer".into(),
+            Usage::default(),
+            true,
+            ("mock", "m"),
+        )
+        .unwrap();
+        let id = s.id().to_string();
+        drop(s);
+        let file = dir_path(&id).unwrap();
+        let original = fs::read(&file).unwrap();
+        let mut partial = original.clone();
+        partial.extend_from_slice(b"{\"partial\":");
+        fs::write(&file, &partial).unwrap();
+        let resumed = load(&id).unwrap();
+        assert_eq!(resumed.pairs.len(), 1);
+        assert_eq!(resumed.pairs[0].answer, "answer");
+        drop(resumed);
+        assert_eq!(fs::read(&file).unwrap(), partial);
+        let mut meta: Meta =
+            serde_json::from_slice(original.split(|b| *b == b'\n').next().unwrap()).unwrap();
+        meta.cwd = temp.path().to_owned();
+        let mut other = serde_json::to_vec(&meta).unwrap();
+        other.extend_from_slice(&original[original.iter().position(|b| *b == b'\n').unwrap()..]);
+        fs::write(&file, other).unwrap();
+        assert!(load(&id).is_err());
+        fs::remove_file(file).unwrap();
+    }
+    #[test]
     fn history_suffix_property() {
         let mut s = Session::default();
         for i in 1..50 {
