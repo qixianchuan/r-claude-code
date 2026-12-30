@@ -1,0 +1,194 @@
+use rcc::{Read, Status, Stop, Turn};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+struct Chunk {
+    choices: Vec<Choice>,
+}
+#[derive(Deserialize)]
+struct Choice {
+    index: usize,
+    delta: Delta,
+    finish_reason: Option<String>,
+}
+#[derive(Deserialize)]
+struct Delta {
+    content: Option<String>,
+    tool_calls: Option<Vec<Fragment>>,
+}
+#[derive(Deserialize)]
+struct Fragment {
+    index: usize,
+    id: Option<String>,
+    r#type: Option<String>,
+    function: Option<Function>,
+}
+#[derive(Deserialize)]
+struct Function {
+    name: Option<String>,
+    arguments: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args {
+    file_path: String,
+}
+
+#[derive(Default)]
+struct Draft {
+    id: Option<String>,
+    name: Option<String>,
+    arguments: String,
+}
+
+#[derive(Default)]
+pub struct Stream {
+    bytes: usize,
+    line: Vec<u8>,
+    after_cr: bool,
+    data: Vec<u8>,
+    text: String,
+    calls: BTreeMap<usize, Draft>,
+    finish: Option<String>,
+}
+
+impl Stream {
+    pub fn push(&mut self, bytes: &[u8]) -> Result<Option<Turn>, Status> {
+        use Status::ProtocolError;
+        for &b in bytes {
+            self.bytes += 1;
+            if self.bytes > 4 * 1024 * 1024 {
+                return Err(ProtocolError);
+            }
+            let skip = self.after_cr && b == b'\n';
+            self.after_cr = b == b'\r';
+            if skip {
+                continue;
+            }
+            if !matches!(b, b'\r' | b'\n') {
+                self.line.push(b);
+                continue;
+            }
+            if self.line.is_empty() {
+                if self.data.is_empty() {
+                    continue;
+                }
+                self.data.pop();
+                if self.data == b"[DONE]" {
+                    return self.complete().map(Some);
+                }
+                let chunk: Chunk = serde_json::from_slice(&self.data).map_err(|_| ProtocolError)?;
+                self.data.clear();
+                self.merge(chunk)?;
+            } else {
+                if let Some(value) = self.line.strip_prefix(b"data:") {
+                    self.data
+                        .extend_from_slice(value.strip_prefix(b" ").unwrap_or(value));
+                    self.data.push(b'\n');
+                }
+                self.line.clear();
+            }
+        }
+        Ok(None)
+    }
+
+    fn merge(&mut self, mut chunk: Chunk) -> Result<(), Status> {
+        use Status::ProtocolError;
+        let Some(choice) = chunk.choices.pop() else {
+            return Ok(());
+        };
+        if self.finish.is_some() || !chunk.choices.is_empty() || choice.index != 0 {
+            return Err(ProtocolError);
+        }
+        self.finish = choice.finish_reason;
+        if let Some(text) = choice.delta.content {
+            self.text.push_str(&text);
+        }
+        for f in choice.delta.tool_calls.into_iter().flatten() {
+            if f.index >= 16 || f.r#type.is_some_and(|t| t != "function") {
+                return Err(ProtocolError);
+            }
+            let draft = self.calls.entry(f.index).or_default();
+            if let Some(id) = f.id
+                && draft.id.replace(id).is_some()
+            {
+                return Err(ProtocolError);
+            }
+            if let Some(fun) = f.function {
+                if let Some(name) = fun.name
+                    && draft.name.replace(name).is_some()
+                {
+                    return Err(ProtocolError);
+                }
+                if let Some(args) = fun.arguments {
+                    draft.arguments.push_str(&args);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn complete(&mut self) -> Result<Turn, Status> {
+        use Status::ProtocolError;
+        let stop = match self.finish.as_deref() {
+            Some("stop") => Stop::End(std::mem::take(&mut self.text)),
+            Some("tool_calls") => Stop::Tools,
+            _ => return Err(ProtocolError),
+        };
+        let mut calls = Vec::new();
+        for (index, draft) in std::mem::take(&mut self.calls) {
+            if index != calls.len() || draft.name.as_deref() != Some("Read") {
+                return Err(ProtocolError);
+            }
+            let args: Args = serde_json::from_str(&draft.arguments).map_err(|_| ProtocolError)?;
+            calls.push(Read {
+                id: draft.id.ok_or(ProtocolError)?,
+                path: args.file_path,
+            });
+        }
+        Ok(Turn { stop, calls })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a06_interleaved_calls() {
+        let input = r#": ping
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"b","function":{"name":"Read","arguments":"{\"file_path\":\"蓝"}},{"index":0,"id":"a","function":{"name":"Read","arguments":"{\"file_path\":\"红"}}]}}]}
+
+data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"色\"}"}},{"index":1,"function":{"arguments":"色\"}"}}]},
+data: "finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+"#;
+        for separator in ["\r\n", "\n", "\r"] {
+            let bytes = input.replace('\n', separator);
+            for size in [1, 7, bytes.len()] {
+                let mut stream = Stream::default();
+                let turn = bytes
+                    .as_bytes()
+                    .chunks(size)
+                    .find_map(|piece| stream.push(piece).unwrap())
+                    .unwrap();
+                assert_eq!(
+                    turn.calls,
+                    vec![
+                        Read {
+                            id: "a".into(),
+                            path: "红色".into()
+                        },
+                        Read {
+                            id: "b".into(),
+                            path: "蓝色".into()
+                        }
+                    ]
+                );
+            }
+        }
+    }
+}

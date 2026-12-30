@@ -36,6 +36,7 @@ pub struct Turn {
 pub enum Status {
     Complete,
     ProtocolError,
+    RequestFailed,
     Limit,
     Cancelled,
 }
@@ -49,6 +50,22 @@ pub fn run(
     prompt: &str,
     budget: usize,
     mut model: impl FnMut(&[Message]) -> Turn,
+    read: impl FnMut(&Read) -> Result<String, String>,
+    cancelled: impl Fn() -> bool,
+) -> Run {
+    try_run(
+        prompt,
+        budget,
+        |history| Ok(model(history)),
+        read,
+        cancelled,
+    )
+}
+
+pub fn try_run(
+    prompt: &str,
+    budget: usize,
+    mut model: impl FnMut(&[Message]) -> Result<Turn, Status>,
     mut read: impl FnMut(&Read) -> Result<String, String>,
     cancelled: impl Fn() -> bool,
 ) -> Run {
@@ -62,7 +79,10 @@ pub fn run(
             break Status::Limit;
         }
         remaining -= 1;
-        let Turn { stop, calls } = model(&history);
+        let Turn { stop, calls } = match model(&history) {
+            Ok(turn) => turn,
+            Err(status) => break status,
+        };
         // Validate the entire batch before the first tool can have side effects.
         let mut ids = HashSet::new();
         if calls
