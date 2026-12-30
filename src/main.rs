@@ -1,4 +1,5 @@
 mod config;
+mod context;
 mod edit;
 mod editor;
 mod files;
@@ -52,14 +53,21 @@ fn demo() -> Run {
 
 fn online(prompt: &str, options: &[String]) -> Result<Run, &'static str> {
     let provider = provider::Provider::from_env()?;
-    ask(prompt, options, &provider, &[], None, false)
+    ask(
+        prompt,
+        options,
+        &provider,
+        context::History::default(),
+        None,
+        false,
+    )
 }
 
 fn ask(
     prompt: &str,
     options: &[String],
     provider: &impl provider::ChatProvider,
-    past: &[session::Pair],
+    past: context::History<'_>,
     mut usage: Option<&mut session::Usage>,
     live: bool,
 ) -> Result<Run, &'static str> {
@@ -131,7 +139,8 @@ fn ask(
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
        rcc sessions | rcc --resume [ID] | rcc doctor
-       rcc -p PROMPT [--trace-tools] [--root DIR (--allow-read FILE ... | --share-project | --allow-edit FILE)]
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE]]
+--trust-rcc sends the root RCC.md as project preferences for this session.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

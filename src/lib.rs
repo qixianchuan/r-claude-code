@@ -49,6 +49,7 @@ pub enum Status {
     RequestFailed,
     Http(u16),
     Timeout,
+    ContextFull,
     Limit,
     Cancelled,
 }
@@ -63,7 +64,7 @@ impl Status {
         match self {
             Self::Complete => 0,
             Self::ProtocolError => 3,
-            Self::Limit => 4,
+            Self::Limit | Self::ContextFull => 4,
             Self::Http(_) | Self::Timeout | Self::RequestFailed => 5,
             Self::Cancelled => 130,
         }
@@ -83,6 +84,9 @@ impl std::fmt::Display for Status {
                     _ => "model request rejected",
                 }
             ),
+            Self::ContextFull => {
+                f.write_str("ContextFull: shorten the prompt, instructions or tool arguments")
+            }
             Self::Timeout => f.write_str("Model request timed out"),
             Self::ProtocolError => {
                 f.write_str("ProtocolError: invalid or incomplete model response")

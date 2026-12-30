@@ -137,6 +137,62 @@ class Session(unittest.TestCase):
         self.cli('--resume',sid,text='next\n')
         self.assertEqual(self.messages(),['original','蓝色','next'])
 
+    def test_compact_is_local_and_reversible(self):
+        original='早期问题'*120
+        out,_=self.cli(text=f'{original}\nsecond\nthird\n/compact\nnext\n/compact off\nlast\n/context\n')
+        self.assertIn('mode=compact',out)
+        self.assertIn('excerpts=1',out)
+        self.assertIn('mode=auto',out)
+        self.assertRegex(out,r'last_request_estimate=[1-9]')
+        self.assertEqual(len(self.server.requests),5)
+        compact=self.server.requests[3][2]['messages']
+        self.assertIn('Earlier conversation excerpts',compact[0]['content'])
+        self.assertNotIn(original,compact[0]['content'])
+        self.assertIn('second',compact[0]['content'])
+        self.assertEqual(self.messages()[0],original)
+        self.assertEqual(json.loads(self.log().read_bytes().splitlines()[1])['question'],original)
+
+    def test_overflow_extracts_old_history(self):
+        self.cli('chat','--history-budget','150',text='a'*1500+'\nb\nc\nd\n')
+        self.assertIn('Earlier conversation excerpts',self.messages()[0])
+        self.assertEqual(self.messages()[-3:],['c','蓝色','d'])
+
+    def test_compact_small_budget_fallback(self):
+        self.cli('chat','--history-budget','11',text='a\nb\nc\n/compact\nd\n')
+        self.assertEqual(self.messages(),['c','蓝色','d'])
+
+    def test_long_history_and_resume(self):
+        self.cli(text='seed\n')
+        log=self.log()
+        pair=json.loads(log.read_bytes().splitlines()[-1])
+        with log.open('ab') as f:
+            for i in range(2000):
+                pair['question']=f'{i} '+('x'*512)
+                f.write(json.dumps(pair).encode()+b'\n')
+        self.env['RCC_CONTEXT_TOKENS']='1024'
+        self.cli('--resume',text='latest\n')
+        self.assertIn('1999 ',self.messages()[-3])
+        self.assertLess(len(self.messages()),12)
+        self.assertEqual(len(log.read_bytes().splitlines()),2003)
+
+    def test_trust_is_explicit_and_cleared(self):
+        (self.root/'RCC.md').write_text('Use local conventions')
+        self.cli('chat','--root','.', '--trust-rcc',text='first\n/clear\nsecond\n')
+        first,second=self.server.requests
+        self.assertEqual(first[2]['messages'][0]['role'],'system')
+        self.assertIn('Use local conventions',first[2]['messages'][1]['content'])
+        self.assertNotIn('tools',first[2])
+        self.assertEqual(second[2]['messages'],[dict(role='user',content='second')])
+        self.cli('chat','--root','.', '--share-project',text='third\n')
+        self.assertEqual(self.messages(),['third'])
+        self.assertTrue(all('Use local conventions' not in f.read_text(encoding='utf8') for f in self.folder.glob('*.jsonl')))
+
+    def test_context_no_model(self):
+        del self.env['OPENAI_API_KEY']
+        out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n')
+        self.assertIn('input_limit=',out)
+        self.assertFalse(self.server.requests)
+
 
 if __name__=='__main__':
     unittest.main()

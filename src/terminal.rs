@@ -22,8 +22,10 @@ pub fn status(session: &crate::session::Session, options: &[String], budget: usi
         .pairs
         .iter()
         .fold(0u64, |n, p| n.saturating_add(p.usage.tokens));
+    let last = session.pairs.last().map_or(0, |p| p.usage.last.input);
+    let window = crate::context::window().unwrap_or(crate::context::DEFAULT_WINDOW);
     let line = format!(
-        "rcc | {mode} | {model} | history {}/{} | reported {total} tokens | /help",
+        "rcc | {mode} | {model} | history {}/{} | last ~{last}/{window} | reported {total} tokens | /help",
         session.context(budget).len(),
         session.pairs.len()
     );

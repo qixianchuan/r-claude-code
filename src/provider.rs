@@ -13,7 +13,7 @@ pub trait ChatProvider {
         &self,
         history: &[Message],
         registry: &Registry,
-        past: &[crate::session::Pair],
+        past: crate::context::History<'_>,
         usage: Option<&mut crate::session::Usage>,
         emit: &mut dyn FnMut(&str),
     ) -> Result<Turn, Status>;
@@ -46,15 +46,11 @@ impl ChatProvider for Provider {
         &self,
         history: &[Message],
         registry: &Registry,
-        past: &[crate::session::Pair],
-        usage: Option<&mut crate::session::Usage>,
+        past: crate::context::History<'_>,
+        mut usage: Option<&mut crate::session::Usage>,
         emit: &mut dyn FnMut(&str),
     ) -> Result<Turn, Status> {
         let mut messages = vec![];
-        for pair in past {
-            messages.push(json!({"role":"user","content":pair.question}));
-            messages.push(json!({"role":"assistant","content":pair.answer}));
-        }
         for msg in history {
             match msg {
                 Message::User(text) => messages.push(json!({"role":"user","content":text})),
@@ -91,6 +87,24 @@ impl ChatProvider for Provider {
         let schemas = registry.schemas();
         if !schemas.is_empty() {
             body["tools"] = Value::Array(schemas);
+        }
+        let stats = crate::context::fit(
+            &mut body,
+            past,
+            self.config.window,
+            registry.instructions.as_deref(),
+        )?;
+        if stats.shortened > 0 {
+            eprintln!("Context: shortened {} tool outputs", stats.shortened);
+        }
+        if stats.kept < past.pairs.len() {
+            eprintln!(
+                "Context: {} complete pairs, {} excerpts",
+                stats.kept, stats.excerpts
+            );
+        }
+        if let Some(counter) = usage.as_deref_mut() {
+            counter.last = stats;
         }
         let mut response = self
             .client

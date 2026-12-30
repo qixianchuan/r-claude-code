@@ -59,6 +59,7 @@ pub fn start(args: &[String]) -> Result<()> {
     let mut plain = false;
     let mut resume = None;
     let mut budget = 8192;
+    let mut compact = false;
     let mut options = vec![];
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -75,7 +76,7 @@ pub fn start(args: &[String]) -> Result<()> {
                 options.push(flag.clone());
                 options.push(args.next().ok_or(USAGE)?.clone());
             }
-            "--trace-tools" | "--share-project" => options.push(flag.clone()),
+            "--trace-tools" | "--share-project" | "--trust-rcc" => options.push(flag.clone()),
             _ => return Err(USAGE),
         }
     }
@@ -120,8 +121,30 @@ pub fn start(args: &[String]) -> Result<()> {
             match words.as_slice() {
                 ["/exit"] => break,
                 ["/help"] => println!(
-                    "{HELP}\n/doctor  Check local configuration without contacting the model\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
+                    "{HELP}\n/doctor  Check local configuration without contacting the model\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
+                ["/context"] | ["/compact"] | ["/compact", "off"] => {
+                    if words[0] == "/compact" {
+                        compact = words.len() == 1;
+                    }
+                    let window = crate::context::window()?;
+                    let preview = crate::context::History {
+                        pairs: &current.pairs,
+                        budget,
+                        compact,
+                    }
+                    .preview(window);
+                    let last = current.pairs.last().map_or(0, |p| p.usage.last.input);
+                    println!(
+                        "window={window} input_limit={} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} trust_rcc={}",
+                        crate::context::capacity(window),
+                        if compact { "compact" } else { "auto" },
+                        preview.input,
+                        preview.kept,
+                        preview.excerpts,
+                        options.iter().any(|s| s == "--trust-rcc")
+                    );
+                }
                 ["/doctor"] => {
                     crate::config::doctor();
                 }
@@ -144,6 +167,7 @@ pub fn start(args: &[String]) -> Result<()> {
                     );
                 }
                 ["/clear"] => {
+                    compact = false;
                     current = Session::default();
                     options.clear();
                     eprintln!("Cleared; no file access");
@@ -157,12 +181,14 @@ pub fn start(args: &[String]) -> Result<()> {
                     };
                     let id = words.get(1).copied().or(latest.as_deref());
                     if id == Some(current.id()) {
+                        compact = false;
                         options.clear();
                         eprintln!("Current session; no file access");
                         continue;
                     }
                     match Session::resume(id) {
                         Ok(next) => {
+                            compact = false;
                             current = next;
                             options.clear();
                             eprintln!("Resumed: {} (no file access)", current.id());
@@ -177,10 +203,11 @@ pub fn start(args: &[String]) -> Result<()> {
         let provider = Provider::from_env()?;
         current.verify(provider.identity())?;
         let mut usage = Usage::default();
-        let past = current.context(budget);
-        if past.len() < current.pairs.len() {
-            eprintln!("History shortened: {} complete pairs sent", past.len());
-        }
+        let past = crate::context::History {
+            pairs: &current.pairs,
+            budget,
+            compact,
+        };
         let run = ask(&question, &options, &provider, past, Some(&mut usage), live)?;
         match (run.status, run.history.into_iter().last()) {
             (Status::Complete, Some(Message::Answer(answer))) => {

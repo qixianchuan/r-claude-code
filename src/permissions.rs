@@ -3,6 +3,7 @@ use std::path::Path;
 
 pub fn registry(options: &[String]) -> Result<Registry, &'static str> {
     let mut root = None;
+    let mut trust = false;
     let mut editable = None;
     let mut names = Vec::new();
     let (mut project, mut trace) = (false, false);
@@ -14,9 +15,24 @@ pub fn registry(options: &[String]) -> Result<Registry, &'static str> {
             "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
             "--share-project" if !project => project = true,
             "--trace-tools" => trace = true,
+            "--trust-rcc" if !trust => trust = true,
             _ => return Err(USAGE),
         }
     }
+    let instructions = if trust {
+        if editable.is_some() {
+            return Err("--trust-rcc cannot be combined with --allow-edit");
+        }
+        let mut files = files::snapshot(root.ok_or(USAGE)?, vec!["RCC.md".into()])
+            .ok_or("Cannot load trusted RCC.md")?;
+        let text = files
+            .remove("RCC.md")
+            .filter(|s| s.len() <= 16384 && !s.trim().is_empty())
+            .ok_or("RCC.md must be 1..16384 bytes of text")?;
+        Some(text)
+    } else {
+        None
+    };
     let mut target = None;
     let files = match (root, project, editable, names.is_empty()) {
         (Some(dir), false, Some(name), true) => {
@@ -33,9 +49,11 @@ pub fn registry(options: &[String]) -> Result<Registry, &'static str> {
             files::snapshot(dir, names).ok_or("Read authorization rejected")?
         }
         (None, false, None, true) => files::Files::new(),
+        (Some(_), false, None, true) if trust => files::Files::new(),
         _ => return Err(USAGE),
     };
     Ok(Registry {
+        instructions,
         files,
         project,
         trace,

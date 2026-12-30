@@ -308,6 +308,47 @@ class Contracts(unittest.TestCase):
         self.assertEqual(p.stdout,b'')
         self.assertIn(b'not saved',p.stderr)
 
+    def test_context_batch_preserves_ids(self):
+        self.env['RCC_CONTEXT_TOKENS']='4096'
+        (self.root/'a.txt').write_bytes(('中文'*10000).encode())
+        calls=[dict(index=i,id=str(i),type='function',function=dict(name='Read',arguments='{"file_path":"a.txt"}')) for i in range(16)]
+        self.server.responses=[(200,event(dict(tool_calls=calls),'tool_calls')+DONE),(200,ANSWER)]
+        p=self.invoke()
+        self.assertEqual(p.returncode,0,p.stderr)
+        self.assertIn(b'shortened',p.stderr)
+        msgs=self.server.requests[1][2]['messages']
+        self.assertEqual([m['tool_call_id'] for m in msgs[2:]],[str(i) for i in range(16)])
+        self.assertEqual(len(msgs[1]['tool_calls']),16)
+        self.assertTrue(msgs[2]['content'].endswith('[tool output truncated]'))
+        self.assertLess(sum(len(m['content']) for m in msgs[2:]),3584)
+
+    def test_context_rejects_oversize(self):
+        self.env['RCC_CONTEXT_TOKENS']='1024'
+        p=subprocess.run([BIN,'-p','x'*4096],env=self.env,capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,4)
+        self.assertIn(b'ContextFull',p.stderr)
+        self.assertFalse(self.server.requests)
+        self.env['RCC_CONTEXT_TOKENS']='-1'
+        self.assertEqual(self.invoke().returncode,2)
+
+    def test_no_partial_edit_read(self):
+        self.env['RCC_CONTEXT_TOKENS']='2048'
+        (self.root/'a.txt').write_bytes(b'x'*20000)
+        self.server.responses=[(200,read('a.txt')+DONE)]
+        p=subprocess.run([BIN,'-p','review','--root',self.root,'--allow-edit','a.txt'],env=self.env,capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,4,p.stderr)
+        self.assertEqual(len(self.server.requests),1)
+        self.assertEqual((self.root/'a.txt').read_bytes(),b'x'*20000)
+
+    def test_rcc_rejections(self):
+        cmd=[BIN,'-p','q','--root',self.root,'--trust-rcc']
+        for text in [b'',b'\xff',b'x'*16385,b'\0']:
+            (self.root/'RCC.md').write_bytes(text)
+            self.assertEqual(subprocess.run(cmd,env=self.env,capture_output=True,timeout=6).returncode,2)
+        (self.root/'RCC.md').write_text('trusted')
+        self.assertEqual(subprocess.run(cmd+['--allow-edit','a.txt'],env=self.env,capture_output=True,timeout=6).returncode,2)
+        self.assertFalse(self.server.requests)
+
     def test_a08_cancel(self):
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:

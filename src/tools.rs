@@ -83,6 +83,7 @@ pub fn parse(name: &str, args: &str) -> Option<(Kind, String)> {
 }
 
 pub struct Registry {
+    pub instructions: Option<String>,
     pub files: Files,
     pub project: bool,
     pub trace: bool,

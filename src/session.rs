@@ -14,6 +14,8 @@ const MAX: u64 = 16 * 1024 * 1024;
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Usage {
+    #[serde(skip)]
+    pub last: crate::context::Stats,
     pub tokens: u64,
     pub missing: u64,
 }
@@ -35,8 +37,8 @@ pub struct Pair {
     at: u64,
 }
 impl Pair {
-    fn cost(&self) -> usize {
-        (self.question.len() + self.answer.len()).div_ceil(3) + 8
+    pub fn cost(&self) -> usize {
+        crate::context::estimate(&self.question) + crate::context::estimate(&self.answer) + 8
     }
 }
 

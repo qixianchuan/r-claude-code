@@ -22,6 +22,8 @@ pub const COMMANDS: &[&str] = &[
     "/clear",
     "/exit",
     "/doctor",
+    "/context",
+    "/compact",
 ];
 
 pub fn supported() -> bool {

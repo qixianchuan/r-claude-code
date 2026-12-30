@@ -83,6 +83,11 @@ def smoke():
         expect('history 3/3')
         assert server.prompts==['test','cancel','test','part1\npart2'],server.prompts
         p.write('/exit\r')
+        deadline=time.monotonic()+5
+        while p.isalive() and time.monotonic()<deadline:
+            time.sleep(0.05)
+        if p.isalive():
+            raise AssertionError('ConPTY did not exit normally')
         print('ConPTY: first delta before DONE, ESC, completion, history and multiline paste OK')
     finally:
         server.release.set()

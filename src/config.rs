@@ -2,6 +2,7 @@ use reqwest::Url;
 use std::{env, net::IpAddr};
 
 pub struct Config {
+    pub window: usize,
     pub endpoint: Url,
     pub model: String,
     pub key: String,
@@ -51,6 +52,7 @@ impl Config {
             _ => return Err("RCC_INCLUDE_USAGE must be 0 or 1"),
         };
         Ok(Self {
+            window: crate::context::window()?,
             endpoint,
             key,
             model,

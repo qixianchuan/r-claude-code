@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory(dir=target) as tmp:
     sp.run(['cargo','build','--locked','-q'],env=env,check=True)
     import sys
     sp.run([sys.executable,'-m','unittest','discover','-s','tests','-p','*.py','-q'],env=env,check=True)
+    if os.environ.get('RCC_COVERAGE_PTY')=='1':
+        sp.run([sys.executable,'scripts/pty_smoke.py'],env=env,check=True,timeout=60)
     profile=target/'rcc.profdata'
     sp.run([tools/'llvm-profdata','merge','-sparse',tmp,'-o',profile],check=True)
     binary=target/'debug'/('rcc.exe' if os.name=='nt' else 'rcc')
