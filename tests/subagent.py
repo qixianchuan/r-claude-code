@@ -1,0 +1,127 @@
+"""Synchronous read-only subagent contracts: fresh context, shared snapshot, 8 KiB summary."""
+import json
+import unittest
+
+import network as mock
+import session
+
+
+def call_event(name, args, call_id='s1', index=0):
+    call = dict(index=index, id=call_id, type='function', function=dict(
+        name=name, arguments=json.dumps(args)))
+    return mock.event(dict(tool_calls=[call]), 'tool_calls') + mock.DONE
+
+
+def answer(text):
+    return mock.event(dict(content=text), 'stop') + mock.DONE
+
+
+def names(body):
+    return [tool['function']['name'] for tool in body.get('tools', [])]
+
+
+class Subagent(unittest.TestCase):
+    def setUp(self):
+        session.Session.setUp(self)
+        (self.root / 'a.txt').write_text('secret-alpha', encoding='utf-8')
+
+    def cli(self, *args, text='', code=0, cwd=None):
+        return session.Session.cli(self, *args, text=text, code=code, cwd=cwd)
+
+    def test_subagent_has_fresh_context_same_readonly_snapshot_and_summary(self):
+        self.server.responses = [
+            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, mock.read('a.txt') + mock.DONE),
+            (200, answer('inner summary')),
+            (200, answer('outer final')),
+        ]
+        out, _ = self.cli('-p', 'ask', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent')
+        self.assertEqual(out, 'outer final\n')
+        self.assertEqual(len(self.server.requests), 4)
+
+        parent = self.server.requests[0][2]
+        self.assertEqual(names(parent), ['Read', 'Subagent'])
+        self.assertEqual(parent['messages'], [{'role': 'user', 'content': 'ask'}])
+
+        inner = self.server.requests[1][2]
+        self.assertEqual(names(inner), ['Read'])
+        self.assertEqual(inner['messages'], [{'role': 'user', 'content': 'summarize a.txt'}])
+        self.assertNotIn('ask', json.dumps(inner['messages']))
+
+        inner_after_read = self.server.requests[2][2]
+        self.assertEqual([m['role'] for m in inner_after_read['messages']], ['user', 'assistant', 'tool'])
+        self.assertIn('secret-alpha', inner_after_read['messages'][-1]['content'])
+
+        final_parent = self.server.requests[3][2]
+        self.assertEqual([m['role'] for m in final_parent['messages']], ['user', 'assistant', 'tool'])
+        self.assertEqual(final_parent['messages'][-1]['content'], 'inner summary')
+        self.assertNotIn('secret-alpha', json.dumps(final_parent, ensure_ascii=False))
+
+    def test_summary_truncated_to_8k_bytes(self):
+        long = '蓝' * 3000
+        self.server.responses = [
+            (200, call_event('Subagent', {'prompt': 'summarize'})),
+            (200, answer(long)),
+            (200, answer('done')),
+        ]
+        out, _ = self.cli('-p', 'ask', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent')
+        self.assertEqual(out, 'done\n')
+        final = self.server.requests[-1][2]
+        summary = final['messages'][-1]['content']
+        self.assertLessEqual(len(summary.encode('utf-8')), 8192)
+        self.assertTrue(summary.endswith('[subagent summary truncated to 8 KiB]'))
+        self.assertTrue(summary.startswith('蓝'))
+
+    def test_flag_default_deny_validation_and_share_project_child_tools(self):
+        self.server.responses = [(200, mock.ANSWER)]
+        self.cli('-p', 'hi', '--root', '.', '--allow-read', 'a.txt')
+        self.assertNotIn('Subagent', names(self.server.requests[-1][2]))
+
+        before = len(self.server.requests)
+        for args in [
+            ['-p', 'hi', '--root', '.', '--allow-subagent'],
+            ['-p', 'hi', '--root', '.', '--allow-edit', 'a.txt', '--allow-subagent'],
+            ['-p', 'hi', '--root', '.', '--allow-shell', '--allow-subagent'],
+        ]:
+            self.cli(*args, code=2)
+        self.assertEqual(len(self.server.requests), before)
+
+        self.server.responses = [
+            (200, call_event('Subagent', {'prompt': 'look around'})),
+            (200, answer('inner')),
+            (200, answer('outer')),
+        ]
+        out, _ = self.cli('-p', 'hi', '--root', '.', '--share-project', '--allow-subagent')
+        self.assertEqual(out, 'outer\n')
+        inner = self.server.requests[-2][2]
+        self.assertEqual(names(inner), ['Read', 'Glob', 'Grep'])
+        self.assertNotIn('Subagent', names(inner))
+
+    def test_subagent_is_not_recursive_and_inner_budget_limits(self):
+        call = call_event('Subagent', {'prompt': 'try nested'})
+        self.server.responses = [
+            (200, call),
+            (200, call),
+            (200, call),
+            (200, call),
+            (200, call),
+            (200, answer('outer final')),
+        ]
+        out, _ = self.cli('-p', 'ask', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent')
+        self.assertEqual(out, 'outer final\n')
+        self.assertEqual(len(self.server.requests), 6)
+        for index in range(1, 5):
+            self.assertEqual(names(self.server.requests[index][2]), ['Read'])
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('Subagent failed: Limit', result)
+
+    def test_chat_accepts_allow_subagent(self):
+        self.server.responses = [(200, mock.ANSWER)]
+        out, _ = self.cli(
+            'chat', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent', text='hi\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Subagent', names(self.server.requests[-1][2]))
+
+
+if __name__ == '__main__':
+    unittest.main()

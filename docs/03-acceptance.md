@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.6` Windows x86_64 MSVC：L6 只读同步子代理验收。`Subagent` 默认关闭，仅在 `--allow-subagent` + `--share-project`/`--allow-read` 时暴露；独立上下文内层 4 轮、复用父只读文件快照（无写/Shell/递归）、摘要 ≤8 KiB；Rust 71（60 单测 + 11 离线集成）+ Python 164 = 235。
+
 2026-12-30 · `0.2.5` Windows x86_64 MSVC：L5 Hooks v0 验收。`--trust-hooks DIR` 显式加载 `.rcc/hooks.json`；PreToolUse 阻断/失败关闭（整批不执行）、PostToolUse 仅告警、Stop 阻断经 `Message::Meta` 在 8 轮预算内继续；5 s 超时/每流 32 KiB；Rust 66（55 单测 + 11 离线集成）+ Python 159 = 225。
 
 2026-12-30 · `0.2.4` Windows x86_64 MSVC：L4 Pair 可选元数据验收。旧 JSONL 行默认空字段可读、空字段序列化省略、`tools`/`result_summary`/`compressed` 端到端写入与压缩标记断言通过；清理与保留策略见 [25](25-session-metadata.md)；Rust 61（50 单测 + 11 离线集成）+ Python 151 = 212。

@@ -23,7 +23,7 @@ const MAX_HOOKS_PER_EVENT: usize = 16;
 const MAX_TOTAL_HOOKS: usize = 32;
 const MAX_PAYLOAD_CHARS: usize = 1024;
 const MAX_REASON_CHARS: usize = 300;
-const TOOL_NAMES: [&str; 6] = ["Read", "Glob", "Grep", "Edit", "Write", "Shell"];
+const TOOL_NAMES: [&str; 7] = ["Read", "Glob", "Grep", "Edit", "Write", "Shell", "Subagent"];
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

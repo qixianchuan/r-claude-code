@@ -122,9 +122,8 @@ pub fn start(args: &[String]) -> Result<u8> {
                 options.push("--trust-hooks".into());
                 options.push(path.to_string_lossy().into_owned());
             }
-            "--trace-tools" | "--share-project" | "--trust-rcc" | "--allow-shell" => {
-                options.push(flag.clone())
-            }
+            "--trace-tools" | "--share-project" | "--trust-rcc" | "--allow-shell"
+            | "--allow-subagent" => options.push(flag.clone()),
             _ => return Err(USAGE),
         }
     }

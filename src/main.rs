@@ -16,6 +16,7 @@ mod session;
 mod shell;
 mod skills;
 mod stream;
+mod subagent;
 mod terminal;
 mod tools;
 use rcc::{Call, Message, Outcome, Run, Status, Stop, Turn, run, try_run};
@@ -138,6 +139,7 @@ fn hook_input(call: &Call) -> String {
         rcc::ToolInput::Edit(edit) => edit.file_path.clone(),
         rcc::ToolInput::Write(create) => create.file_path.clone(),
         rcc::ToolInput::Shell(shell) => shell.command.clone(),
+        rcc::ToolInput::Subagent(prompt) => prompt.clone(),
     }
 }
 
@@ -242,6 +244,23 @@ fn ask(
                         }
                     })
                     .collect()
+            } else if calls.iter().any(|c| c.kind() == rcc::Kind::Subagent) {
+                if calls.len() != 1 || calls[0].kind() != rcc::Kind::Subagent {
+                    return calls
+                        .iter()
+                        .map(|_| Outcome::Failed("Submit Subagent alone".into()))
+                        .collect();
+                }
+                let call = &calls[0];
+                let outcome = match registry.precheck(call) {
+                    Err(outcome) => outcome,
+                    Ok(()) => {
+                        let child = registry.readonly_child();
+                        subagent::run(call, runtime, provider, child, live, &stop)
+                    }
+                };
+                registry.finish(call, &outcome);
+                vec![outcome]
             } else if calls
                 .iter()
                 .any(|c| matches!(c.kind(), rcc::Kind::Edit | rcc::Kind::Write))
@@ -348,9 +367,10 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR] [--trust-hooks DIR]    (enable project skills/hooks for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project | --allow-edit FILE | --allow-shell] [--trust-hooks DIR]]
+       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--trust-hooks DIR]]
 --trust-rcc sends the root RCC.md as project preferences for this session.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop, 5s timeout, 32 KiB output cap).
+--allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]

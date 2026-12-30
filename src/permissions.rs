@@ -74,6 +74,7 @@ impl DenialTracker {
             ToolInput::Edit(e) => e.file_path.clone(),
             ToolInput::Write(c) => c.file_path.clone(),
             ToolInput::Shell(s) => s.command.clone(),
+            ToolInput::Subagent(prompt) => prompt.clone(),
         };
         (call.kind(), target)
     }
@@ -103,7 +104,7 @@ pub fn registry(
     let mut editable = None;
     let mut hooks_dir = None;
     let mut names = Vec::new();
-    let (mut project, mut trace, mut shell) = (false, false, false);
+    let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
     let mut args = options.iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -112,6 +113,7 @@ pub fn registry(
             "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
             "--share-project" if !project => project = true,
             "--allow-shell" if !shell => shell = true,
+            "--allow-subagent" if !subagent => subagent = true,
             "--trace-tools" => trace = true,
             "--trust-rcc" if !trust => trust = true,
             "--trust-hooks" if hooks_dir.is_none() => {
@@ -122,6 +124,12 @@ pub fn registry(
     }
     if shell && (project || editable.is_some() || !names.is_empty()) {
         return Err("--allow-shell cannot be combined with file access flags");
+    }
+    if subagent && (shell || editable.is_some()) {
+        return Err("--allow-subagent cannot be combined with --allow-edit or --allow-shell");
+    }
+    if subagent && !project && names.is_empty() {
+        return Err("--allow-subagent requires --share-project or --allow-read");
     }
     let shell_root = if shell {
         let dir = root.ok_or(USAGE)?.canonicalize().map_err(|_| USAGE)?;
@@ -206,6 +214,12 @@ pub fn registry(
         rules.push(Rule {
             kind: Some(Kind::Shell),
             decision: Decision::Ask,
+        });
+    }
+    if subagent {
+        rules.push(Rule {
+            kind: Some(Kind::Subagent),
+            decision: Decision::Allow,
         });
     }
     Ok(Registry {
@@ -341,6 +355,74 @@ mod tests {
         assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
         assert_eq!(reg.decision(Kind::Read), Decision::Deny);
         assert_eq!(reg.instructions.as_deref(), Some("project note"));
+    }
+
+    #[test]
+    fn subagent_flag_requires_read_mode_and_child_is_read_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let flags = |parts: &[&str]| -> Vec<String> {
+            parts
+                .iter()
+                .map(|s| {
+                    if *s == "ROOT" {
+                        root.clone()
+                    } else {
+                        s.to_string()
+                    }
+                })
+                .collect()
+        };
+        let base = registry(
+            &flags(&["--root", "ROOT", "--allow-read", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(base.decision(Kind::Subagent), Decision::Deny);
+
+        let reg = registry(
+            &flags(&[
+                "--root",
+                "ROOT",
+                "--allow-read",
+                "a.txt",
+                "--allow-subagent",
+            ]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.decision(Kind::Subagent), Decision::Allow);
+        let child = reg.readonly_child();
+        assert_eq!(child.decision(Kind::Read), Decision::Allow);
+        for kind in [
+            Kind::Glob,
+            Kind::Grep,
+            Kind::Edit,
+            Kind::Write,
+            Kind::Shell,
+            Kind::Subagent,
+        ] {
+            assert_eq!(child.decision(kind), Decision::Deny);
+        }
+        let schemas = child.schemas();
+        assert_eq!(schemas.len(), 1);
+        assert_eq!(schemas[0]["function"]["name"], "Read");
+
+        for args in [
+            &["--root", "ROOT", "--allow-subagent"][..],
+            &[
+                "--root",
+                "ROOT",
+                "--allow-edit",
+                "a.txt",
+                "--allow-subagent",
+            ][..],
+            &["--root", "ROOT", "--allow-shell", "--allow-subagent"][..],
+        ] {
+            assert!(registry(&flags(args), &|| false).is_err(), "{args:?}");
+        }
     }
 
     #[test]

@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 只读同步子代理 · 0.2.6
+
+基线 `1342ea6`（`0.2.5`）。按 `docs/21` 的 L6 路线新增 `src/subagent.rs`、`tests/subagent.py`、`Kind::Subagent` / `ToolInput::Subagent` 与 `--allow-subagent`；归口 SUBAGENT-01（扩展边界）。
+
+| 专题 | 结论 |
+|---|---|
+|[31 只读同步子代理复核](31-subagent-v0.md)|默认关闭、需只读父授权；子注册表只读三工具、独立上下文 4 轮、摘要 ≤8 KiB；Rust 71 + Python 164 = 235 测试通过，LLVM 行覆盖 91.28%|
+
 ## Hooks v0 · 0.2.5
 
 基线 `1aa8af9`（`0.2.4`）。按 `docs/21` 的 L5 路线新增 `src/hooks.rs`、`tests/hooks.py` 与 `.rcc/hooks.json` 信任加载，增加 `Message::Meta` 与 `try_run` stop_hook 回调；归口 HOOK-01（扩展边界）。
