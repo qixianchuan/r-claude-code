@@ -21,6 +21,7 @@
 - [06-adr.md](06-adr.md) — M1 架构决策记录
 - [07-m2.md](07-m2.md) — M2 研究和验收合同
 - [08-rounds.md](08-rounds.md) — M2 20 轮记录
+- [20-harness-study.md](20-harness-study.md) — Harness 源码研读：Claude Code / OpenCode / yak harness 对照与可吸收点
 
 ## 3. 阶段记录（R21–R220）
 

@@ -32,7 +32,7 @@
 | MCP | `src/mcp/mod.rs` | 404 | 内存 MCP 客户端、schema 转换与 CLI（`rmcp`） | `perform`(153)、`cli`(253) |
 | MCP | `src/mcp/mock.rs` | 176 | 进程内 JSON-RPC 模拟服务端 | `transport`(6)、`Peer::receive`(33) |
 
-测试与工具：`tests/offline.rs`（238 行，库级离线用例，直接构造 `Turn`/`Call` 调用 `run`）；`tests/*.py` 七个 Python 端到端套件（network / providers / skills / search / edit / session / mcp）；`scripts/verify.py` 统一入口；`scripts/coverage.py`、`package.py`、`pty_smoke.py`、`soak.py`、`bench_windows.py`、`review_mutants.py`。注意源码里既有生产代码，也有每个文件尾部的 `#[cfg(test)] mod tests` 单测。
+测试与工具：`tests/offline.rs`（238 行，库级离线用例，直接构造 `Turn`/`Call` 调用 `run`）；`tests/*.py` 七个 Python 端到端套件（network / providers / skills / search / edit / session / mcp）；`scripts/verify.py` 统一入口；`scripts/coverage.py`、`package.py`、`pty_smoke.py`、`soak.py`、`bench_windows.py`、`review_mutants.py`。注意源码里既有生产代码，也有 13 个模块文件尾部的 `#[cfg(test)] mod tests` 单测（其余 8 个文件的库级测试在 `tests/offline.rs`）。
 
 ## 2. 一条主线：`rcc -p "..."` 的执行路径
 
@@ -173,6 +173,6 @@
 
 ## 8. 继续阅读
 
-- 文档分层导航：[README.md](README.md)。阶段记录：[01-learning](01-learning.md)、[07-m2](07-m2.md)、[08-rounds](08-rounds.md)、[09-search](09-search.md) … [18-mcp](18-mcp.md)；代码审查与文档轮见 [review/00-index](review/00-index.md)。
+- 文档分层导航：[README.md](README.md)。阶段记录：[01-learning](01-learning.md)、[07-m2](07-m2.md)、[08-rounds](08-rounds.md)、[09-search](09-search.md) … [18-mcp](18-mcp.md)；外部 harness 研读：[20-harness-study](20-harness-study.md)；代码审查与文档轮见 [review/00-index](review/00-index.md)。
 - 当前边界：[OPEN-ITEMS](OPEN-ITEMS.md)；质量约定：[QUALITY](QUALITY.md)。
 - 外部资料：Rust Book 的 [Ownership](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html) 与 [Traits](https://doc.rust-lang.org/book/ch10-02-traits.html)；[Tokio select!](https://docs.rs/tokio/latest/tokio/macro.select.html)；[WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation)；[serde](https://serde.rs/)。
