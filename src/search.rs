@@ -17,6 +17,15 @@ pub fn cancellable(
     pattern: &str,
     stop: &std::sync::atomic::AtomicBool,
 ) -> Result<String, String> {
+    cancellable_filtered(files, glob, pattern, stop, &|_| true)
+}
+pub fn cancellable_filtered(
+    files: &Files,
+    glob: bool,
+    pattern: &str,
+    stop: &std::sync::atomic::AtomicBool,
+    include: &dyn Fn(&str) -> bool,
+) -> Result<String, String> {
     if pattern.is_empty() || pattern.len() > 512 {
         return Err("Expected a pattern of 1..512 bytes".into());
     }
@@ -45,7 +54,7 @@ pub fn cancellable(
             if stop.load(std::sync::atomic::Ordering::Relaxed) {
                 return Err("Cancelled".into());
             }
-            if matcher.is_match(name) {
+            if include(name) && matcher.is_match(name) {
                 emit(&|| name.clone());
             }
         }
@@ -56,6 +65,12 @@ pub fn cancellable(
             .build()
             .map_err(|_| "Invalid or complex regex")?;
         for (name, text) in files {
+            if stop.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err("Cancelled".into());
+            }
+            if !include(name) {
+                continue;
+            }
             for (n, line) in text.lines().enumerate() {
                 if n % 64 == 0 && stop.load(std::sync::atomic::Ordering::Relaxed) {
                     return Err("Cancelled".into());

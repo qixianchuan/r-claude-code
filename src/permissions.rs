@@ -103,6 +103,10 @@ impl Policy {
         if base == Decision::Deny {
             return Decision::Deny;
         }
+        // Glob/Grep 规则匹配候选文件路径，在搜索时逐文件过滤，不按 pattern 参数裁决。
+        if matches!(call.kind(), Kind::Glob | Kind::Grep) {
+            return base;
+        }
         let target = target_of(call);
         let mut matched = None;
         for rule in &self.target_rules {
@@ -116,6 +120,28 @@ impl Policy {
             });
         }
         matched.unwrap_or(base)
+    }
+
+    /// 搜索类工具按实际文件路径过滤：Deny 命中即隐藏；只要存在 Allow 规则，
+    /// 则只保留命中 Allow 且未命中 Deny 的路径（Allow 规则充当白名单）。
+    pub(crate) fn path_allowed(&self, kind: Kind, path: &str) -> bool {
+        let mut has_allow = false;
+        let mut allow_match = false;
+        for rule in &self.target_rules {
+            if rule.kind != kind || rule.decision == Decision::Ask {
+                continue;
+            }
+            if rule.decision == Decision::Deny && rule.matches(path) {
+                return false;
+            }
+            if rule.decision == Decision::Allow {
+                has_allow = true;
+                if rule.matches(path) {
+                    allow_match = true;
+                }
+            }
+        }
+        !has_allow || allow_match
     }
 }
 
@@ -751,6 +777,86 @@ mod tests {
             rules(r#"{"rules":[{"tool":"Read","match":"*","decision":"allow"}]}"#).target_rules,
         );
         assert_eq!(floor.decide_call(&read("ok.txt")), Decision::Deny);
+    }
+
+    #[test]
+    fn search_rules_filter_actual_paths_and_allow_lists() {
+        let target = rules(
+            r#"{"rules":[
+                {"tool":"Grep","match":"secret/**","decision":"deny"},
+                {"tool":"Glob","match":"src/**","decision":"allow"},
+                {"tool":"Glob","match":"src/generated/**","decision":"deny"}
+            ]}"#,
+        );
+        let base = vec![
+            Rule {
+                kind: Some(Kind::Glob),
+                decision: Decision::Allow,
+            },
+            Rule {
+                kind: Some(Kind::Grep),
+                decision: Decision::Allow,
+            },
+        ];
+        let policy = Policy::new(base).with_target_rules(target.target_rules);
+        let grep = call("g", ToolInput::Grep("secret/**".into()));
+        let glob = call("l", ToolInput::Glob("secret/**".into()));
+        // Glob/Grep 规则不按 pattern 参数裁决，而交给 path_allowed 逐文件过滤。
+        assert_eq!(policy.decide_call(&grep), Decision::Allow);
+        assert_eq!(policy.decide_call(&glob), Decision::Allow);
+        assert!(!policy.path_allowed(Kind::Grep, "secret/a.txt"));
+        assert!(policy.path_allowed(Kind::Grep, "src/a.txt"));
+        assert!(policy.path_allowed(Kind::Glob, "src/a.rs"));
+        assert!(!policy.path_allowed(Kind::Glob, "secret/a.txt"));
+        assert!(!policy.path_allowed(Kind::Glob, "src/generated/a.rs"));
+        assert!(policy.path_allowed(Kind::Read, "anything"));
+    }
+
+    #[test]
+    fn search_path_rules_filter_glob_and_grep_results() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::create_dir(dir.join("secret")).unwrap();
+        std::fs::write(dir.join("ok.txt"), "needle\n").unwrap();
+        std::fs::write(dir.join("secret/a.txt"), "needle\n").unwrap();
+        std::fs::write(dir.join("secret/b.txt"), "needle\n").unwrap();
+        let rules_file = dir.join("rules.json");
+        std::fs::write(
+            &rules_file,
+            r#"{"rules":[
+                {"tool":"Glob","match":"secret/**","decision":"deny"},
+                {"tool":"Grep","match":"secret/**","decision":"deny"}
+            ]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let mut reg = registry(
+            &[
+                "--root".into(),
+                root,
+                "--share-project".into(),
+                "--rules".into(),
+                rules_file.to_str().unwrap().into(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let calls = vec![
+            call("l", ToolInput::Glob("**/*".into())),
+            call("g", ToolInput::Grep("needle".into())),
+        ];
+        let results = reg.batch(&calls, &stop);
+        let rcc::Outcome::Content(glob) = &results[0] else {
+            panic!("glob failed: {results:?}");
+        };
+        assert!(glob.contains("ok.txt"), "{glob}");
+        assert!(!glob.contains("secret"), "{glob}");
+        let rcc::Outcome::Content(grep) = &results[1] else {
+            panic!("grep failed: {results:?}");
+        };
+        assert!(grep.contains("ok.txt:1:needle"), "{grep}");
+        assert!(!grep.contains("secret"), "{grep}");
     }
 
     #[test]

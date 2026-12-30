@@ -122,6 +122,30 @@ class Rules(unittest.TestCase):
         self.assertEqual(path.read_text(encoding='utf-8'), 'after')
         self.assertEqual(self.tool_results(self.server.requests[-1])[-1], 'Applied')
 
+    def test_glob_grep_rules_filter_actual_files(self):
+        (self.root / 'secret').mkdir()
+        (self.root / 'ok.txt').write_text('needle\n', encoding='utf-8')
+        (self.root / 'secret' / 'a.txt').write_text('needle\n', encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Glob', 'match': 'secret/**', 'decision': 'deny'},
+            {'tool': 'Grep', 'match': 'secret/**', 'decision': 'deny'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Glob', dict(pattern='**/*')))),
+            (200, tools(frame('Grep', dict(pattern='needle')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules', rules
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(len(results), 2)
+        self.assertIn('ok.txt', results[0])
+        self.assertNotIn('secret', results[0])
+        self.assertIn('ok.txt:1:needle', results[1])
+        self.assertNotIn('secret', results[1])
+
     def test_invalid_and_duplicate_rules_fail_before_network(self):
         bad = self.rules([
             {'tool': 'Read', 'match': '*', 'decision': 'ask'},

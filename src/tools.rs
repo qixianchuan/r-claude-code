@@ -268,8 +268,14 @@ impl Registry {
                 .get(path)
                 .cloned()
                 .ok_or_else(|| "Read denied".into()),
-            ToolInput::Glob(pattern) => search::cancellable(&self.files, true, pattern, stop),
-            ToolInput::Grep(pattern) => search::cancellable(&self.files, false, pattern, stop),
+            ToolInput::Glob(pattern) => {
+                let allow = |name: &str| self.policy.path_allowed(Kind::Glob, name);
+                search::cancellable_filtered(&self.files, true, pattern, stop, &allow)
+            }
+            ToolInput::Grep(pattern) => {
+                let allow = |name: &str| self.policy.path_allowed(Kind::Grep, name);
+                search::cancellable_filtered(&self.files, false, pattern, stop, &allow)
+            }
             _ => return Outcome::Failed("Requires approval".into()),
         };
         match result {

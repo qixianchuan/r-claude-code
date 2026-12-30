@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 搜索路径过滤 · 0.2.9
+
+基线 `faf3a11`（`0.2.8`）。`Glob`/`Grep` 规则改为在搜索时按实际候选文件路径过滤：Deny 隐藏文件；存在 Allow 规则时充当白名单；`decide_call` 只保留 CLI 硬下限，`cancellable_filtered` 在 glob/regex 前过滤并保持取消检查。
+
+| 专题 | 结论 |
+|---|---|
+|[34 权限规则按实际文件过滤搜索复核](34-permission-path-filter.md)|逐候选路径过滤、Allow 白名单、取消语义与只读继承；Rust 80 + Python 178 = 258 测试通过，LLVM 行覆盖 91.65%；剩余边界转 PERM-03|
+
 ## 权限规则文件 · 0.2.8
 
 基线 `47a5725`（`0.2.7`）。按 PERM-01/02 新增显式 `--rules FILE` 参数级规则（严格 JSON ≤16 KiB、1..64 条）；CLI flag 授权硬下限、Deny > Ask > Allow；`Edit`/`Write`/`Shell`/`Mcp` 的 allow 跳过六位确认但保留预览，子代理继承只读目标规则；剩余边界转 PERM-02。

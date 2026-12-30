@@ -411,7 +411,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop, 5s timeout, 32 KiB output cap).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
---rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins.
+--rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
