@@ -59,6 +59,17 @@ class Session(unittest.TestCase):
         self.assertEqual(self.messages(), ['second'])
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
 
+    def test_save_failure_continues_in_memory(self):
+        (self.home / '.rcc').mkdir()
+        (self.home / '.rcc' / 'sessions').write_text('not a directory', encoding='utf-8')
+        out, err = self.cli(text='first\nsecond\n/exit\n')
+        self.assertEqual(out, '蓝色\n蓝色\n')
+        self.assertEqual(err.count('session save failed'), 1, err)
+        self.assertIn('continuing in memory without saving', err)
+        self.assertEqual(self.messages(), ['first', '蓝色', 'second'])
+        self.assertEqual((self.home / '.rcc' / 'sessions').read_text(encoding='utf-8'),
+                         'not a directory')
+
     def test_memory_and_multiline(self):
         out,_ = self.cli('--no-save',text='first\\\nsecond\n/history\n/help\n/exit\nignored\n')
         self.assertIn('1: first\nsecond',out)

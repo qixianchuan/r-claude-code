@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话保存降级 · 0.2.13
+
+基线 `1aa8b54`（`0.2.12`）。存储类失败（`Session storage unavailable`/`Session cannot be opened`）时 `Session::remember_with_meta` 打印一次警告并降级为内存会话继续交互；外改/锁冲突等完整性错误仍返回错误（退出码 2）；降级后不再新建日志文件，按内存上限计量。
+
+| 专题 | 结论 |
+|---|---|
+|[38 会话保存失败交互降级复核](38-session-save-fallback.md)|仅存储失败降级、完整性错误保持失败闭合、降级后不新建会话与内存上下文保留；Rust 85 + Python 183 = 268 测试通过，LLVM 行覆盖 91.84%|
+
 ## 用户级权限规则 · 0.2.12
 
 基线 `943d4f7`（`0.2.11`）。用户级 `~/.rcc/rules.json`（Windows `%LOCALAPPDATA%\.rcc\rules.json`）自动加载：缺失即空、严格校验、拒绝链接/重解析点、≤16 KiB/1..64 条；非法文件联网前失败；与 CLI/项目规则合并后仍取最严格结果且受 CLI 硬下限约束；`chat` 启动预校验。

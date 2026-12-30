@@ -76,6 +76,7 @@ struct Log {
 pub struct Session {
     memory_bytes: usize,
     log: Option<Log>,
+    save_failed: bool,
     pub pairs: Vec<Pair>,
 }
 
@@ -215,6 +216,10 @@ impl Log {
     }
 }
 
+fn storage_failure(error: &str) -> bool {
+    error == IO || error == "Session cannot be opened"
+}
+
 fn dir_path(id: &str) -> Result<PathBuf> {
     if !valid(id) {
         return Err(BAD);
@@ -282,6 +287,7 @@ fn load(id: &str) -> Result<Session> {
             meta,
             _writer: writer,
         }),
+        save_failed: false,
         pairs,
     })
 }
@@ -416,14 +422,38 @@ impl Session {
             result_summary: meta.result_summary,
             compressed: meta.compressed,
         };
-        if save {
+        let mut persisted = false;
+        if save && !self.save_failed {
             if let Some(log) = &mut self.log {
-                log.record(&pair)?;
+                match log.record(&pair) {
+                    Ok(()) => persisted = true,
+                    Err(error) if storage_failure(error) => {
+                        eprintln!(
+                            "Warning: session save failed ({error}); continuing in memory without saving"
+                        );
+                        self.log = None;
+                        self.save_failed = true;
+                    }
+                    Err(error) => return Err(error),
+                }
             } else {
-                self.log = Some(Log::create(identity, &pair)?);
-                eprintln!("Session: {}", self.id());
+                match Log::create(identity, &pair) {
+                    Ok(log) => {
+                        self.log = Some(log);
+                        persisted = true;
+                        eprintln!("Session: {}", self.id());
+                    }
+                    Err(error) if storage_failure(error) => {
+                        eprintln!(
+                            "Warning: session save failed ({error}); continuing in memory without saving"
+                        );
+                        self.save_failed = true;
+                    }
+                    Err(error) => return Err(error),
+                }
             }
-        } else {
+        }
+        if !persisted {
             let size = pair.question.len() + pair.answer.len() + std::mem::size_of::<Pair>();
             if self.memory_bytes + size > MAX as usize {
                 return Err("Memory session full; start a new chat");

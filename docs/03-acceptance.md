@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.13` Windows x86_64 MSVC：会话保存失败降级验收。存储不可用（`.rcc/sessions` 被占为文件）时 `chat` 当前轮保留在内存并继续提问，stderr 仅一次 `session save failed` 警告；外改/同尺寸篡改等完整性错误仍以退出码 2 保持失败闭合；Rust 85（74 单测 + 11 离线集成）+ Python 183 = 268。
+
 2026-12-30 · `0.2.12` Windows x86_64 MSVC：用户级权限规则验收。`%LOCALAPPDATA%\.rcc\rules.json`（Unix `$HOME/.rcc/rules.json`）自动加载；`.rcc` 或文件缺失视为无规则；真实目录/普通文件、拒绝链接/重解析点、严格 JSON ≤16 KiB/1..64 条；非法文件联网前退出码 2；与 CLI/项目规则合并后仍取最严格结果且受 CLI 硬下限约束；`chat` 启动预校验。Rust 85（74 单测 + 11 离线集成）+ Python 182 = 267。
 
 2026-12-30 · `0.2.11` Windows x86_64 MSVC：Hooks v0.2 验收。事件 JSON 写入 hook 子进程 stdin（字段上限 3800 字符、整体 ≤16 KiB），保留 `RCC_HOOK_EVENT/TOOL/PAYLOAD`（payload 仍 1024 字符）；每条 hook 支持可选 `timeout_ms`（100..30000，默认 5000），非法值启动拒绝；预置超时与真实 Python hook 读取 2000 字符 prompt 均通过。Rust 84（73 单测 + 11 离线集成）+ Python 181 = 265。
