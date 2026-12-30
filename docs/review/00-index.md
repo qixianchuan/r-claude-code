@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 项目规则信任 · 0.2.10
+
+基线 `a5b37e7`（`0.2.9`）。新增显式 `--trust-rules DIR` 读取 `DIR/.rcc/rules.json`（拒绝链接/重解析点、严格校验、≤16 KiB、1..64 条），与 `--rules FILE` 合并后沿用 Deny > Ask > Allow 与 CLI 硬下限；`chat` 启动校验、随 `/clear`/切模型/恢复撤销，`--resume` 冲突拒绝。
+
+| 专题 | 结论 |
+|---|---|
+|[35 项目权限规则文件复核](35-project-rules.md)|安全加载、合并最严格优先、聊天撤销与联网前错误拒绝；Rust 82 + Python 180 = 262 测试通过，LLVM 行覆盖 91.74%|
+
 ## 搜索路径过滤 · 0.2.9
 
 基线 `faf3a11`（`0.2.8`）。`Glob`/`Grep` 规则改为在搜索时按实际候选文件路径过滤：Deny 隐藏文件；存在 Allow 规则时充当白名单；`decide_call` 只保留 CLI 硬下限，`cancellable_filtered` 在 glob/regex 前过滤并保持取消检查。

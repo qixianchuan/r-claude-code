@@ -146,6 +146,49 @@ class Rules(unittest.TestCase):
         self.assertIn('ok.txt:1:needle', results[1])
         self.assertNotIn('secret', results[1])
 
+    def test_project_rules_merge_with_cli_rules(self):
+        (self.root / '.rcc').mkdir()
+        (self.root / '.rcc' / 'rules.json').write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'echo project*', 'decision': 'allow'},
+        ]}), encoding='utf-8')
+        cli = self.rules([
+            {'tool': 'Shell', 'match': 'echo blocked*', 'decision': 'deny'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo project ok')))),
+            (200, tools(frame('Shell', dict(command='echo blocked')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--allow-shell',
+            '--rules', cli, '--trust-rules', str(self.root),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn(b'Confirm', proc.stderr)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(len(results), 2)
+        self.assertIn('exit_code: 0', results[0])
+        self.assertIn('project ok', results[0])
+        self.assertEqual(results[1], 'Tool denied')
+
+    def test_trust_rules_missing_layout_rejected_before_network(self):
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--trust-rules', str(self.root),
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'Missing .rcc/rules.json', proc.stderr)
+        self.assertFalse(self.server.requests)
+        good = self.rules([
+            {'tool': 'Read', 'match': 'ok.txt', 'decision': 'deny'},
+        ])
+        proc = subprocess.run(
+            [str(mock.BIN), 'chat', '--resume', 'abc', '--trust-rules', str(self.root)],
+            env=self.env, input=b'', capture_output=True, timeout=10,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertFalse(self.server.requests)
+
     def test_invalid_and_duplicate_rules_fail_before_network(self):
         bad = self.rules([
             {'tool': 'Read', 'match': '*', 'decision': 'ask'},

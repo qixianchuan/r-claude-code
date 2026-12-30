@@ -189,16 +189,32 @@ impl Rules {
         if meta.len() > MAX_RULES_BYTES as u64 {
             return Err("Rules file exceeds 16 KiB");
         }
-        let mut text = String::new();
-        std::fs::File::open(path)
-            .and_then(|file| {
-                file.take((MAX_RULES_BYTES + 1) as u64)
-                    .read_to_string(&mut text)
-            })
-            .map_err(|_| "Cannot read rules file")?;
-        if text.len() > MAX_RULES_BYTES {
-            return Err("Rules file exceeds 16 KiB");
+        let text = read_limited(path, "Rules file exceeds 16 KiB", "Cannot read rules file")?;
+        Self::parse(&text)
+    }
+
+    /// Load `DIR/.rcc/rules.json` from an explicitly trusted project directory.
+    pub fn load_project(dir: &Path) -> Result<Self, &'static str> {
+        let state = dir.join(".rcc");
+        let meta = std::fs::symlink_metadata(&state)
+            .map_err(|_| "Missing .rcc/rules.json in trusted rules directory")?;
+        if files::linked(&meta) || !meta.is_dir() {
+            return Err("Invalid .rcc directory for rules");
         }
+        let path = state.join("rules.json");
+        let meta = std::fs::symlink_metadata(&path)
+            .map_err(|_| "Missing .rcc/rules.json in trusted rules directory")?;
+        if files::linked(&meta) || !meta.is_file() {
+            return Err("Invalid .rcc/rules.json");
+        }
+        if meta.len() > MAX_RULES_BYTES as u64 {
+            return Err(".rcc/rules.json exceeds 16 KiB");
+        }
+        let text = read_limited(
+            &path,
+            ".rcc/rules.json exceeds 16 KiB",
+            "Cannot read .rcc/rules.json",
+        )?;
         Self::parse(&text)
     }
 
@@ -260,6 +276,24 @@ impl Rules {
     }
 }
 
+fn read_limited(
+    path: &Path,
+    too_large: &'static str,
+    unreadable: &'static str,
+) -> Result<String, &'static str> {
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take((MAX_RULES_BYTES + 1) as u64)
+                .read_to_string(&mut text)
+        })
+        .map_err(|_| unreadable)?;
+    if text.len() > MAX_RULES_BYTES {
+        return Err(too_large);
+    }
+    Ok(text)
+}
+
 pub const DENIAL_LIMIT: u32 = 3;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -305,6 +339,7 @@ pub fn registry(
     let mut editable = None;
     let mut hooks_dir = None;
     let mut mcp_config = None;
+    let mut rules_dir = None;
     let mut rules_path = None;
     let mut names = Vec::new();
     let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
@@ -326,6 +361,7 @@ pub fn registry(
             "--rules" if rules_path.is_none() => {
                 rules_path = Some(Path::new(args.next().ok_or(USAGE)?))
             }
+            "--trust-rules" if rules_dir.is_none() => rules_dir = Some(args.next().ok_or(USAGE)?),
             _ => return Err(USAGE),
         }
     }
@@ -389,10 +425,14 @@ pub fn registry(
         Some(path) => crate::mcp::Bridge::load(path).map_err(|e| e.message())?,
         None => crate::mcp::Bridge::empty(),
     };
-    let rule_file = match rules_path {
+    let mut rule_file = match rules_path {
         Some(path) => Rules::load(path)?,
         None => Rules::default(),
     };
+    if let Some(dir) = rules_dir {
+        let project = Rules::load_project(Path::new(dir))?;
+        rule_file.target_rules.extend(project.target_rules);
+    }
     let mut rules = Vec::new();
     if project {
         for kind in [Kind::Read, Kind::Glob, Kind::Grep] {
@@ -955,6 +995,101 @@ mod tests {
         );
         let path = write("large", &" ".repeat(MAX_RULES_BYTES + 1));
         assert_eq!(Rules::load(&path).unwrap_err(), "Rules file exceeds 16 KiB");
+    }
+
+    #[test]
+    fn project_rules_load_only_from_safe_trusted_layout() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert_eq!(
+            Rules::load_project(dir).unwrap_err(),
+            "Missing .rcc/rules.json in trusted rules directory"
+        );
+        std::fs::write(dir.join(".rcc"), "not a dir").unwrap();
+        assert_eq!(
+            Rules::load_project(dir).unwrap_err(),
+            "Invalid .rcc directory for rules"
+        );
+        std::fs::remove_file(dir.join(".rcc")).unwrap();
+        std::fs::create_dir(dir.join(".rcc")).unwrap();
+        assert_eq!(
+            Rules::load_project(dir).unwrap_err(),
+            "Missing .rcc/rules.json in trusted rules directory"
+        );
+        let path = dir.join(".rcc").join("rules.json");
+        std::fs::write(
+            &path,
+            r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"allow"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(Rules::load_project(dir).unwrap().target_rules.len(), 1);
+        std::fs::write(&path, "{").unwrap();
+        assert_eq!(Rules::load_project(dir).unwrap_err(), "Invalid rules file");
+        std::fs::write(&path, " ".repeat(MAX_RULES_BYTES + 1)).unwrap();
+        assert_eq!(
+            Rules::load_project(dir).unwrap_err(),
+            ".rcc/rules.json exceeds 16 KiB"
+        );
+    }
+
+    #[test]
+    fn cli_and_project_rules_merge_with_most_restrictive_decision() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::create_dir(dir.join("work")).unwrap();
+        std::fs::create_dir(dir.join("work/.rcc")).unwrap();
+        std::fs::write(
+            dir.join("work/.rcc/rules.json"),
+            r#"{"rules":[
+                {"tool":"Shell","match":"echo project*","decision":"allow"},
+                {"tool":"Read","match":"secret.txt","decision":"deny"}
+            ]}"#,
+        )
+        .unwrap();
+        let cli_rules = dir.join("cli.json");
+        std::fs::write(
+            &cli_rules,
+            r#"{"rules":[{"tool":"Shell","match":"echo project*","decision":"ask"}]}"#,
+        )
+        .unwrap();
+        let work = dir.join("work");
+        let work_text = work.to_str().unwrap().to_string();
+        let reg = registry(
+            &[
+                "--root".into(),
+                work_text.clone(),
+                "--allow-shell".into(),
+                "--rules".into(),
+                cli_rules.to_str().unwrap().into(),
+                "--trust-rules".into(),
+                work_text.clone(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let shell = call(
+            "s",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo project ok".into(),
+                timeout_ms: None,
+            }),
+        );
+        // CLI ask + project allow -> Ask 更严格。
+        assert_eq!(reg.decision_call(&shell), Decision::Ask);
+
+        let reg = registry(
+            &[
+                "--root".into(),
+                work_text.clone(),
+                "--share-project".into(),
+                "--trust-rules".into(),
+                work_text,
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let read = call("r", ToolInput::Read("secret.txt".into()));
+        assert_eq!(reg.decision_call(&read), Decision::Deny);
     }
 
     #[test]

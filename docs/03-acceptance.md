@@ -1,5 +1,7 @@
 # 03 · 验收案例
 
+2026-12-30 · `0.2.10` Windows x86_64 MSVC：项目权限规则来源验收。`--trust-rules DIR` 安全加载 `DIR/.rcc/rules.json`（拒绝链接/重解析点、缺失/非法/超限启动拒绝），与 `--rules FILE` 合并后仍取最严格结果（Deny > Ask > Allow）且不越过 CLI 授权硬下限；`chat` 中随 `/clear`、成功切模型、`/resume` 撤销，`--resume` 不能与它同用。Rust 82（71 单测 + 11 离线集成）+ Python 180 = 262。
+
 2026-12-30 · `0.2.9` Windows x86_64 MSVC：权限规则按实际文件过滤搜索验收。`Glob`/`Grep` 规则在搜索时逐候选文件路径过滤（Deny 隐藏、存在 Allow 规则时充当白名单），`Read`/`Edit`/`Write`/`Shell`/`Subagent`/`Mcp` 规则语义不变；取消检查与只读子代理继承保持。Rust 80（69 单测 + 11 离线集成）+ Python 178 = 258。
 
 2026-12-30 · `0.2.8` Windows x86_64 MSVC：权限规则文件 v0 验收。`--rules FILE` 显式加载严格 JSON（≤16 KiB、1..64 条），按工具参数原文 glob 匹配；CLI 授权硬下限、Deny > Ask > Allow；`Edit`/`Write`/`Shell`/`Mcp` 的 allow 跳过六位确认但保留预览，子代理继承 Read/Glob/Grep 目标规则；非法/重复规则文件联网前退出码 2。Rust 78（67 单测 + 11 离线集成）+ Python 177 = 255。
