@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-332%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-333%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.62%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.12-f59e0b?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.13-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -52,13 +52,13 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 5 s 超时 · 每流 32 KiB |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 332 项测试（Rust 108 单测 + 11 离线集成 + 213 Python）· LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 333 项测试（Rust 108 单测 + 11 离线集成 + 214 Python）· LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.3.12` | `332` | `8` / `17` | `2` | `92.62%` | `10.20 MB` |
+| `0.3.13` | `333` | `8` / `17` | `2` | `92.62%` | `10.23 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 119 + Python 213） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 119 + Python 214） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -72,7 +72,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.12` · 332 项测试（Rust 108 单测 + 11 离线集成 + 213 Python）· LLVM 行覆盖 92.62%（8196/8849）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`/`0.3.4`/`0.3.5`/`0.3.6`/`0.3.7`/`0.3.8`/`0.3.9`/`0.3.10`/`0.3.11`/`0.3.12` 未重跑）。
+> **项目状态**：`0.3.13` · 333 项测试（Rust 108 单测 + 11 离线集成 + 214 Python）· LLVM 行覆盖 92.62%（8209/8863）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`/`0.3.4`/`0.3.5`/`0.3.6`/`0.3.7`/`0.3.8`/`0.3.9`/`0.3.10`/`0.3.11`/`0.3.12`/`0.3.13` 未重跑）。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -89,7 +89,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 332 项测试 · LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）与 MCP stderr 采集（55 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 333 项测试 · LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）与会话清理 CLI（56 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -173,6 +173,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 # 会话列表 / 恢复最近会话
 ./target/release/rcc sessions
+./target/release/rcc sessions prune 5   # 保留最近 5 个，非交互清理当前目录旧会话
 ./target/release/rcc --resume
 
 # MCP 离线演示
@@ -276,7 +277,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `/history` | 查看当前会话成功问答中的用户输入 |
 | `/usage` | 显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数 |
 | `/sessions`、`/resume [ID]` | 列出本目录的会话或切换；成功切换后清除文件权限 |
-| `/sessions prune KEEP` | 手动清理当前目录旧会话：最近优先保留 `KEEP` 个（0..=100000），当前会话始终保留；待删会话先 `try_lock`，忙碌跳过并计入 `skipped busy`；不删 `.lock`/检查点/其它目录；输出 `Removed N sessions (kept K, skipped S busy)`；缺参/非数字/超上限打印用法且不删除 |
+| `/sessions prune KEEP` / `rcc sessions prune KEEP` | 手动清理当前目录旧会话：最近优先保留 `KEEP` 个（0..=100000），当前会话始终保留（CLI 无当前会话）；待删会话先 `try_lock`，忙碌跳过并计入 `skipped busy`；不删 `.lock`/检查点/其它目录；输出 `Removed N sessions (kept K, skipped S busy)`；缺参/非数字/超上限打印用法且不删除；CLI 非交互退出码 2 |
 | `/clear` | 从空白对话开始并清除文件权限与 `--root`（因此后续不再自动注入 `RCC.md`），保留原日志 |
 | `/save` | 会话因存储失败降级为内存后，重试写回磁盘：首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级继续交互；不改变退出码。非降级会话或 `--no-save` 只打印提示 |
 | `/export PATH` | 把当前内存中的全部问答以固定 Markdown 导出到**新文件**（`create_new`，目标已存在/链接则 `Export destination already exists`，不自动建父目录）；路径支持空格，空路径提示 `Usage: /export PATH`；不修改原 JSONL、降级状态或触发模型请求，`--no-save` 会话头为 `Session: (new)` |
@@ -702,6 +703,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/51-session-export.md](docs/51-session-export.md) — STORE-02 第一批：`/export PATH` 把当前问答导出为 Markdown 新文件（`create_new` 拒绝覆盖/链接）、空路径/缺失父目录错误、`--no-save` 与降级会话可导出
 - [docs/52-session-prune.md](docs/52-session-prune.md) — STORE-02 第二批：`/sessions prune KEEP` 手动清理当前目录旧会话，最近优先保留 KEEP、当前会话保护、删除前 `try_lock` 跳过忙碌、不删 `.lock`/检查点/其它目录
 - [docs/53-mcp-stderr.md](docs/53-mcp-stderr.md) — MCP-02 第一批：stdio 子进程 stderr 后台采集 2 KiB 尾部、仅协议/调用失败时输出净化后的 ≤512 字符 `MCP stderr:` 诊断、成功路径不转发
+- [docs/54-sessions-prune-cli.md](docs/54-sessions-prune-cli.md) — STORE-02 第三批：非交互 `rcc sessions prune KEEP`（0..=100000，复用 `session::prune`、忙碌跳过、不删 `.lock`/检查点/其它目录、非法参数退出码 2）
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
 - [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - [docs/26-hooks-v0.md](docs/26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
@@ -748,12 +750,14 @@ Skills 模型可发现（`0.3.4`）：[47 Skills 模型可发现复核](docs/rev
 会话导出（`0.3.10`）：[53 会话导出复核](docs/review/53-session-export.md) — `/export PATH` 固定 Markdown、`create_new` 防覆盖/链接、空路径/缺失父目录错误、`--no-save` 导出与既有存储测试回归的改前 / 改后复核。
 会话清理（`0.3.11`）：[54 会话清理复核](docs/review/54-session-prune.md) — `/sessions prune KEEP` 最近优先保留与当前会话保护、忙碌会话 `try_lock` 跳过与释放重试、参数范围校验、不删 `.lock`/检查点/其它目录的改前 / 改后复核。
 MCP stderr 采集（`0.3.12`）：[55 MCP stdio stderr 有界采集复核](docs/review/55-mcp-stderr-capture.md) — 子进程 stderr 后台 drain 保留 2 KiB 尾部、仅协议/调用失败输出净化后的 ≤512 字符 `MCP stderr:`、成功路径不转发、超长截断与 `noisy` 正常输出验证的改前 / 改后复核。
+会话清理 CLI（`0.3.13`）：[56 命令行 `sessions prune` 复核](docs/review/56-sessions-prune-cli.md) — 非交互 `rcc sessions prune KEEP` 参数校验、3 会话保留最新、非法参数退出码 2 且不删除、复用 `session::prune` 的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.3.12（当前）**: MCP-02 第一批：stdio 子进程 stderr 改为 `piped` 后台 drain，保留最多 2 KiB 尾部；仅 `Error::Protocol`/`CallFailure::Failed` 时输出净化后的 ≤512 字符 `MCP stderr:` 诊断（控制字符/空白折叠、UTF-8 lossy）；成功/超时/取消/拒绝路径不改变输出；退出码 `3`/错误枚举/工具语义不变；见 [53](docs/53-mcp-stderr.md)
+- **0.3.13（当前）**: STORE-02 第三批：新增非交互 `rcc sessions prune KEEP`（0..=100000），复用 `session::prune(keep, None)` 清理当前目录旧会话；成功打印 `Removed N sessions (kept K, skipped S busy)`；非法参数 `USAGE` 退出码 2 且不删除；CLI 无当前会话保护、活跃会话仍由 `try_lock` 跳过；见 [54](docs/54-sessions-prune-cli.md)
+- **0.3.12**: MCP-02 第一批：stdio 子进程 stderr 改为 `piped` 后台 drain，保留最多 2 KiB 尾部；仅 `Error::Protocol`/`CallFailure::Failed` 时输出净化后的 ≤512 字符 `MCP stderr:` 诊断（控制字符/空白折叠、UTF-8 lossy）；成功/超时/取消/拒绝路径不改变输出；退出码 `3`/错误枚举/工具语义不变；见 [53](docs/53-mcp-stderr.md)
 - **0.3.11**: STORE-02 第二批：新增 `/sessions prune KEEP` 手动清理当前目录旧会话，最近优先保留 `KEEP` 个、当前会话始终保护、待删会话先 `try_lock` 跳过忙碌、不删 `.lock`/检查点/其它目录；输出 `Removed N sessions (kept K, skipped S busy)`；见 [52](docs/52-session-prune.md)
 - **0.3.10**: STORE-02 第一批：新增 `/export PATH`，把当前内存问答以固定 Markdown 导出到新文件；`create_new` 拒绝覆盖/链接，路径支持空格；空路径 `Usage: /export PATH`、缺失父目录 `Export failed`；不修改原 JSONL/降级状态，`--no-save` 与降级会话可导出；见 [51](docs/51-session-export.md)
 - **0.3.9**: FS-01 第一批：检查点先写 `.rcc-stage-<16位>` staging，`sync_all` 后 `persist_noclobber` 到 `rcc-<16位>` 最终名（`restore` 仍只接受合法 id），Unix 下同步目录项；`Plan::save` 在 `commit.lock` 内清理遗留 `.rcc-stage-*` 普通文件；补强杀持锁进程释放、只读目标拒绝、遗留 staging 清理与合法检查点保留回归；见 [50](docs/50-state-checkpoint-durability.md)
@@ -770,7 +774,7 @@ MCP stderr 采集（`0.3.12`）：[55 MCP stdio stderr 有界采集复核](docs/
 - **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）→ `0.3.8` 模型摘要刷新与可见性（CTX-01 续）→ `0.3.9` 状态目录检查点原子发布（FS-01 第一批）→ `0.3.10` 会话导出 `/export`（STORE-02 第一批）→ `0.3.11` 会话清理 `/sessions prune`（STORE-02 第二批）→ `0.3.12` MCP stderr 有界采集（MCP-02 第一批）
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）→ `0.3.8` 模型摘要刷新与可见性（CTX-01 续）→ `0.3.9` 状态目录检查点原子发布（FS-01 第一批）→ `0.3.10` 会话导出 `/export`（STORE-02 第一批）→ `0.3.11` 会话清理 `/sessions prune`（STORE-02 第二批）→ `0.3.12` MCP stderr 有界采集（MCP-02 第一批）→ `0.3.13` 会话清理 CLI `rcc sessions prune`（STORE-02 第三批）
 - **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8–L12 已全部落地；穿插 REL-01 剩余（真实模型重跑含 R9/R10/R11 / Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
 
 ---

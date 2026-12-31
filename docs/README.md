@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -68,6 +68,7 @@
 - [51-session-export.md](51-session-export.md) — STORE-02 第一批：`/export PATH` 固定 Markdown 导出到新文件（`create_new` 拒绝覆盖/链接）、空路径/缺失父目录错误、`--no-save` 与降级会话可导出
 - [52-session-prune.md](52-session-prune.md) — STORE-02 第二批：`/sessions prune KEEP` 手动清理当前目录旧会话，最近优先保留 KEEP、当前会话保护、删除前 `try_lock` 跳过忙碌、不删 `.lock`/检查点/其它目录
 - [53-mcp-stderr.md](53-mcp-stderr.md) — MCP-02 第一批：stdio 子进程 stderr 后台采集 2 KiB 尾部、仅协议/调用失败时输出净化后的 ≤512 字符 `MCP stderr:` 诊断、成功路径不转发
+- [54-sessions-prune-cli.md](54-sessions-prune-cli.md) — STORE-02 第三批：非交互 `rcc sessions prune KEEP`（0..=100000，复用 `session::prune`、忙碌跳过、不删 `.lock`/检查点/其它目录、非法参数退出码 2）
 
 ## 4. 审查与复核（review/）
 
@@ -109,10 +110,11 @@
 | 会话导出 `0.3.10` | `/export PATH` 固定 Markdown、`create_new` 防覆盖/链接、空路径/缺失父目录错误、`--no-save` 导出与既有存储测试回归的改前 / 改后复核 | [53-session-export.md](review/53-session-export.md) |
 | 会话清理 `0.3.11` | `/sessions prune KEEP` 最近优先保留与当前会话保护、忙碌会话 `try_lock` 跳过与释放重试、参数范围校验、不删 `.lock`/检查点/其它目录的改前 / 改后复核 | [54-session-prune.md](review/54-session-prune.md) |
 | MCP stderr 采集 `0.3.12` | 子进程 stderr 后台 drain 保留 2 KiB 尾部、仅协议/调用失败输出净化后的 ≤512 字符 `MCP stderr:`、成功路径不转发、超长截断与 `noisy` 正常输出验证的改前 / 改后复核 | [55-mcp-stderr-capture.md](review/55-mcp-stderr-capture.md) |
+| 会话清理 CLI `0.3.13` | 非交互 `rcc sessions prune KEEP` 参数校验、3 会话保留最新、非法参数退出码 2 且不删除、复用 `session::prune` 的改前 / 改后复核 | [56-sessions-prune-cli.md](review/56-sessions-prune-cli.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.12` / 332 测试 / LLVM 行覆盖 92.62%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.13` / 333 测试 / LLVM 行覆盖 92.62%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

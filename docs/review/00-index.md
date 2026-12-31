@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话清理 CLI · 0.3.13
+
+基线 `3b9f555c`（`0.3.12`）。STORE-02 第三批：`repl::start` 开头把 `sessions` 参数分派扩展为 `rcc sessions`（列表）与 `rcc sessions prune KEEP`（0..=100000；调用 `session::prune(keep, None)` 并打印 `Removed N sessions (kept K, skipped S busy)`）；`USAGE` 同步说明。其他 `sessions` 参数返回 `USAGE` 退出码 2。复用既有清理规则/锁保护，不改交互 `/sessions prune`。
+
+| 专题 | 结论 |
+|---|---|
+|[56 命令行 `sessions prune` 复核](56-sessions-prune-cli.md)|Rust 119（108 单测 + 11 离线集成）+ Python 214（+1，session 46）= 333 测试通过，LLVM 行覆盖 92.62%（8209/8863）；创建 3 会话后 `rcc sessions prune 1` 输出 `Removed 2 sessions (kept 1, skipped 0 busy)` 且只剩最新 `new-c`、`rcc sessions` 只列最新、缺参/非数字/100001 退出码 2 且日志数仍 1；既有 REPL prune/导出/保存恢复测试回归通过；无 dry-run、CLI 无当前会话保护、`.lock` 残留与部分失败不回滚列为非阻塞观察|
+
 ## MCP stdio stderr 有界采集 · 0.3.12
 
 基线 `41a8b3e`（`0.3.11`）。MCP-02 第一批：`spawn_stdio` 把子进程 stderr 从 `Stdio::null()` 改为 `Stdio::piped()`，后台任务持续异步 drain 并用 `VecDeque<u8>` 保留最多 2 KiB 尾部；子进程收尾后最多等 300 ms 收集（超时 abort）。仅 `Error::Protocol`（`list_stdio`/`perform_stdio`）与 `CallFailure::Failed`（`call_stdio`）且 stderr 非空时，向 stderr 输出净化后的 `MCP stderr: <摘要>`（UTF-8 lossy、控制/空白折叠、尾部 ≤512 字符）；成功/超时/取消/拒绝路径不输出，退出码/错误枚举/工具语义不变。
