@@ -67,9 +67,8 @@ fn candidate(id: Option<&str>, selected: &crate::config::Selection) -> Result<Se
 }
 
 #[derive(Default)]
-struct Scope<'a> {
+struct Scope {
     compact: bool,
-    skill_root: Option<&'a std::path::Path>,
     options: Vec<String>,
 }
 
@@ -89,17 +88,17 @@ pub fn start(args: &[String]) -> Result<u8> {
     let mut plain = false;
     let mut resume = None;
     let mut budget = 8192;
-    let mut skill_root = None;
     let mut options = vec![];
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--no-save" => save = false,
-            "--trust-skills" if skill_root.is_none() => {
+            "--trust-skills" if !options.iter().any(|s| s == "--trust-skills") => {
                 let path = std::path::Path::new(args.next().ok_or(USAGE)?);
                 if !path.is_dir() {
                     return Err("Invalid project skills directory");
                 }
-                skill_root = Some(path);
+                options.push("--trust-skills".into());
+                options.push(path.to_string_lossy().into_owned());
             }
             "--plain" => {
                 live = false;
@@ -151,7 +150,7 @@ pub fn start(args: &[String]) -> Result<u8> {
     }
     crate::permissions::Rules::load_user()?;
     let mut current = if let Some(id) = resume {
-        if !save || !options.is_empty() || skill_root.is_some() {
+        if !save || !options.is_empty() {
             return Err("Resume without file flags or --no-save");
         }
         candidate(id, &selected)?
@@ -169,16 +168,11 @@ pub fn start(args: &[String]) -> Result<u8> {
     }
     let mut scope = Scope {
         compact: false,
-        skill_root,
         options,
     };
     let mut denials = DenialTracker::default();
     loop {
-        let Scope {
-            compact,
-            skill_root,
-            options,
-        } = &mut scope;
+        let Scope { compact, options } = &mut scope;
         let line = if live {
             crate::terminal::status(&current, options, budget, &selected.label());
             match crate::editor::input(&current.pairs) {
@@ -223,12 +217,14 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                 }
                 ["/skills"] | ["/skills", _] => {
-                    if let Err(e) = crate::skills::show(*skill_root, words.get(1).copied()) {
+                    let skill_root = crate::skills::trusted_root(options);
+                    if let Err(e) = crate::skills::show(skill_root, words.get(1).copied()) {
                         eprintln!("{e}");
                     }
                 }
                 ["/skill", ..] => {
-                    match crate::skills::expand(*skill_root, &trimmed["/skill".len()..], options) {
+                    let skill_root = crate::skills::trusted_root(options);
+                    match crate::skills::expand(skill_root, &trimmed["/skill".len()..], options) {
                         Ok(text) => expanded = Some(text),
                         Err(e) => eprintln!("{e}"),
                     }

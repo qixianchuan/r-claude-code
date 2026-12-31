@@ -61,7 +61,8 @@ class Providers(unittest.TestCase):
         self.assertEqual(body['model'],'claude-test')
         self.assertTrue(body['stream'])
         self.assertGreater(body['max_tokens'],0)
-        self.assertNotIn('tools',body)
+        self.assertEqual([t['name'] for t in body['tools']], ['Skill'])
+        self.assertIn('builtin:rust-review', body['system'])
         self.assertNotIn('stream_options',body)
 
     def test_tool_result_grouping_usage_and_system(self):
@@ -160,8 +161,9 @@ class Providers(unittest.TestCase):
         self.assertEqual(path,'/v1/chat/completions')
         self.assertEqual(auth,'Bearer '+mock.KEY)
         self.assertEqual(self.server.auth[1],(None,None))
-        self.assertEqual(body['messages'],[dict(role='user',content='second')])
-        self.assertNotIn('tools',body)
+        self.assertEqual(body['messages'][0]['role'],'system')
+        self.assertEqual([m['content'] for m in body['messages'] if m['role'] != 'system'],['second'])
+        self.assertEqual([t['function']['name'] for t in body.get('tools',[])],['Skill'])
         self.assertEqual(body['model'],'other')
 
     def test_failed_switch_keeps_current(self):

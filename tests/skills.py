@@ -1,4 +1,5 @@
 """Skill discovery, authorization and request boundaries. Uses only temporary roots."""
+import json
 import subprocess
 import unittest
 import network as mock
@@ -6,17 +7,24 @@ import providers
 import session
 
 
+def skill_call(name, call_id='s1'):
+    call = dict(index=0, id=call_id, type='function', function=dict(
+        name='Skill', arguments=json.dumps({'name': name})))
+    return mock.event(dict(tool_calls=[call]), 'tool_calls') + mock.DONE
+
+
 class Skills(unittest.TestCase):
     setUp = session.Session.setUp
     cli = session.Session.cli
     log = session.Session.log
+    contents = session.Session.contents
     messages = session.Session.messages
 
-    def install(self,base,name='demo',body='private body'):
+    def install(self,base,name='demo',body='private body',description='示例: 检查'):
         directory=base/'.rcc'/'skills'/name
         directory.mkdir(parents=True)
         (directory/'SKILL.md').write_text(
-            f'---\nname: {name}\ndescription: "示例: 检查"\nallowed-tools: Shell\n---\n{body}',encoding='utf8')
+            f'---\nname: {name}\ndescription: "{description}"\nallowed-tools: Shell\n---\n{body}',encoding='utf8')
         return directory
 
     def test_offline_catalog(self):
@@ -47,8 +55,11 @@ class Skills(unittest.TestCase):
         self.install(self.home)
         self.cli(text='/skills\n/skills demo\n/skill demo arg 1  arg 2\nnormal\n')
         self.assertEqual(len(self.server.requests),2)
-        self.assertIn('private body',self.server.requests[0][2]['messages'][0]['content'])
-        self.assertIn('arg 1  arg 2',self.server.requests[0][2]['messages'][0]['content'])
+        first = self.server.requests[0][2]
+        self.assertIn('builtin:rust-review', first['messages'][0]['content'])
+        user = next(m['content'] for m in first['messages'] if m['role'] == 'user')
+        self.assertIn('private body', user)
+        self.assertIn('arg 1  arg 2', user)
         self.assertEqual(self.messages(),['/skill demo arg 1  arg 2','蓝色','normal'])
         self.assertNotIn('private body',self.log().read_text(encoding='utf8'))
 
@@ -156,9 +167,138 @@ class Skills(unittest.TestCase):
         self.install(self.root)
         (self.root/'allowed').write_text('shared')
         self.cli('chat','--root','.','--allow-read','allowed','--trust-skills','.',text='/skill demo check\n')
-        tools=self.server.requests[0][2]['tools']
-        self.assertEqual([x['function']['name'] for x in tools],['Read'])
+        body=self.server.requests[0][2]
+        tools=body['tools']
+        self.assertEqual([x['function']['name'] for x in tools],['Read','Skill'])
         self.assertEqual(tools[0]['function']['parameters']['properties']['file_path']['enum'],['allowed'])
+        self.assertIn('project:demo',body['messages'][0]['content'])
+        self.assertIn('示例: 检查',body['messages'][0]['content'])
+
+
+    def test_model_index_and_on_demand_expansion(self):
+        self.install(self.home,'demo',body='user private body',description='用户描述: 检查')
+        self.install(self.root,'project-only',body='project private body',description='项目描述: 仅信任')
+
+        # Default agent mode indexes builtin + user skills, never an untrusted project dir,
+        # and never sends a skill body before the Skill tool is called.
+        self.server.responses=[(200,mock.ANSWER)]
+        self.cli('-p','list')
+        first=self.server.requests[-1][2]
+        self.assertEqual(first['messages'][0]['role'],'system')
+        system=first['messages'][0]['content']
+        self.assertIn('builtin:learning-driven-development',system)
+        self.assertIn('builtin:rust-review',system)
+        self.assertIn('user:demo: 用户描述: 检查',system)
+        self.assertNotIn('project-only',system)
+        self.assertNotIn('user private body',json.dumps(first,ensure_ascii=False))
+        self.assertIn('Skill',[t['function']['name'] for t in first['tools']])
+        skill_schema=[t for t in first['tools'] if t['function']['name']=='Skill'][0]
+        self.assertEqual(skill_schema['function']['parameters']['required'],['name'])
+
+        # --trust-skills admits the project dir to the index; the body still arrives only
+        # when the model calls Skill by name.
+        self.server.responses=[(200,skill_call('project:project-only')),(200,mock.ANSWER)]
+        out,_=self.cli('-p','use skill','--trust-skills','.')
+        self.assertEqual(out,'蓝色\n')
+        self.assertEqual(len(self.server.requests),3)
+        first_call=self.server.requests[1][2]
+        second_call=self.server.requests[2][2]
+        index=first_call['messages'][0]['content']
+        self.assertIn('project:project-only: 项目描述: 仅信任',index)
+        self.assertNotIn('project private body',json.dumps(first_call,ensure_ascii=False))
+        result=second_call['messages'][-1]['content']
+        self.assertIn('project private body',result)
+        self.assertIn('grants no additional permissions',result)
+
+    def test_skill_ambiguity_unknown_and_invalid_body(self):
+        self.install(self.home,'demo',body='user body',description='用户描述: 检查')
+        self.install(self.root,'demo',body='project body',description='项目描述: 检查')
+
+        self.server.responses=[(200,skill_call('demo')),(200,mock.ANSWER)]
+        self.cli('-p','ambiguous','--trust-skills','.')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('Ambiguous skill; use builtin:, user: or project:',result)
+
+        self.server.responses=[(200,skill_call('user:demo')),(200,mock.ANSWER)]
+        self.cli('-p','qualified','--trust-skills','.')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('user body',result)
+        self.assertNotIn('project body',result)
+
+        self.server.responses=[(200,skill_call('missing')),(200,mock.ANSWER)]
+        self.cli('-p','unknown')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('Unknown skill; run /skills to list trusted sources',result)
+
+        lazy=self.install(self.home,'lazy',body='placeholder')
+        (lazy/'SKILL.md').write_bytes(b'---\nname: lazy\ndescription: lazy\n---\n\xff')
+        self.server.responses=[(200,skill_call('lazy')),(200,mock.ANSWER)]
+        self.cli('-p','invalid body')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('Invalid skill file or metadata',result)
+
+    def test_skill_tool_result_budget(self):
+        huge=self.home/'.rcc'/'skills'/'huge'
+        huge.mkdir(parents=True)
+        header=b'---\nname: huge\ndescription: "d"\n---\n'
+        (huge/'SKILL.md').write_bytes(header+b'x'*(32768-len(header)))
+        self.server.responses=[(200,skill_call('huge')),(200,mock.ANSWER)]
+        self.cli('-p','load huge')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertLessEqual(len(result.encode('utf-8')),32768)
+        self.assertTrue(result.endswith('[skill truncated to 32 KiB]'))
+
+        self.install(self.home,'long',body='y'*6000)
+        self.env['RCC_CONTEXT_TOKENS']='1024'
+        self.server.responses=[(200,skill_call('long')),(200,mock.ANSWER)]
+        self.cli('-p','load long')
+        result=self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('[tool output truncated]',result)
+        self.assertLess(len(result),6000)
+
+    def test_anthropic_model_index_and_skill_tool(self):
+        self.install(self.home,'demo',body='anthropic skill body',description='用户描述: 检查')
+        self.env.update(RCC_PROVIDER='anthropic',ANTHROPIC_API_KEY=mock.KEY,
+                        ANTHROPIC_MODEL='mock',ANTHROPIC_BASE_URL=self.env['OPENAI_BASE_URL'])
+        wire=providers.START+providers.tool(0,'Skill',{'name':'user:demo'})+providers.finish('tool_use')
+        self.server.responses=[(200,wire),(200,providers.TEXT)]
+        out,_=self.cli('-p','ask')
+        self.assertEqual(out,'你好\n')
+        first=self.server.requests[0][2]
+        self.assertIn('user:demo: 用户描述: 检查',first['system'])
+        self.assertIn('Skill',[t['name'] for t in first['tools']])
+        second=self.server.requests[1][2]
+        results=[b for b in second['messages'][-1]['content'] if b.get('type')=='tool_result']
+        self.assertIn('anthropic skill body',results[-1]['content'])
+
+    def test_model_skills_respect_edit_shell_and_clear(self):
+        (self.root/'a.txt').write_text('x')
+        for args,expected in [
+            (['--root','.','--allow-edit','a.txt'],['Read','Edit']),
+            (['--root','.','--allow-edit','a.txt','--trust-skills','.'],['Read','Edit']),
+            (['--root','.','--allow-shell','--trust-skills','.'],['Shell']),
+        ]:
+            self.server.responses=[(200,mock.ANSWER)]
+            self.cli('-p','hi',*args)
+            body=self.server.requests[-1][2]
+            self.assertEqual([t['function']['name'] for t in body.get('tools',[])],expected)
+            self.assertNotIn('Skill',[t['function']['name'] for t in body.get('tools',[])])
+            self.assertNotIn('system',[m['role'] for m in body['messages']])
+        self.server.responses=[(200,mock.ANSWER)]
+        self.cli('-p','hi','--root','.','--allow-shell')
+        body=self.server.requests[-1][2]
+        self.assertEqual([t['function']['name'] for t in body.get('tools',[])],['Shell'])
+        self.assertNotIn('system',[m['role'] for m in body['messages']])
+
+        self.install(self.root,'project-only',body='project body',description='项目描述: 仅信任')
+        self.server.responses=[(200,mock.ANSWER),(200,mock.ANSWER)]
+        self.cli('chat','--trust-skills','.',text='first\n/clear\nsecond\n')
+        first,second=self.server.requests[-2:]
+        self.assertIn('project:project-only',first[2]['messages'][0]['content'])
+        self.assertNotIn('project-only',second[2]['messages'][0]['content'])
+        self.assertIn('builtin:rust-review',second[2]['messages'][0]['content'])
+        self.assertEqual([t['function']['name'] for t in second[2].get('tools',[])],['Skill'])
+        self.assertNotIn('project body',json.dumps(second[2],ensure_ascii=False))
 
 
 if __name__=='__main__':

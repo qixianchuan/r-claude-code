@@ -94,8 +94,8 @@ class Contracts(unittest.TestCase):
         self.assertTrue(first[2]['stream'])
         self.assertNotIn('蓝色', str(first[2]))
         msgs = second[2]['messages']
-        self.assertEqual(msgs[1]['tool_calls'][0]['id'], 'c1')
-        self.assertEqual(msgs[2], dict(role='tool', tool_call_id='c1', content='蓝色'))
+        self.assertEqual(msgs[2]['tool_calls'][0]['id'], 'c1')
+        self.assertEqual(msgs[3], dict(role='tool', tool_call_id='c1', content='蓝色'))
 
     def test_a06_a09_errors(self):
         for status, data, code in [(200, read('a.txt'), 3), (200, b'data: bad\n\n', 3),
@@ -152,7 +152,8 @@ class Contracts(unittest.TestCase):
     def test_r14_text_only(self):
         self.server.responses = [(200, ANSWER)]
         subprocess.run([BIN, '-p', 'color?'], env=self.env, capture_output=True, check=True, timeout=5)
-        self.assertNotIn('tools', self.server.requests[0][2])
+        body = self.server.requests[0][2]
+        self.assertEqual([t['function']['name'] for t in body.get('tools', [])], ['Skill'])
 
     def test_r15_bom(self):
         wire = b'\xef\xbb\xbf' + event(dict(content='蓝'), None) + b'data:\n\n' + event(dict(content='色'), 'stop') + DONE
@@ -209,8 +210,8 @@ class Contracts(unittest.TestCase):
         self.server.responses=[(200,event(dict(content='先读取'),None)+read('a.txt')+DONE),(200,ANSWER)]
         self.assertEqual(self.invoke().stdout,'蓝色\n'.encode())
         msgs=self.server.requests[1][2]['messages']
-        self.assertEqual(msgs[1]['content'],'先读取')
-        self.assertEqual(msgs[1]['tool_calls'][0]['id'],msgs[2]['tool_call_id'])
+        self.assertEqual(msgs[2]['content'],'先读取')
+        self.assertEqual(msgs[2]['tool_calls'][0]['id'],msgs[3]['tool_call_id'])
 
     def test_mixed_text_counts_toward_budget(self):
         self.env['RCC_CONTEXT_TOKENS']='1024'
@@ -255,14 +256,14 @@ class Contracts(unittest.TestCase):
         for token in [b'.env', b'fn main', KEY.encode(), '蓝色'.encode()]:
             self.assertNotIn(token,p.stderr)
         first, second = self.server.requests
-        self.assertEqual([x['function']['name'] for x in first[2]['tools']], ['Read','Glob','Grep'])
+        self.assertEqual([x['function']['name'] for x in first[2]['tools']], ['Read','Glob','Grep','Skill'])
         self.assertNotIn('sample.rs', str(first))
         messages=second[2]['messages']
-        self.assertEqual([x['tool_call_id'] for x in messages[2:]], [f'c{i}' for i in range(5)])
-        self.assertEqual([x['content'] for x in messages[2:]],
+        self.assertEqual([x['tool_call_id'] for x in messages[3:]], [f'c{i}' for i in range(5)])
+        self.assertEqual([x['content'] for x in messages[3:]],
                          ['sample.rs','sample.rs:1:fn main() {}','蓝色','Read denied','Read denied'])
         self.assertEqual([(x['function']['name'],json.loads(x['function']['arguments']))
-                          for x in messages[1]['tool_calls']],specs)
+                          for x in messages[2]['tool_calls']],specs)
 
     def test_r33_wrong_arguments(self):
         for args in [{'file_path':'a.txt'}, {'pattern':'a', 'unknown':1}, {'pattern':False},
@@ -281,7 +282,7 @@ class Contracts(unittest.TestCase):
         self.server.responses=[(200,event(dict(tool_calls=[call]),'tool_calls')+DONE),(200,ANSWER)]
         self.assertEqual(self.invoke().returncode,0)
         first, second=self.server.requests
-        self.assertEqual(len(first[2]['tools']),1)
+        self.assertEqual([x['function']['name'] for x in first[2]['tools']],['Read','Skill'])
         self.assertEqual(second[2]['messages'][-1]['content'],'Tool denied')
 
     def test_r38_follow_up_read(self):
@@ -389,10 +390,10 @@ class Contracts(unittest.TestCase):
         self.assertEqual(p.returncode,0,p.stderr)
         self.assertIn(b'shortened',p.stderr)
         msgs=self.server.requests[1][2]['messages']
-        self.assertEqual([m['tool_call_id'] for m in msgs[2:]],[str(i) for i in range(16)])
-        self.assertEqual(len(msgs[1]['tool_calls']),16)
-        self.assertTrue(msgs[2]['content'].endswith('[tool output truncated]'))
-        self.assertLess(sum(len(m['content']) for m in msgs[2:]),3584)
+        self.assertEqual([m['tool_call_id'] for m in msgs[3:]],[str(i) for i in range(16)])
+        self.assertEqual(len(msgs[2]['tool_calls']),16)
+        self.assertTrue(msgs[3]['content'].endswith('[tool output truncated]'))
+        self.assertLess(sum(len(m['content']) for m in msgs[3:]),3584)
 
     def test_context_rejects_oversize(self):
         self.env['RCC_CONTEXT_TOKENS']='1024'
@@ -451,7 +452,9 @@ class Contracts(unittest.TestCase):
         p=subprocess.run(cmd,env={**self.env,'RCC_NO_RCC':'1'},capture_output=True,timeout=6)
         self.assertEqual(p.returncode,0,p.stderr)
         body=self.server.requests[1][2]
-        self.assertEqual(body['messages'],[dict(role='user',content='q')])
+        self.assertEqual(body['messages'][-1],dict(role='user',content='q'))
+        self.assertNotIn('trusted',str(body['messages']))
+        self.assertNotIn('Project preferences from RCC.md',str(body['messages']))
         self.assertEqual(subprocess.run(cmd,env={**self.env,'RCC_NO_RCC':'yes'},capture_output=True,timeout=6).returncode,2)
         self.assertEqual(len(self.server.requests),2)
 

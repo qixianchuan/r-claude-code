@@ -17,7 +17,11 @@ pub fn wire_args(call: &Call) -> String {
         ToolInput::Edit(args) => json!(args),
         ToolInput::Write(args) => json!(args),
         ToolInput::Shell(args) => json!(args),
-        ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) | ToolInput::Subagent(s) => {
+        ToolInput::Read(s)
+        | ToolInput::Glob(s)
+        | ToolInput::Grep(s)
+        | ToolInput::Subagent(s)
+        | ToolInput::Skill(s) => {
             json!({(call.kind().field()):s})
         }
         ToolInput::Mcp { .. } => unreachable!(),
@@ -31,7 +35,7 @@ pub trait Tool {
     fn field(self) -> &'static str;
 }
 
-const REGISTRY: [Kind; 7] = [
+const REGISTRY: [Kind; 8] = [
     Kind::Read,
     Kind::Glob,
     Kind::Grep,
@@ -39,6 +43,7 @@ const REGISTRY: [Kind; 7] = [
     Kind::Write,
     Kind::Shell,
     Kind::Subagent,
+    Kind::Skill,
 ];
 impl Tool for Kind {
     fn name(self) -> &'static str {
@@ -50,6 +55,7 @@ impl Tool for Kind {
             Kind::Write => "Write",
             Kind::Shell => "Shell",
             Kind::Subagent => "Subagent",
+            Kind::Skill => "Skill",
             Kind::Mcp => "Mcp",
         }
     }
@@ -58,6 +64,7 @@ impl Tool for Kind {
             Kind::Read => "file_path",
             Kind::Shell => "command",
             Kind::Subagent => "prompt",
+            Kind::Skill => "name",
             Kind::Mcp => "arguments",
             _ => "pattern",
         }
@@ -73,6 +80,7 @@ const EDIT: &str = "Replace one exact passage of the authorized file with new te
 const WRITE: &str = "Create the authorized file with the given content. It is offered only while the file does not exist; once created, Edit takes over, so `content` is the complete first version. Submit Write as the only tool call in the turn; the user approves the full content. UTF-8 text up to 64 KiB.";
 const SHELL: &str = "Run one command in the authorized root and return its `exit_code`, `stdout` and `stderr`. Use it for what file tools cannot do: builds, tests, linters, git, code generators, inspecting the environment. Submit Shell as the only tool call in the turn; the user approves each command unless a rule allows it. Each output stream keeps up to 32 KiB and the rest is cut and counted, so filter or summarize inside the command. A non-zero exit code is a result, not a failure: read `stderr` before retrying.";
 const SUBAGENT: &str = "Run a read-only helper in a fresh context over the same readable files (Read, Glob and Grep only). Use it for broad exploration that would flood your context with raw output, such as surveying many files or tracing a call chain; you get back only the conclusion. It cannot see this conversation, so `prompt` must be self-contained. Submit Subagent as the only tool call in the turn; it runs synchronously for up to 4 tool rounds and returns a summary of at most 8 KiB. Read its findings before editing.";
+const SKILL: &str = "Load the full instructions of one available skill by name. Use it when the task matches a skill listed in the system prompt, which contains only names and descriptions. Batch it with Read, Glob and Grep calls in the same turn. The returned text is guidance only, grants no permissions, and is bounded to 32 KiB.";
 const READ_PATH: &str = "Relative path with `/` separators, as listed by Glob.";
 const GLOB_PATTERN: &str = "Glob over relative paths: `*` stays inside one directory, `**` crosses directories. Example: `src/**/*.rs`.";
 const GREP_PATTERN: &str = "Rust regex matched against each line: case-sensitive, no lookaround or backreferences. Example: `fn \\w+\\(`.";
@@ -83,6 +91,7 @@ const EDIT_ALL: &str = "Replace every occurrence instead of requiring a unique m
 const WRITE_CONTENT: &str = "Complete content of the new file: UTF-8 text up to 64 KiB.";
 const SHELL_COMMAND: &str = "One command line, up to 4096 bytes. Run by `cmd /D /S /C` on Windows or `/bin/sh -c` elsewhere, with the root as working directory and stdin closed.";
 const SUBAGENT_PROMPT: &str = "Self-contained brief for a helper that cannot see this conversation: goal, where to look, what to report. Up to 4096 bytes.";
+const SKILL_NAME: &str = "Skill name or `source:name` from the system prompt index. Use the source prefix when more than one source shares the name.";
 /// Per-description and total byte caps keep the tool list from growing with every request.
 #[cfg(test)]
 const DESCRIPTION_CAP: usize = 512;
@@ -188,6 +197,16 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
             (!prompt.trim().is_empty() && prompt.len() <= 4096 && !prompt.contains('\0'))
                 .then_some(ToolInput::Subagent(prompt))
         }
+        Kind::Skill => {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct SkillArgs {
+                name: String,
+            }
+            let name = serde_json::from_str::<SkillArgs>(args).ok()?.name;
+            (!name.trim().is_empty() && name.len() <= 128 && !name.chars().any(char::is_control))
+                .then_some(ToolInput::Skill(name))
+        }
         Kind::Mcp => unreachable!(),
     }
 }
@@ -201,6 +220,7 @@ pub struct Registry {
     pub shell: Option<PathBuf>,
     pub hooks: crate::hooks::Hooks,
     pub mcp: crate::mcp::Bridge,
+    pub skills: Option<crate::skills::Catalog>,
     pub audit: Option<PathBuf>,
     pub read_first: bool,
     pub policy: Policy,
@@ -212,6 +232,12 @@ impl Registry {
     }
     pub fn decision_call(&self, call: &Call) -> Decision {
         self.policy.decide_call(call)
+    }
+    pub fn skill_index(&self) -> Option<&str> {
+        if self.decision(Kind::Skill) == Decision::Deny {
+            return None;
+        }
+        self.skills.as_ref().map(crate::skills::Catalog::index)
     }
     pub fn precheck(&self, call: &Call) -> Result<(), Outcome> {
         let base = self.decision(call.kind());
@@ -258,6 +284,12 @@ impl Registry {
                     "parameters":{"type":"object","properties":{"prompt":{"type":"string","description":SUBAGENT_PROMPT}},"required":["prompt"],"additionalProperties":false}
                 }});
             }
+            if k == Kind::Skill {
+                return json!({"type":"function","function":{
+                    "name":"Skill","description":SKILL,
+                    "parameters":{"type":"object","properties":{"name":{"type":"string","description":SKILL_NAME}},"required":["name"],"additionalProperties":false}
+                }});
+            }
             if k == Kind::Shell {
                 return json!({"type":"function","function":{
                     "name":"Shell","description":SHELL,
@@ -287,7 +319,9 @@ impl Registry {
                 Kind::Read=>(READ,READ_PATH),
                 Kind::Glob=>(GLOB,GLOB_PATTERN),
                 Kind::Grep=>(GREP,GREP_PATTERN),
-                Kind::Write | Kind::Edit | Kind::Shell | Kind::Subagent | Kind::Mcp => unreachable!(),
+                Kind::Write | Kind::Edit | Kind::Shell | Kind::Subagent | Kind::Skill | Kind::Mcp => {
+                    unreachable!()
+                }
             };
             param["description"]=json!(parameter);
             json!({"type":"function","function":{
@@ -322,6 +356,10 @@ impl Registry {
                 let allow = |name: &str| self.policy.path_allowed(Kind::Grep, name);
                 search::cancellable_filtered(&self.files, false, pattern, stop, &allow)
             }
+            ToolInput::Skill(name) => match &self.skills {
+                Some(catalog) => catalog.tool_body(name).map_err(str::to_string),
+                None => Err("Skill denied".into()),
+            },
             _ => return Outcome::Failed("Requires approval".into()),
         };
         match result {
@@ -419,6 +457,7 @@ impl Registry {
             shell: None,
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
+            skills: None,
             audit: None,
             read_first: false,
             policy: Policy::new(rules).with_target_rules(target_rules),
@@ -599,8 +638,12 @@ mod tests {
                         Kind::Write => json!({"file_path":"a","content":text}).to_string(),
                         _ => json!({(kind.field()):text}).to_string(),
                     };
-                    if (matches!(kind, Kind::Read | Kind::Shell | Kind::Subagent) && s == "\r\n")
+                    if (matches!(
+                        kind,
+                        Kind::Read | Kind::Shell | Kind::Subagent | Kind::Skill
+                    ) && s == "\r\n")
                         || (matches!(kind, Kind::Glob | Kind::Grep) && s.len() * n > 512)
+                        || (kind == Kind::Skill && s.len() * n > 128)
                     {
                         assert!(parse(kind.name(), &argument).is_none());
                         continue;
@@ -690,6 +733,60 @@ mod tests {
             ]
         );
     }
+    #[test]
+    fn skill_parse_batch_and_invocation() {
+        let valid = json!({"name":"builtin:rust-review"}).to_string();
+        assert_eq!(
+            parse("Skill", &valid),
+            Some(ToolInput::Skill("builtin:rust-review".into()))
+        );
+        for bad in [
+            json!({"name":""}),
+            json!({"name":"   "}),
+            json!({"name":"a".repeat(129)}),
+            json!({"name":"a\0b"}),
+            json!({"name":"a\nb"}),
+            json!({"name":"ok","extra":1}),
+            json!(["x"]),
+        ] {
+            assert!(parse("Skill", &bad.to_string()).is_none(), "{bad}");
+        }
+        let mut registry = crate::permissions::registry(&[], &|| false).unwrap();
+        let stop = AtomicBool::new(false);
+        let call = Call {
+            id: "s".into(),
+            input: ToolInput::Skill("builtin:rust-review".into()),
+        };
+        let outcomes = registry.batch(&[call], &stop);
+        match outcomes.as_slice() {
+            [Outcome::Content(text)] => {
+                assert!(text.contains("先阅读用户指定的代码与相关测试"));
+                assert!(text.contains("grants no additional permissions"));
+            }
+            other => panic!("expected skill content, got {other:?}"),
+        }
+        assert_eq!(registry.decision(Kind::Skill), Decision::Allow);
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("a.txt"), "x").unwrap();
+        let edit = crate::permissions::registry(
+            &[
+                "--root".into(),
+                temp.path().to_str().unwrap().into(),
+                "--allow-edit".into(),
+                "a.txt".into(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(edit.decision(Kind::Skill), Decision::Deny);
+        assert!(edit.skill_index().is_none());
+        assert!(
+            edit.schemas()
+                .iter()
+                .all(|s| s["function"]["name"] != "Skill")
+        );
+    }
+
     #[test]
     fn mcp_parse_and_batch_guard() {
         let args = json!({"text":"hello"}).to_string();
@@ -856,7 +953,7 @@ mod tests {
         }
     }
 
-    const DESCRIPTIONS: [(Kind, &str); 7] = [
+    const DESCRIPTIONS: [(Kind, &str); 8] = [
         (Kind::Read, READ),
         (Kind::Glob, GLOB),
         (Kind::Grep, GREP),
@@ -864,6 +961,7 @@ mod tests {
         (Kind::Write, WRITE),
         (Kind::Shell, SHELL),
         (Kind::Subagent, SUBAGENT),
+        (Kind::Skill, SKILL),
     ];
 
     #[test]
@@ -876,10 +974,10 @@ mod tests {
                 text.len()
             );
             total += text.len();
-            // Only the read tools may share a turn; the harness rejects anything else in company.
+            // Only the read-only tools may share a turn; the harness rejects anything else in company.
             assert_eq!(
                 text.contains("only tool call in the turn"),
-                !matches!(kind, Kind::Read | Kind::Glob | Kind::Grep),
+                !matches!(kind, Kind::Read | Kind::Glob | Kind::Grep | Kind::Skill),
                 "{kind:?}"
             );
         }
@@ -891,6 +989,7 @@ mod tests {
             "at most {} KiB",
             crate::subagent::SUMMARY_LIMIT / 1024
         )));
+        assert!(SKILL.contains(&format!("{} KiB", crate::skills::TOOL_RESULT_LIMIT / 1024)));
         let timeout = shell_timeout_description();
         for n in [
             shell::MIN_TIMEOUT_MS,

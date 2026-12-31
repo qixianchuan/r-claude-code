@@ -108,6 +108,7 @@ impl ChatProvider for Provider {
             past,
             self.config.window,
             registry.instructions.as_deref(),
+            registry.skill_index(),
         )?;
         if stats.shortened > 0 {
             eprintln!("Context: shortened {} tool outputs", stats.shortened);

@@ -224,10 +224,11 @@ class Hooks(unittest.TestCase):
         self.assertEqual(out, '蓝色\n')
         self.assertEqual(len(self.server.requests), 2)
         messages = self.server.requests[1][2]['messages']
-        self.assertEqual([m['role'] for m in messages], ['user', 'assistant', 'user'])
-        self.assertEqual(messages[1]['content'], '蓝色')
-        self.assertIn('[rcc-hook] Stop hook blocked', messages[2]['content'])
-        self.assertIn('keep going', messages[2]['content'])
+        self.assertEqual(messages[0]['role'], 'system')
+        self.assertEqual([m['role'] for m in messages[1:]], ['user', 'assistant', 'user'])
+        self.assertEqual(messages[2]['content'], '蓝色')
+        self.assertIn('[rcc-hook] Stop hook blocked', messages[3]['content'])
+        self.assertIn('keep going', messages[3]['content'])
         self.assertTrue((self.root / 'stop.once').exists())
 
     def test_invalid_trusted_hooks_rejected(self):

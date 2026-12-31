@@ -39,6 +39,7 @@ pub enum ToolInput {
     Write(Create),
     Shell(Shell),
     Subagent(String),
+    Skill(String),
     Mcp { name: String, arguments: String },
 }
 impl Call {
@@ -51,6 +52,7 @@ impl Call {
             ToolInput::Write(_) => Kind::Write,
             ToolInput::Shell(_) => Kind::Shell,
             ToolInput::Subagent(_) => Kind::Subagent,
+            ToolInput::Skill(_) => Kind::Skill,
             ToolInput::Mcp { .. } => Kind::Mcp,
         }
     }
@@ -65,6 +67,7 @@ pub enum Kind {
     Write,
     Shell,
     Subagent,
+    Skill,
     Mcp,
 }
 impl Kind {

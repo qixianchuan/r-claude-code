@@ -255,7 +255,7 @@ class McpStdio(unittest.TestCase):
         names = [x['function']['name'] for x in first.get('tools', [])]
         self.assertEqual(
             set(names),
-            {'mcp__demo__echo', 'mcp__demo__big', 'mcp__demo__slow', 'mcp__demo__fail'},
+            {'Skill', 'mcp__demo__echo', 'mcp__demo__big', 'mcp__demo__slow', 'mcp__demo__fail'},
         )
         tool = [x for x in first['tools'] if x['function']['name'] == 'mcp__demo__echo'][0]
         self.assertEqual(tool['function']['parameters']['required'], ['text'])

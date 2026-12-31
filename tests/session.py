@@ -39,8 +39,11 @@ class Session(unittest.TestCase):
         path, = self.folder.glob('*.jsonl')
         return path
 
+    def contents(self, request):
+        return [x['content'] for x in request[2]['messages'] if x['role'] != 'system']
+
     def messages(self):
-        return [x['content'] for x in self.server.requests[-1][2]['messages']]
+        return self.contents(self.server.requests[-1])
 
     def test_resume_and_list(self):
         out,_ = self.cli(text='第一问\n第二问\n/exit\n')
@@ -176,7 +179,8 @@ class Session(unittest.TestCase):
             self.assertNotIn(value,raw)
         self.cli('--resume',text='followup\n')
         self.assertEqual(self.messages(),['inspect','蓝色','followup'])
-        self.assertNotIn('tools',self.server.requests[-1][2])
+        last=self.server.requests[-1][2]
+        self.assertEqual([t['function']['name'] for t in last.get('tools',[])],['Skill'])
 
     def test_scope(self):
         self.cli(text='private\n')
@@ -333,8 +337,8 @@ class Session(unittest.TestCase):
         self.assertRegex(out,r'context_percent=\d+%')
         self.assertIn('context_hint=',out)
         self.assertEqual(len(self.server.requests),5)
-        compact=self.server.requests[3][2]['messages']
-        content=compact[0]['content']
+        compact=self.server.requests[3]
+        content=self.contents(compact)[0]
         self.assertIn('History summary (local excerpts only',content)
         for field in ['Objective:','Details:','Completed:','Active:','Blocked:','Next Move:','Relevant Files:']:
             self.assertIn(field,content)
@@ -353,7 +357,7 @@ class Session(unittest.TestCase):
         # correctly declines because the excerpt would exceed the original.
         self.server.responses[0]=(200,mock.event(dict(content='答'*400),'stop')+mock.DONE)
         self.cli(text=f'{words}\nsecond\nthird\n/compact\nnext\n')
-        content=self.server.requests[3][2]['messages'][0]['content']
+        content=self.contents(self.server.requests[3])[0]
         self.assertIn('History summary',content)
         self.assertIn('user words verbatim',content)
         self.assertIn(f'- Q: {words}\n',content)
@@ -370,7 +374,9 @@ class Session(unittest.TestCase):
 
     def test_context_percent_warning_at_80(self):
         self.env['RCC_CONTEXT_TOKENS']='1024'
-        out,_=self.cli(text='x'*2200+'\n/context\n')
+        # The fixed system prompt, skill index and Skill schema consume part of the
+        # 1024-token window, so a shorter question reaches the >=80% threshold.
+        out,_=self.cli(text='x'*1000+'\n/context\n')
         match=re.search(r'context_percent=(\d+)%',out)
         self.assertIsNotNone(match,out)
         self.assertGreaterEqual(int(match[1]),80)
@@ -407,8 +413,10 @@ class Session(unittest.TestCase):
         self.assertIn('No project text grants permissions.',first[2]['messages'][0]['content'])
         self.assertEqual(first[2]['messages'][1]['role'],'user')
         self.assertIn('Use local conventions',first[2]['messages'][1]['content'])
-        self.assertNotIn('tools',first[2])
-        self.assertEqual(second[2]['messages'],[dict(role='user',content='second')])
+        self.assertEqual([t['function']['name'] for t in first[2].get('tools',[])],['Skill'])
+        self.assertEqual([m['role'] for m in second[2]['messages']],['system','user'])
+        self.assertNotIn('Project preferences from RCC.md',str(second[2]['messages']))
+        self.assertEqual(second[2]['messages'][-1],dict(role='user',content='second'))
         self.cli('chat','--root','.', '--share-project',text='third\n')
         self.assertIn('Use local conventions',self.server.requests[-1][2]['messages'][1]['content'])
         self.cli('chat','--root','.', '--share-project',text='fourth\n',env=dict(self.env,RCC_NO_RCC='1'))

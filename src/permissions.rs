@@ -158,6 +158,7 @@ pub(crate) fn target_of(call: &Call) -> &str {
         ToolInput::Write(create) => &create.file_path,
         ToolInput::Shell(shell) => &shell.command,
         ToolInput::Subagent(prompt) => prompt,
+        ToolInput::Skill(name) => name,
         ToolInput::Mcp { name, .. } => name,
     }
 }
@@ -284,6 +285,7 @@ impl Rules {
                 "Write" => Kind::Write,
                 "Shell" => Kind::Shell,
                 "Subagent" => Kind::Subagent,
+                "Skill" => Kind::Skill,
                 "Mcp" => Kind::Mcp,
                 _ => return Err("Invalid tool name in rules file"),
             };
@@ -427,6 +429,7 @@ impl DenialTracker {
             ToolInput::Write(c) => c.file_path.clone(),
             ToolInput::Shell(s) => s.command.clone(),
             ToolInput::Subagent(prompt) => prompt.clone(),
+            ToolInput::Skill(name) => name.clone(),
             ToolInput::Mcp { name, arguments } => format!("{name}:{arguments}"),
         };
         (call.kind(), target)
@@ -553,6 +556,8 @@ pub fn registry(
     let mut editable = None;
     let mut hooks_dir = None;
     let mut mcp_config = None;
+    let mut skills_dir: Option<PathBuf> = None;
+    let mut skill_discovery = true;
     let mut rules_dir = None;
     let mut rules_path = None;
     let mut audit_path: Option<PathBuf> = None;
@@ -572,6 +577,10 @@ pub fn registry(
             "--trust-hooks" if hooks_dir.is_none() => {
                 hooks_dir = Some(Path::new(args.next().ok_or(USAGE)?))
             }
+            "--trust-skills" if skills_dir.is_none() => {
+                skills_dir = Some(PathBuf::from(args.next().ok_or(USAGE)?))
+            }
+            "--no-skill-discovery" if skill_discovery => skill_discovery = false,
             "--mcp-config" if mcp_config.is_none() => mcp_config = Some(args.next().ok_or(USAGE)?),
             "--rules" if rules_path.is_none() => {
                 rules_path = Some(Path::new(args.next().ok_or(USAGE)?))
@@ -592,6 +601,11 @@ pub fn registry(
     if subagent && !project && names.is_empty() {
         return Err("--allow-subagent requires --share-project or --allow-read");
     }
+    let skills = if skill_discovery && editable.is_none() && !shell {
+        Some(crate::skills::Catalog::load(skills_dir.as_deref())?)
+    } else {
+        None
+    };
     let shell_root = if shell {
         let dir = root.ok_or(USAGE)?.canonicalize().map_err(|_| USAGE)?;
         if !dir.is_dir() {
@@ -695,6 +709,12 @@ pub fn registry(
             decision: Decision::Ask,
         });
     }
+    if skills.is_some() {
+        rules.push(Rule {
+            kind: Some(Kind::Skill),
+            decision: Decision::Allow,
+        });
+    }
     Ok(Registry {
         instructions,
         files,
@@ -704,6 +724,7 @@ pub fn registry(
         shell: shell_root,
         hooks,
         mcp,
+        skills,
         audit: audit_path,
         read_first: false,
         policy: Policy::new(rules).with_target_rules(rule_file.target_rules),
@@ -891,6 +912,92 @@ mod tests {
     }
 
     #[test]
+    fn skill_catalog_trust_and_edit_shell_gates() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let skill_dir = dir.join(".rcc").join("skills").join("demo");
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        std::fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nname: demo\ndescription: \"项目描述: 检查\"\n---\nprivate body",
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let flags = |extra: &[&str]| -> Vec<String> {
+            extra
+                .iter()
+                .map(|s| {
+                    if *s == "ROOT" {
+                        root.clone()
+                    } else {
+                        s.to_string()
+                    }
+                })
+                .collect()
+        };
+
+        let untrusted = registry(
+            &flags(&["--root", "ROOT", "--allow-read", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(untrusted.decision(Kind::Skill), Decision::Allow);
+        let index = untrusted.skill_index().unwrap();
+        assert!(index.contains("builtin:rust-review"));
+        assert!(!index.contains("project:demo"));
+
+        let trusted = registry(&flags(&["--trust-skills", "ROOT"]), &|| false).unwrap();
+        let index = trusted.skill_index().unwrap();
+        assert!(index.contains("project:demo: 项目描述: 检查"));
+        assert!(!index.contains("private body"));
+        assert!(
+            trusted
+                .schemas()
+                .iter()
+                .any(|s| s["function"]["name"] == "Skill")
+        );
+        let child = trusted.readonly_child();
+        assert_eq!(child.decision(Kind::Skill), Decision::Deny);
+        assert!(child.skill_index().is_none());
+        assert!(
+            child
+                .schemas()
+                .iter()
+                .all(|s| s["function"]["name"] != "Skill")
+        );
+
+        for options in [
+            flags(&[
+                "--trust-skills",
+                "ROOT",
+                "--root",
+                "ROOT",
+                "--allow-edit",
+                "a.txt",
+            ]),
+            flags(&["--trust-skills", "ROOT", "--root", "ROOT", "--allow-shell"]),
+        ] {
+            let gated = registry(&options, &|| false).unwrap();
+            assert_eq!(gated.decision(Kind::Skill), Decision::Deny);
+            assert!(gated.skill_index().is_none());
+            assert!(
+                gated
+                    .schemas()
+                    .iter()
+                    .all(|s| s["function"]["name"] != "Skill")
+            );
+        }
+        let edit = registry(
+            &flags(&["--root", "ROOT", "--allow-edit", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(edit.decision(Kind::Skill), Decision::Deny);
+        assert!(edit.skill_index().is_none());
+    }
+
+    #[test]
     fn subagent_flag_requires_read_mode_and_child_is_read_only() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
@@ -936,6 +1043,7 @@ mod tests {
             Kind::Write,
             Kind::Shell,
             Kind::Subagent,
+            Kind::Skill,
         ] {
             assert_eq!(child.decision(kind), Decision::Deny);
         }

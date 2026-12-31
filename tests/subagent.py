@@ -40,20 +40,24 @@ class Subagent(unittest.TestCase):
         self.assertEqual(len(self.server.requests), 4)
 
         parent = self.server.requests[0][2]
-        self.assertEqual(names(parent), ['Read', 'Subagent'])
-        self.assertEqual(parent['messages'], [{'role': 'user', 'content': 'ask'}])
+        self.assertEqual(names(parent), ['Read', 'Subagent', 'Skill'])
+        self.assertEqual(parent['messages'][0]['role'], 'system')
+        self.assertIn('builtin:rust-review', parent['messages'][0]['content'])
+        self.assertEqual(parent['messages'][1], {'role': 'user', 'content': 'ask'})
 
         inner = self.server.requests[1][2]
         self.assertEqual(names(inner), ['Read'])
+        self.assertNotIn('Skill', names(inner))
         self.assertEqual(inner['messages'], [{'role': 'user', 'content': 'summarize a.txt'}])
         self.assertNotIn('ask', json.dumps(inner['messages']))
+        self.assertNotIn('builtin:rust-review', json.dumps(inner))
 
         inner_after_read = self.server.requests[2][2]
         self.assertEqual([m['role'] for m in inner_after_read['messages']], ['user', 'assistant', 'tool'])
         self.assertIn('secret-alpha', inner_after_read['messages'][-1]['content'])
 
         final_parent = self.server.requests[3][2]
-        self.assertEqual([m['role'] for m in final_parent['messages']], ['user', 'assistant', 'tool'])
+        self.assertEqual([m['role'] for m in final_parent['messages']], ['system', 'user', 'assistant', 'tool'])
         self.assertEqual(final_parent['messages'][-1]['content'], 'inner summary')
         self.assertNotIn('secret-alpha', json.dumps(final_parent, ensure_ascii=False))
 

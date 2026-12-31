@@ -32,8 +32,8 @@ const MAX_PAYLOAD_CHARS: usize = 1024;
 const MAX_STDIN_PAYLOAD_CHARS: usize = 3800;
 const MAX_STDIN_PAYLOAD_BYTES: usize = 16 * 1024;
 const MAX_REASON_CHARS: usize = 300;
-const TOOL_NAMES: [&str; 8] = [
-    "Read", "Glob", "Grep", "Edit", "Write", "Shell", "Subagent", "Mcp",
+const TOOL_NAMES: [&str; 9] = [
+    "Read", "Glob", "Grep", "Edit", "Write", "Shell", "Subagent", "Skill", "Mcp",
 ];
 
 #[derive(Debug, Clone, Default, Deserialize)]

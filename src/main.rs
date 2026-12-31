@@ -140,6 +140,7 @@ fn hook_input(call: &Call) -> String {
         rcc::ToolInput::Write(create) => create.file_path.clone(),
         rcc::ToolInput::Shell(shell) => shell.command.clone(),
         rcc::ToolInput::Subagent(prompt) => prompt.clone(),
+        rcc::ToolInput::Skill(name) => name.clone(),
         rcc::ToolInput::Mcp { name, arguments } => format!("{name} {arguments}"),
     }
 }
@@ -440,7 +441,8 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]    (enable project skills/hooks or rules for this chat)
-       rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
+       rcc -p PROMPT [--trace-tools] [--trust-skills DIR] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
+--trust-skills DIR exposes DIR/.rcc/skills to the model for this chat: the system prompt lists names and descriptions, and the Skill tool loads one body on demand (max 32 KiB). Untrusted project dirs are not indexed; skills are unavailable with --allow-edit or --allow-shell.
 --root DIR auto-sends DIR/RCC.md as project preferences when present (1..16384 bytes UTF-8 regular file); set RCC_NO_RCC=1 to disable. --trust-rcc is accepted as a compatibility flag. RCC.md does not grant tool permissions and may be combined with --allow-edit.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 caps one hook chain; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals.
@@ -507,9 +509,11 @@ fn main() -> ExitCode {
             };
         }
         [cmd, rest @ ..] if matches!(cmd.as_str(), "skills" | "skill") => {
-            match skills::cli(rest, cmd == "skill")
-                .and_then(|prompt| prompt.map(|s| online(&s, &[])).transpose())
-            {
+            match skills::cli(rest, cmd == "skill").and_then(|prompt| {
+                prompt
+                    .map(|s| online(&s, &["--no-skill-discovery".to_string()]))
+                    .transpose()
+            }) {
                 Ok(None) => return ExitCode::SUCCESS,
                 Ok(Some(run)) => run,
                 Err(e) => {
