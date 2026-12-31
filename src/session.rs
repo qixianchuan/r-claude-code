@@ -411,24 +411,27 @@ pub fn export(path: &str, id: &str, pairs: &[Pair]) -> Result<()> {
         }
         Err(_) => return Err("Export failed"),
     };
-    let mut text = String::new();
-    text.push_str("# rcc session export\n\n");
-    text.push_str(&format!("Session: {id}\n"));
-    text.push_str(&format!("Pairs: {}\n", pairs.len()));
-    for (i, pair) in pairs.iter().enumerate() {
-        text.push_str(&format!(
-            "\n## Question {}\n\n{}\n\n### Answer {}\n\n{}\n",
-            i + 1,
-            pair.question,
-            i + 1,
-            pair.answer
-        ));
-    }
-    if file
-        .write_all(text.as_bytes())
-        .and_then(|_| file.sync_all())
-        .is_err()
-    {
+    let mut writer = std::io::BufWriter::new(&mut file);
+    let written = (|| -> std::io::Result<()> {
+        write!(
+            writer,
+            "# rcc session export\n\nSession: {id}\nPairs: {}\n",
+            pairs.len()
+        )?;
+        for (i, pair) in pairs.iter().enumerate() {
+            write!(
+                writer,
+                "\n## Question {}\n\n{}\n\n### Answer {}\n\n{}\n",
+                i + 1,
+                pair.question,
+                i + 1,
+                pair.answer
+            )?;
+        }
+        writer.flush()
+    })();
+    drop(writer);
+    if written.and_then(|_| file.sync_all()).is_err() {
         drop(file);
         let _ = fs::remove_file(path);
         return Err("Export failed");
