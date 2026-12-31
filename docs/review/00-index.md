@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 工具审批/执行结果审计 · 0.3.15
+
+基线 `35c747ea`（`0.3.14`）。PERM-03 第二批：`--rules-audit` 预检记录增加 `phase:"precheck"`；`Registry::finish` 为每次工具调用追加 `phase:"result"` 记录（`time_ms/tool/截断 target/status`），status 按 Outcome 映射 `ok/denied/declined/failed/cancelled/invalid_stop/budget_exhausted`；结果写入失败仅 stderr 告警 `Permission audit result failed`，不改变工具结果；不记参数/正文。
+
+| 专题 | 结论 |
+|---|---|
+|[58 工具审批/执行结果审计复核](58-permission-result-audit.md)|Rust 119（108 单测 + 11 离线集成）+ Python 215（rules 10）= 334 测试通过，LLVM 行覆盖 92.60%（8252/8911）；审计回环断言 4 条记录 precheck(secret deny)→result(secret denied)→precheck(ok allow)→result(ok ok) 且 result 无 content；审计非法路径/重复 flag 与预检写失败闭合回归通过；审批方式细分、failed 原因、日志轮转/顺序列为非阻塞观察|
+
 ## 用户规则禁用开关 · 0.3.14
 
 基线 `c895adba`（`0.3.13`）。PERM-03 第一批：`Rules::load_user()` 读取 `RCC_NO_USER_RULES`：未设置/`0` 保持原行为，`1` 直接返回空规则（不访问/不校验 `~/.rcc/rules.json`），其它值返回 `RCC_NO_USER_RULES must be 0 or 1`（联网前退出码 2）；`USAGE` 同步说明。只影响用户级规则，不改 `--rules`/`--trust-rules` 合并与 `load_user_from`。

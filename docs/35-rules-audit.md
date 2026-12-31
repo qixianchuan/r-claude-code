@@ -4,6 +4,8 @@
 
 对应 [29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[33](33-user-rules.md) 的权限规则体系：新增显式 `--rules-audit FILE`，对每次工具 `precheck` 追加一行 JSONL 审计记录；**审计写入失败按失败闭合处理**，不继续执行工具。
 
+> 后续变更（`0.3.15`）：预检记录增加 `"phase":"precheck"`；`Registry::finish` 为每次调用追加 `"phase":"result"` 记录（`time_ms/tool/target/status`），status 取自 `Outcome`（ok/denied/declined/failed/cancelled/invalid_stop/budget_exhausted）；结果记录写失败只告警不改变已执行结果。详见 [56 · 工具审批/执行结果审计](56-permission-result-audit.md)。
+
 ## 用法与记录格式
 
 ```powershell
@@ -17,11 +19,13 @@
 | 字段 | 含义 |
 |---|---|
 | `time_ms` | Unix 毫秒时间戳 |
+| `phase` | `precheck`（预检决策，`0.3.15` 起）或 `result`（调用结果，`0.3.15` 起） |
 | `tool` | 工具名：`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell` / `Subagent` / `Mcp` |
 | `target` | 被审计的目标字符串，最多 256 字符（超出追加 `…`）；来源与权限规则的目标口径一致：`Read/Edit/Write` 为 `file_path`，`Glob/Grep` 为 `pattern`，`Shell` 为原始 `command`，`Subagent` 为 `prompt`，`Mcp` 为完整工具名（不含参数） |
-| `base` | CLI 能力下限决策：`allow` / `ask` / `deny` |
-| `decision` | 合并用户/CLI/项目规则后的调用决策；连续拒绝封锁时为 `deny` |
-| `repeated_denial` | 是否触发“同工具同目标连续 3 次拒绝后直接拒绝”的封锁 |
+| `base` | 仅 `precheck`：CLI 能力下限决策：`allow` / `ask` / `deny` |
+| `decision` | 仅 `precheck`：合并用户/CLI/项目规则后的调用决策；连续拒绝封锁时为 `deny` |
+| `repeated_denial` | 仅 `precheck`：是否触发“同工具同目标连续 3 次拒绝后直接拒绝”的封锁 |
+| `status` | 仅 `result`：`ok` / `denied` / `declined` / `failed` / `cancelled` / `invalid_stop` / `budget_exhausted`（不记录错误消息/正文） |
 
 - 示例（实际为单行压缩 JSON）：
 
@@ -56,7 +60,7 @@
 
 ## 已知边界（PERM-03 剩余）
 
-- 不记录审批结果（批准/拒绝/取消）、执行结果、耗时、规则命中来源（用户/CLI/项目）或规则模式；不是完整安全事件日志。
+- `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），但仍不记录审批方式（规则 allow 跳过 vs 用户六位码）、审批耗时、错误消息、规则命中来源（用户/CLI/项目）或规则模式；不是完整安全事件日志。
 - 不轮转/压缩日志；文件持续追加由外部管理；不自动加锁，多个 RCC 进程并发写同一审计文件时依赖 OS 追加写原子性（每行通常小于 1 KiB），未做跨进程序列化保证。
 - `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数。
 - 仍无隐式项目规则自动发现、`allow-always` 交互记忆、规则命中差异诊断或跨会话信任持久化；`Read` 路径 deny 不自动扩大为 Glob/Grep 过滤。
