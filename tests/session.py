@@ -144,6 +144,21 @@ class Session(unittest.TestCase):
         self.assertIn('Removed 1 sessions (kept 1, skipped 0 busy)',out)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
 
+    def test_sessions_prune_cli(self):
+        for name in ('old-a','old-b','new-c'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        out,_err = self.cli('sessions','prune','1')
+        self.assertIn('Removed 2 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+        out,_err = self.cli('sessions')
+        self.assertIn('\t1\tnew-c',out)
+        self.assertNotIn('old-a',out)
+        for args in (('sessions','prune'),('sessions','prune','x'),('sessions','prune','100001')):
+            _out,err = self.cli(*args,code=2)
+            self.assertIn('rcc sessions prune KEEP',err)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
     def test_save_failure_continues_in_memory(self):
         (self.home / '.rcc').mkdir()
         (self.home / '.rcc' / 'sessions').write_text('not a directory', encoding='utf-8')

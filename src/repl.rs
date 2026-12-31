@@ -174,8 +174,26 @@ fn fresh_summary(
 }
 
 pub fn start(args: &[String]) -> Result<u8> {
-    if args == ["sessions"] {
-        return sessions().map(|_| 0);
+    if args.first().is_some_and(|s| s == "sessions") {
+        return match args {
+            [cmd] if cmd == "sessions" => sessions().map(|_| 0),
+            [cmd, sub, keep] if cmd == "sessions" && sub == "prune" => {
+                let k = keep.parse::<usize>().ok().filter(|k| *k <= 100_000);
+                match k {
+                    None => Err(USAGE),
+                    Some(k) => match session::prune(k, None) {
+                        Ok((removed, kept, skipped)) => {
+                            print_safe(&format!(
+                                "Removed {removed} sessions (kept {kept}, skipped {skipped} busy)"
+                            ));
+                            Ok(0)
+                        }
+                        Err(e) => Err(e),
+                    },
+                }
+            }
+            _ => Err(USAGE),
+        };
     }
     let mut last_exit = 0;
     let mut args = args.iter().peekable();

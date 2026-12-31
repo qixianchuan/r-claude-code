@@ -436,7 +436,8 @@ fn ask(
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
-       rcc sessions | rcc --resume [ID] | rcc doctor | rcc models
+       rcc sessions | rcc sessions prune KEEP | rcc --resume [ID] | rcc doctor | rcc models
+       (sessions prune KEEP deletes oldest sessions for this directory, KEEP 0..=100000; busy sessions are skipped)
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
