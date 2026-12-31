@@ -53,7 +53,8 @@ export RCC_PROVIDER=openai                # or anthropic
 # Interactive chat with a read-only project snapshot
 ./target/release/rcc chat --root src --share-project --history-budget 4096
 
-# Shell: confirm with a six-digit code, then run one foreground command in root (default: no sandbox)
+# Shell: confirm with a six-digit code, then run one foreground command in root (default: no sandbox;
+# --sandbox adds OS-level limits, see "Security model" below)
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell --sandbox
 
@@ -73,7 +74,7 @@ export RCC_PROVIDER=openai                # or anthropic
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 110 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 117 Rust unit tests + 11 offline integration tests
 ```
 
 `rcc --version` prints `rcc 0.3.29`; `rcc demo` prints `蓝色`.
@@ -92,7 +93,7 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | Area | What it does |
 |---|---|
 | 🤖 **Agent loop** | Up to 8 rounds of model → batch validation → tools → results; up to 4 read-only tools in parallel with results restored in order; cooperative cancellation via Ctrl+C / ESC; exit codes 0/2/3/4/5/130 |
-| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup |
+| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock) |
 | 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
 | 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste), streaming preview, JSONL sessions and `--resume`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
@@ -129,7 +130,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 1 Windows-only skip; `0.3.28` run `52951545988` Ubuntu coverage 8586/9295 = 92.37%). Gitee CI results are still unchecked.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips; last recorded run: `0.3.28` run `52951545988`, Ubuntu coverage 8586/9295 = 92.37%; the `0.3.29` run is recorded in [docs/03](docs/03-acceptance.md) once verified). Gitee CI results are still unchecked.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root; macOS is rejected. Network/read isolation, Linux `/tmp`, and macOS are still pending.
 - **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on HyperAI `gpt-6-astra` over the OpenAI-compatible protocol (`0.3.2` previously recorded 8/8). A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
