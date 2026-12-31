@@ -4,12 +4,15 @@
 
 对应 [29 · 权限规则文件 v0](29-permission-rules.md) 的后续：修复 v0 中 `Glob` / `Grep` 规则只匹配 `pattern` 参数、`Read` 路径 `deny` 无法阻止搜索命中敏感文件的问题。`0.2.9` 起，`Glob` / `Grep` 的目标规则改为在搜索时**按实际候选文件路径逐文件过滤**。
 
+> 后续变更（`0.3.25`）：`Read` 的 `Deny` 规则现在也会过滤 `Glob`/`Grep` 候选路径（仅传播 Deny，`Read` Allow 不充当搜索白名单），见 [66 · Read deny 自动过滤 Glob/Grep](66-read-deny-filter-search.md)。
+
 ## 变更语义
 
 - `Read` / `Edit` / `Write`：仍然匹配调用参数 `file_path`；`Shell` 匹配原始 `command` 文本；`Subagent` 匹配 `prompt`；`Mcp` 匹配完整工具名 `mcp__server__tool`（与 `0.2.8` 一致）。
 - `Glob` / `Grep`：
   - `Policy::decide_call` 不再用规则匹配 `pattern` 参数，只保留 CLI 能力下限：基础 `Deny`（未授权搜索工具）仍直接拒绝；基础 `Allow` 进入搜索。
   - 对每个候选文件路径调用 `Policy::path_allowed(kind, path)`：
+    0. `0.3.25` 起：`Glob`/`Grep` 先检查所有 `Read` 的 `Deny` 规则，命中即隐藏（仅 Deny 传播，Read Allow 不参与白名单）；
     1. 任一该工具的 `deny` 规则命中路径 → 隐藏该文件；
     2. 否则若该工具存在任意 `allow` 规则 → **只保留命中至少一条 allow 的路径**（allow 充当白名单）；
     3. 否则（只有 deny 规则或没有规则）→ 保留未被拒绝的路径。
@@ -32,7 +35,7 @@
 
 - `Glob` 只列出 `src/**` 下且不在 `src/generated/**` 的路径；
 - `Grep` 仍搜索所有文件，但跳过 `secrets/**` 下文件；
-- `Read secrets/x` 直接返回 `Tool denied`；若也要阻止 Grep 搜索该路径，需要像示例一样单独写 `Grep` 规则（`Read` 规则不会自动扩大为其他工具的路径过滤）。
+- `Read secrets/x` 直接返回 `Tool denied`；`0.3.25` 起 `Read` 的 `Deny` 规则也会自动过滤 `Glob`/`Grep` 候选路径（上例中 `Grep` 无需再单独写同模式规则；`Read` 的 `Allow` 不会影响搜索白名单）。
 
 ## 实现位置
 

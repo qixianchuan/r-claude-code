@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Read deny 过滤搜索 · 0.3.25
+
+基线 `63c0818e`（`0.3.24` + 开源整理）。PERM-03 第六批：`Policy::path_allowed` 在 `Glob`/`Grep` 过滤时额外检查 `Read` 的 `Deny` 规则，命中候选路径即隐藏；仅传播 Deny，`Read` 的 Allow 不充当搜索白名单；`Glob`/`Grep` 自身规则与 `Read` 决策不变。
+
+| 专题 | 结论 |
+|---|---|
+|[68 Read deny 自动过滤 Glob/Grep 复核](68-read-deny-filter-search.md)|Rust 119（108 单测 + 11 离线集成）+ Python 220（rules 13）= 339 测试通过（Debug/Release），LLVM 行覆盖 92.55%（8424/9102）；新增测试验证 Read deny 隐藏 `secret/**` 且 Read allow 不缩窄搜索、`other.txt` 仍出现；无新依赖；行为收紧、Edit/Write deny 不传播、Shell 不受限列为边界|
+
 ## Hook payload 截断标记 · 0.3.24
 
 基线 `d648beba`（`0.3.23`）。HOOK-02 第三批：`clamp` 在超限时追加 `…[truncated]`（12 字符），保留前 `max_chars - 12` 字符，总字符数仍为 env 1024 / stdin 3800；未超限或恰好等于上限不加标记；JSON 结构、16 KiB 字节上限与 hook 协议不变。

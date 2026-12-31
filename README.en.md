@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-338%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.56%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.24-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-339%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.55%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.25-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -75,13 +75,13 @@ cargo build --locked --release   # output: target/release/rcc (rcc.exe on Window
 cargo test --locked              # 108 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.24`; `rcc demo` prints `蓝色`.
+`rcc --version` prints `rcc 0.3.25`; `rcc demo` prints `蓝色`.
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (219 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.56%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (220 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.55%)
 ```
 
 ## 🧭 Features
@@ -96,14 +96,14 @@ python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.
 | 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel |
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
-| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering; `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
-| ✅ **Quality** | 338 tests (Rust 119 + Python 219) · 92.56% LLVM line coverage · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
+| ✅ **Quality** | 339 tests (Rust 119 + Python 220) · 92.55% LLVM line coverage · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.24` | `338` (Rust 119 + Python 219) | `8` / `17` | `2` | `92.56%` (8418/9095) | `10.22 MB` |
+| `0.3.25` | `339` (Rust 119 + Python 220) | `8` / `17` | `2` | `92.55%` (8424/9102) | `10.28 MB` |
 
 ## 🔐 Security model (short version)
 
