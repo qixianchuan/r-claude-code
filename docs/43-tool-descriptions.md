@@ -31,8 +31,8 @@
 | 每次应用后必须重新 `Read` | `tools.rs` `modify`：应用成功后 `read_first = false`；只有再次 `Read` 目标才置回 `true` |
 | `Write` 只在文件不存在时提供 | `edit.rs` `Plan::create`（`Write requires a new authorized file`）；应用后 `set_kind(Kind::Write, None)` 撤掉规则，`schemas()` 过滤掉默认拒绝的工具（`tests/edit.py::test_agent_write_then_same_write_denied`） |
 | `old_string` 唯一 / 逐字节 | `edit.rs` `Plan::edit`：`No exact match`（152）、`Ambiguous match`（162–163）、`Invalid or unchanged replacement`（158）、CRLF/LF 归一（135–141） |
-| 索引范围 ≤64 KiB、跳过隐藏 / 链接 / 构建目录 / `.gitignore` | `files.rs` `LIMIT`（9）、`Scan::visit`（109–166） |
-| `Glob` 200 条、`Grep` 100 行、32 KiB、片段 200 字符、`[truncated: shown/count]`、`No matches` | `search.rs` `cancellable_filtered`（37、41、81、85、92、95） |
+| 索引范围 ≤64 KiB、跳过隐藏 / 链接 / 构建目录 / `.gitignore` | `files.rs` `LIMIT`、`keep`/`visit`（`0.3.5` 起 `LIMIT` 为 `pub(crate)` 常量） |
+| `Glob` 200 条、`Grep` 100 行、32 KiB、片段 200 字符、`[truncated: shown/count]`、`No matches` | `search.rs` `GLOB_LIMIT` / `GREP_LIMIT` / `SNIPPET_CHARS` / `OUTPUT_LIMIT` 与 `cancellable_filtered`（`0.3.5` 起为命名常量） |
 | glob 方言：`*` 不跨 `/`、`\` 是转义 | `search.rs` `GlobBuilder::literal_separator(true).backslash_escape(true)`（47–51） |
 | regex 方言与大小写 | `search.rs` `RegexBuilder`（62–66）：`regex` crate，未开 `case_insensitive` |
 | `Shell` 的 `cmd /D /S /C` / `/bin/sh -c`、cwd、stdin 关闭 | `shell.rs` `build_command`（105–119）、`run_with_env_input`（164–171） |
@@ -68,5 +68,5 @@
 ## 已知边界
 
 - **代价**：七条顶层描述从 542 B 增至 2844 B，参数说明新增 940 B。但授权模式互斥，七种工具从不同时出现，按模式算每个请求实际多带（`context.rs` `estimate`：ASCII 3 字节 ≈ 1 token）：只读项目模式（`Read` + `Glob` + `Grep`）+417 估算 token；再加 `Subagent` +626；改已有文件（`Read` + `Edit`）+345；`Shell` +222；只建新文件（`Write`）+97。最大一档占默认 65536 预算不到 1%。单测的上限（每条 ≤512 B、七条 ≤3200 B）防止继续增长。
-- **数字同步只覆盖有名字的常量**：超时、流上限、轮数、摘要上限由单测对照 `pub const`；`search.rs` 的 200 / 100 / 200 / 32000 与 `files.rs` 的 `LIMIT` 是内联字面量或私有常量，文案靠上面的核对表同步。L11 重写搜索时顺手把它们提成常量并纳入同一条单测。
+- **数字同步已覆盖搜索/文件常量（`0.3.5`）**：超时、流上限、轮数、摘要上限由单测对照 `pub const`；`search.rs` 的 `GLOB_LIMIT`（200）/ `GREP_LIMIT`（100）/ `SNIPPET_CHARS`（200）/ `OUTPUT_LIMIT`（32000）与 `files.rs` 的 `LIMIT`（65536）已提成 `pub(crate)` 常量，并纳入 `descriptions_are_capability_oriented_and_bounded` 的数字跟随断言，见 [46 · 搜索并行化](46-search-parallel.md)。
 - **真实模型只验了 8 例**：`accept_real.py` 证明新文案下协议仍通、R4 的两次 `Read` + 严格格式不变；它不测量"模型是否因此少走弯路"——那需要更长的真实任务与对照，当前没有。

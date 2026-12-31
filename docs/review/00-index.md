@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 搜索并行化 · 0.3.5
+
+基线 `170ca55`（`0.3.4`）。`files::project_until` 改为 `ignore::WalkBuilder::build_parallel()` + 自定义 `filter_entry`/visitor；保留分层 `.gitignore` 安全校验与白名单规则栈、预算/深度/遍历项上限、UTF-8/UTF-16 解码；`Files` 按 key 排序，取消映射 `WalkState::Quit`，`seen`/`bytes`/`count` 改原子；`search.rs` 的 200/100/200/32000 与 `files::LIMIT` 提常量并纳入工具描述守卫。
+
+| 专题 | 结论 |
+|---|---|
+|[48 搜索并行化复核](48-search-parallel.md)|Rust 110（99 单测 + 11 离线集成）+ Python 198 = 308 测试通过，LLVM 行覆盖 92.46%；三组同 corpus 直调扫描 4.44× / 4.13× / 4.55×，五条 CLI 命令与 `0.3.4` 逐字节一致；取消、`.gitignore` 规则栈、64 层深度与常量守卫均有断言；CLI 墙钟受约 40 ms 启动开销稀释、线程上限 8 为实测选择列为非阻塞观察；真实模型本机无 key 未重跑|
+
 ## Skills 模型可发现 · 0.3.4
 
 基线 `7722c8a`（`0.3.3`）。普通聊天/只读/MCP/子代理父模式系统提示注入技能名字 + 描述索引（未信任项目目录不出现）；新增只读 `Skill` 工具按名按调用展开正文（不预注入，结果 ≤32 KiB，索引 ≤4 KiB，受上下文预算截短）；`/skills`/`/skill` 行为不变；编辑/Shell 下模型技能关闭，子代理不开放 `Skill`。

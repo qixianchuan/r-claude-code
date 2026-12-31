@@ -2,6 +2,8 @@
 
 日期：2026-12-30 · 版本：`0.2.18` · 平台：Windows x86_64 MSVC（实测） · 基线：`e467496` 之后的 `0.2.18` 工作树
 
+> 更新（2026-12-31，`0.3.5`）：L11 已把 `files::Scan::visit` 改为 `ignore::WalkBuilder::build_parallel()`，在新增的三组 corpus（2000/5000/2500 文件，4.10–16.50 MB）上直调扫描实测 **4.44× / 4.13× / 4.55×**，五条 CLI 命令输出与 `0.3.4` 逐字节一致；详见 [46 · 搜索并行化](46-search-parallel.md)。下文实验二仍是 `0.2.18` 当时的最小程序基准记录，保留作历史对照。
+
 对应 [02 · 实施计划](02-plan.md) 最后一节"以后如何判断 Rust 版值得继续投入"：同机、同一组固定响应、相同目录与构建配置，分别记录 Java JAR、Native 与 Rust release 的启动时间、峰值内存、取消延迟、产物大小与构建耗时，区分首次与后续运行，记录样本数、中位数和 P95，缺测项标注原因。本文是首次落盘的对照记录；它不是验收，也不替代 REL-01。
 
 ## 对照对象
@@ -46,15 +48,15 @@
 | 实现 | 模拟对象 | 中位数 | 相对 |
 |---|---|---|---|
 | Java：`Files.walk` → `BufferedReader.readLine` → `Pattern.find`，单线程 | jcc `GrepTool.invoke` | 1,377 ms | 1× |
-| Rust：递归 `fs::read_dir` → `read_to_string` → `regex::Regex::is_match`，单线程 | rcc `files::Scan::visit` 现状 | 865 ms | 1.6× |
-| Rust：`ignore::WalkBuilder::build_parallel` + 同一 `regex`，20 线程 | rcc **可达但未兑现** | **124 ms** | **11×** |
+| Rust：递归 `fs::read_dir` → `read_to_string` → `regex::Regex::is_match`，单线程 | rcc `files::Scan::visit`（0.2.18 现状） | 865 ms | 1.6× |
+| Rust：`ignore::WalkBuilder::build_parallel` + 同一 `regex`，20 线程 | rcc 可达（0.2.18 未兑现；`0.3.5` 已按 [46](46-search-parallel.md) 落地） | **124 ms** | **11×** |
 
 口径说明：这是**基准程序**对比——用最小程序复现两边工具的核心遍历/匹配模式，不是 rcc 与 jcc 的端到端对比（jcc 的 Grep 只能由模型触发，没有 CLI 直达入口；rcc 的 Grep 搜的是内存快照，扫描阶段才是对应物）。数字说明的是遍历与匹配栈的差距，不是两个产品在某个会话里的耗时。
 
 读法：
 
 - rcc 现状已经比 Java 快 1.6×，来自 `regex` crate 的 SIMD 与更低的 I/O 开销。
-- 但 rcc **只用了 `ignore` crate 的 `Gitignore` 匹配器，没有用它的 `WalkBuilder` 并行遍历器**——后者正是 ripgrep 快的核心。`files.rs` 的 `Scan::visit` 是单线程手写递归。这一项改动集中在一个函数，`WalkBuilder` 自带 `git_ignore`，现有 `Gitignore` 规则可原样保留，预期 7× 扫描加速。
+- 但 rcc **只用了 `ignore` crate 的 `Gitignore` 匹配器，没有用它的 `WalkBuilder` 并行遍历器**——后者正是 ripgrep 快的核心。`files.rs` 的 `Scan::visit` 是单线程手写递归。这一项改动集中在一个函数，`WalkBuilder` 自带 `git_ignore`，现有 `Gitignore` 规则可原样保留，预期 7× 扫描加速。**`0.3.5` 已兑现为自定义过滤 + `build_parallel()`**（为保持 `.gitignore` 安全校验/深度/预算语义关闭了库自带过滤）；三组新增 corpus 直调扫描实测 4.44× / 4.13× / 4.55×（8 线程封顶，见 [46](46-search-parallel.md)）；未直接复用本实验 20 线程 124 ms 的数字作为产品指标。
 - 两者都停在**全量读入内存**（rcc）或**每次 Grep 重新遍历**（jcc）两种极端；前者有 16 MiB / 10,000 文件上限，中等 monorepo 直接 `Project exceeds scan budget`。
 
 复现：三个程序源码见附录，`javac GrepBench.java` 后 `java -cp . GrepBench <corpus> 'unsafe impl'`；Rust 两个 bin 放进一个 `cargo new`（依赖 `regex = "1"`、`ignore = "0.4"`，release + LTO），`serial <corpus> 'unsafe impl'` 与 `parallel <corpus> 'unsafe impl'`。
@@ -77,9 +79,9 @@
 2. 峰值工作集 7.2 MB（native 2.6×，jar 9.5×），峰值提交 1.2 MB（jar 958×）。
 3. 单文件 9.81 MB，零运行时依赖。
 
-**能赢但还没兑现（实测证明可行）**
+**能赢但当时还没兑现（实测证明可行）**
 
-4. 搜索并行化：`Scan::visit` → `WalkBuilder::build_parallel()`，预期 7×。需处理 `Files` 按 key 排序保证确定性、取消信号映射到 `WalkState::Quit`、`seen` 计数改原子。
+4. 搜索并行化：`Scan::visit` → `WalkBuilder::build_parallel()`，预期 7×。需处理 `Files` 按 key 排序保证确定性、取消信号映射到 `WalkState::Quit`、`seen` 计数改原子。**已由 `0.3.5` 落地**：三组同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)。
 5. 精确 token 计数：rcc 与 jcc 的 `TokenEstimator` 都是估算（前者 UTF-8 字节近似，后者码点分类 ±30%），Rust 生态有 `tokenizers` crate 可做到精确。**但实测可行不等于该做**——见下节"性能优势不等于核心下注"，此项已降级。
 
 **结构性优势（Java 做不到或做起来很痛苦）**
@@ -93,7 +95,7 @@
 
 | 梯队 | 项 | 为什么排这里 |
 |---|---|---|
-| 一 | 搜索并行化 | 一个函数的改动，7× 可写进 README；不改变快照语义 |
+| 一 | 搜索并行化（已由 `0.3.5` 落地） | 一个函数的改动，实测 4.13–4.55× 可写进 README；不改变快照语义；见 [46](46-search-parallel.md) |
 | 二 | 大仓库流式搜索 | 用 `grep-searcher` 按需读文件突破 16 MiB 上限；但要重新设计快照的安全语义（路径快照 + 按需读取），是设计变更 |
 | 二 | 类型状态机权限 | 重构 `permissions.rs`，rcc 代码量小做得动 |
 | 三 | Windows Job Object 沙箱 | M4 核心，Java 做不到；工作量大，需单独设计 |
