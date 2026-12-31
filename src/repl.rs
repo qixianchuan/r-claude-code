@@ -9,7 +9,7 @@ use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;
@@ -502,6 +502,20 @@ pub fn start(args: &[String]) -> Result<u8> {
                 ["/history"] => {
                     for (i, p) in current.pairs.iter().enumerate() {
                         print_safe(&format!("{}: {}", i + 1, p.question));
+                    }
+                }
+                ["/export", ..] => {
+                    let path = trimmed["/export".len()..].trim();
+                    if path.is_empty() {
+                        eprintln!("Usage: /export PATH");
+                    } else {
+                        match session::export(path, current.id(), &current.pairs) {
+                            Ok(()) => print_safe(&format!(
+                                "Exported {} pairs to {path}",
+                                current.pairs.len()
+                            )),
+                            Err(e) => eprintln!("{e}"),
+                        }
                     }
                 }
                 ["/usage"] => {

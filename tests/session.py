@@ -62,6 +62,37 @@ class Session(unittest.TestCase):
         self.assertEqual(self.messages(), ['second'])
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
 
+    def test_export_writes_markdown_and_refuses_overwrite(self):
+        target = self.root / 'export note.md'
+        out,_ = self.cli(text='first\nsecond\n/export export note.md\n')
+        self.assertIn('Exported 2 pairs to export note.md',out)
+        content = target.read_text(encoding='utf-8')
+        self.assertIn('# rcc session export',content)
+        self.assertIn(f'Session: {self.log().stem}',content)
+        self.assertIn('Pairs: 2',content)
+        self.assertIn('## Question 1\n\nfirst',content)
+        self.assertIn('### Answer 1\n\n蓝色',content)
+        self.assertIn('## Question 2\n\nsecond',content)
+        before = target.read_bytes()
+        out,err = self.cli(text='third\n/export export note.md\n')
+        self.assertIn('Export destination already exists',err)
+        self.assertNotIn('Exported',out)
+        self.assertEqual(target.read_bytes(),before)
+
+    def test_export_usage_missing_parent_and_no_save(self):
+        out,err = self.cli(text='/export\n/export missing/note.md\n')
+        self.assertIn('Usage: /export PATH',err)
+        self.assertIn('Export failed',err)
+        self.assertNotIn('Exported',out)
+        self.assertFalse((self.root/'missing').exists())
+        out,err = self.cli('--no-save',text='first\n/export memory.md\n')
+        self.assertIn('Exported 1 pairs to memory.md',out)
+        content = (self.root/'memory.md').read_text(encoding='utf-8')
+        self.assertIn('Session: (new)',content)
+        self.assertIn('Pairs: 1',content)
+        self.assertIn('## Question 1\n\nfirst',content)
+        self.assertFalse(self.folder.exists())
+
     def test_save_failure_continues_in_memory(self):
         (self.home / '.rcc').mkdir()
         (self.home / '.rcc' / 'sessions').write_text('not a directory', encoding='utf-8')

@@ -3,7 +3,7 @@ use std::{
     env,
     fs::{self, File, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -369,6 +369,46 @@ pub fn list() -> Result<Vec<Summary>> {
     }
     entries.sort_by(|a, b| b.cmp(a));
     Ok(entries)
+}
+
+pub fn export(path: &str, id: &str, pairs: &[Pair]) -> Result<()> {
+    if path.is_empty() || path.chars().any(char::is_control) {
+        return Err("Invalid export path");
+    }
+    let mut file = match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(Path::new(path))
+    {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err("Export destination already exists");
+        }
+        Err(_) => return Err("Export failed"),
+    };
+    let mut text = String::new();
+    text.push_str("# rcc session export\n\n");
+    text.push_str(&format!("Session: {id}\n"));
+    text.push_str(&format!("Pairs: {}\n", pairs.len()));
+    for (i, pair) in pairs.iter().enumerate() {
+        text.push_str(&format!(
+            "\n## Question {}\n\n{}\n\n### Answer {}\n\n{}\n",
+            i + 1,
+            pair.question,
+            i + 1,
+            pair.answer
+        ));
+    }
+    if file
+        .write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .is_err()
+    {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err("Export failed");
+    }
+    Ok(())
 }
 
 impl Session {
@@ -820,6 +860,38 @@ mod tests {
         assert_eq!((parent.tokens, parent.missing), (u64::MAX, 2));
         assert_eq!((parent.last.input, parent.last.kept), (7, 1));
         assert_eq!(parent.last.excerpts, 2);
+    }
+    #[test]
+    fn export_writes_transcript_and_rejects_invalid_paths() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut s = Session::default();
+        s.remember(
+            "问题".into(),
+            "回答".into(),
+            Usage::default(),
+            false,
+            ("", ""),
+        )
+        .unwrap();
+        let path = temp.path().join("transcript.md");
+        let path = path.to_str().unwrap();
+        assert_eq!(export(path, s.id(), &s.pairs), Ok(()));
+        let text = fs::read_to_string(path).unwrap();
+        assert!(text.starts_with("# rcc session export\n\nSession: (new)\nPairs: 1\n"));
+        assert!(text.contains("\n## Question 1\n\n问题\n\n### Answer 1\n\n回答\n"));
+        assert_eq!(
+            export(path, s.id(), &s.pairs),
+            Err("Export destination already exists")
+        );
+        assert_eq!(
+            export("bad\npath", s.id(), &s.pairs),
+            Err("Invalid export path")
+        );
+        let missing = temp.path().join("missing").join("out.md");
+        assert_eq!(
+            export(missing.to_str().unwrap(), s.id(), &s.pairs),
+            Err("Export failed")
+        );
     }
     #[test]
     fn rejects_path_ids() {
