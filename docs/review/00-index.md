@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 模型摘要增量合并 · 0.3.7
+
+基线 `010b3ef`（`0.3.6`）。`/compact model` 已有摘要且 `old_count > upto` 时做增量合并：`Previous summary:` 带上一份摘要正文（最多 `min(1024, budget/3)` token），`Newer conversation to merge:` 只带 `pairs[upto..old_count]` 新增旧 pair，合并为七字段新摘要并推进 `upto`；无新 pair 时不调用模型并提示已覆盖；合并失败保留旧摘要；首次生成/失败回退本地模板、用量待记和 OpenAI/Anthropic 路径保持；`Provider::summarize` 改为接收 prompt；`accept_real.py` 新增 R10（未实跑）。
+
+| 专题 | 结论 |
+|---|---|
+|[50 模型摘要增量合并复核](50-model-summary-merge.md)|Rust 118（107 单测 + 11 离线集成）+ Python 203 = 321 测试通过，LLVM 行覆盖 92.62%；合并 prompt 预算/上一摘要截断/newer 省略单测、首次/合并成功与 HTTP 500 保留旧摘要/无新 pair 不调用回环均有断言；默认路径与 `0.3.6` 全部回归通过；真实模型本机无 key 未重跑，真实长会话保真度与强制刷新入口列为非阻塞观察|
+
 ## 级联压缩 · 0.3.6
 
 基线 `47cc6f7`（`0.3.5`）。`context::fit` 旧工具输出截短保持原行为；本地模板在第一条 `Q` 完整时省略重复 `Objective`、长 `Q` 截断仍保留短 `Objective`；新增显式 `/compact model`：一次无工具模型摘要（OpenAI/Anthropic 共用 `Provider::roundtrip`、输入/输出有界），缓存于 REPL `Scope`，摘要用量并入下一 Pair，失败/无 key/超时/空响应/Ctrl+C 回退本地模板；`/context` 摘要生效时显示 `mode=compact+model`；`accept_real.py` 新增 R9（本机无 key 未实跑）。

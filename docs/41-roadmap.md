@@ -1,6 +1,6 @@
 # 41 · 路线图：L8–L12 与版本策略
 
-日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地）· 版本：`0.3.6` · 平台：Windows x86_64 MSVC（实测）
+日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.7`）· 版本：`0.3.7` · 平台：Windows x86_64 MSVC（实测）
 
 [21](21-harness-5-rounds.md) 的 L1–L7 在 `0.2.7` 全部落地后，项目进入缺口驱动：`0.2.8`–`0.2.18` 十一个版本全部来自 [OPEN-ITEMS](OPEN-ITEMS.md) 的边界，没有一条新的批次路线。本文补上这一层，并回答 [02 · 实施计划](02-plan.md) 最后一节留下的三个问题。执行纪律不变：进入实现前先写设计 / 改前 review，每批一个版本，未结边界转 OPEN-ITEMS。
 
@@ -10,7 +10,7 @@
 
 **下一批做什么。** L8–L12，见下表。排序依据是 [40](40-rust-advantage.md) 的判断：rcc 的 Agent Loop 已符合"把复杂度交给模型和上下文"的核心下注（错误是普通观察、模型决定停止），保守的只是循环外围的上下文准备；Rust 的性能优势留作第二优先。
 
-**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.12 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
+**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.15 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
 
 ## 二、L8–L12 批次表
 
@@ -22,6 +22,8 @@
 | **L10** ✅ `0.3.4` | Skills 模型可发现 | 系统提示注入"名字 + 描述"索引；新增 `Skill` 工具按名展开正文（按调用加载，不预注入）；保留 `--trust-skills`；见 [45](45-skills-discoverable.md) | 未信任目录不出现索引；索引 4 KiB / 结果 32 KiB / 上下文预算三层约束；`/skills` 行为不变；编辑/Shell 关闭、子代理内不开放（同 MCP）；离线 **304** 测试全绿；真实模型未重跑（无 key） |
 | **L11** ✅ `0.3.5` | 搜索并行化 | `files::Scan::visit` → `ignore::WalkBuilder::build_parallel()`；`Files` 按 key 排序保证确定性；取消映射到 `WalkState::Quit`；`seen` 计数改原子；顺带把 `search.rs` 的 200 / 100 / 200 / 32000 与 `files.rs` 的 `LIMIT` 提成常量并纳入工具描述守卫（[45](review/45-tool-descriptions.md) 观察 2）；见 [46](46-search-parallel.md) | 同 corpus 直调扫描 4.13–4.55×（2000/5000/2500 文件三组）；五条 CLI 命令输出与 `0.3.4` 逐字节一致；取消与 `.gitignore` 规则栈测试通过；离线 **308** 测试全绿；真实模型未重跑（无 key） |
 | **L12** ✅ `0.3.6` | 级联压缩（CTX-01 第二批） | `/compact` 按压力选最轻够用级别：旧工具输出截短（保持）→ 本地模板摘录（现有，含 `0.3.1` 逐字 `Q`；完整 `Q` 时省略重复 `Objective`，长 `Q` 截断时保留短 `Objective`）→ 显式 `/compact model` opt-in 模型摘要（无工具一次调用，输入/输出有界，缓存于 REPL `Scope`，失败/无 key/超时/空响应/Ctrl+C 回退上一级，摘要用量并入下一 Pair）；见 [47](47-cascade-compaction.md) | 三级均有独立单测；关闭模型摘要时默认路径行为不变（仅观察 1 的 `Objective` 去重）；失败回退有单测与 OpenAI 回环测试；`accept_real.py` 新增 `R9_compact_model_summary`（本机无 key 未实跑）；离线 **318** 测试全绿 |
+
+CTX-01 续批 `0.3.7`：`/compact model` 已有摘要时对 `pairs[upto..old_count]` 做增量合并（`Previous summary` + 新增旧 pair），无新 pair 不调用模型，合并失败保留旧摘要；见 [48 · 模型摘要增量合并](48-model-summary-merge.md) 与 [50 · 复核](review/50-model-summary-merge.md)。
 
 穿插（不占批次号）：
 
