@@ -159,6 +159,48 @@ class Session(unittest.TestCase):
             self.assertIn('rcc sessions prune KEEP',err)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
 
+    def test_sessions_prune_cli_dry_run(self):
+        for name in ('old-a','old-b','new-c'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        out,_err = self.cli('sessions','prune','1','--dry-run')
+        self.assertIn('Would remove 2 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),3)
+        logs = sorted(self.folder.glob('*.jsonl'),key=lambda p:p.stat().st_mtime)
+        lock = self.folder / (logs[0].stem + '.lock')
+        lock.write_bytes(b'0')
+        handle = lock.open('r+b')
+        if os.name == 'nt':
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:
+            out,_err = self.cli('sessions','prune','1','--dry-run')
+            self.assertIn('Would remove 1 sessions (kept 2, skipped 1 busy)',out)
+            self.assertEqual(len(list(self.folder.glob('*.jsonl'))),3)
+            out,_err = self.cli('sessions','prune','1')
+            self.assertIn('Removed 1 sessions (kept 2, skipped 1 busy)',out)
+            self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
+        finally:
+            if os.name == 'nt':
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                fcntl.flock(handle,fcntl.LOCK_UN)
+            handle.close()
+        out,_err = self.cli('sessions','prune','1','--dry-run')
+        self.assertIn('Would remove 1 sessions (kept 1, skipped 0 busy)',out)
+        out,_err = self.cli('sessions','prune','1')
+        self.assertIn('Removed 1 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+        for args in (('sessions','prune','1','--bad'),('sessions','prune','--dry-run','1')):
+            _out,err = self.cli(*args,code=2)
+            self.assertIn('rcc sessions prune KEEP',err)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
     def test_save_failure_continues_in_memory(self):
         (self.home / '.rcc').mkdir()
         (self.home / '.rcc' / 'sessions').write_text('not a directory', encoding='utf-8')

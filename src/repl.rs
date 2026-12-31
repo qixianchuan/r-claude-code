@@ -22,6 +22,26 @@ fn sessions() -> Result<()> {
     Ok(())
 }
 
+fn prune_cli(keep: &str, dry_run: bool) -> Result<u8> {
+    let k = keep.parse::<usize>().ok().filter(|k| *k <= 100_000);
+    let Some(k) = k else { return Err(USAGE) };
+    let result = if dry_run {
+        session::prune_dry_run(k, None)
+    } else {
+        session::prune(k, None)
+    };
+    match result {
+        Ok((removed, kept, skipped)) => {
+            let verb = if dry_run { "Would remove" } else { "Removed" };
+            print_safe(&format!(
+                "{verb} {removed} sessions (kept {kept}, skipped {skipped} busy)"
+            ));
+            Ok(0)
+        }
+        Err(e) => Err(e),
+    }
+}
+
 fn input() -> Result<Option<String>> {
     let mut text = String::new();
     loop {
@@ -177,20 +197,11 @@ pub fn start(args: &[String]) -> Result<u8> {
     if args.first().is_some_and(|s| s == "sessions") {
         return match args {
             [cmd] if cmd == "sessions" => sessions().map(|_| 0),
-            [cmd, sub, keep] if cmd == "sessions" && sub == "prune" => {
-                let k = keep.parse::<usize>().ok().filter(|k| *k <= 100_000);
-                match k {
-                    None => Err(USAGE),
-                    Some(k) => match session::prune(k, None) {
-                        Ok((removed, kept, skipped)) => {
-                            print_safe(&format!(
-                                "Removed {removed} sessions (kept {kept}, skipped {skipped} busy)"
-                            ));
-                            Ok(0)
-                        }
-                        Err(e) => Err(e),
-                    },
-                }
+            [cmd, sub, keep] if cmd == "sessions" && sub == "prune" => prune_cli(keep, false),
+            [cmd, sub, keep, flag]
+                if cmd == "sessions" && sub == "prune" && flag == "--dry-run" =>
+            {
+                prune_cli(keep, true)
             }
             _ => Err(USAGE),
         };

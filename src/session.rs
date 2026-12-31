@@ -372,6 +372,14 @@ pub fn list() -> Result<Vec<Summary>> {
 }
 
 pub fn prune(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)> {
+    prune_mode(keep, current, false)
+}
+
+pub fn prune_dry_run(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)> {
+    prune_mode(keep, current, true)
+}
+
+fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usize, usize, usize)> {
     let entries = list()?;
     let total = entries.len();
     let mut removed = 0;
@@ -381,6 +389,7 @@ pub fn prune(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)
             continue;
         }
         match Log::lock(&entry.1) {
+            Ok(_writer) if dry_run => removed += 1,
             Ok(_writer) => {
                 let path = dir_path(&entry.1)?;
                 match fs::remove_file(path) {
