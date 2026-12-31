@@ -210,7 +210,7 @@ class McpStdio(unittest.TestCase):
                         proc.stdin.flush()
                         break
                 if token is not None:
-                    proc.stdin.close()
+                    mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=12)
                 return proc.returncode, out.decode(errors='replace'), (log + err).decode(errors='replace'), token
             finally:
@@ -355,7 +355,7 @@ class McpStdio(unittest.TestCase):
                         proc.stdin.flush()
                         if confirms == 2:
                             break
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=12)
             finally:
                 timer.cancel()

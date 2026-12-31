@@ -86,7 +86,7 @@ class Shell(unittest.TestCase):
             try:
                 token, log = self.approve(proc)
                 self.assertIsNotNone(token, log)
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=10)
                 return proc.returncode, log + err, out
             finally:
@@ -120,7 +120,7 @@ class Shell(unittest.TestCase):
                 self.assertIn(b'SHELL ', log)
                 self.assertIn(b'$ echo hello', log)
                 self.assertIn(b'timeout 10000 ms', log)
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=8)
                 self.assertEqual(proc.returncode, 0, log + err)
                 self.assertEqual(out, '蓝色\n'.encode())
@@ -156,7 +156,7 @@ class Shell(unittest.TestCase):
                         break
                 proc.stdin.write(b'no\n')
                 proc.stdin.flush()
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=8)
                 self.assertEqual(proc.returncode, 0, log + err)
                 self.assertEqual(out, '蓝色\n'.encode())
@@ -186,7 +186,7 @@ class Shell(unittest.TestCase):
                         confirms += 1
                         proc.stdin.write(b'no\n')
                         proc.stdin.flush()
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=8)
                 self.assertEqual(proc.returncode, 0, log + err)
                 self.assertEqual(out, '蓝色\n'.encode())
@@ -297,7 +297,7 @@ class Shell(unittest.TestCase):
                 token, log = self.approve(proc)
                 self.assertIsNotNone(token, log)
                 pids = self.wait_pids()
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=10)
                 self.assertEqual(proc.returncode, 0, log + err)
             finally:
@@ -341,7 +341,7 @@ class Shell(unittest.TestCase):
                     self.assertTrue(ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0, 0))
                 else:
                     proc.send_signal(signal.SIGINT)
-                proc.stdin.close()
+                mock.close_stdin(proc)
                 out, err = proc.communicate(timeout=10)
                 self.assertEqual(proc.returncode, 130, log + err)
                 self.assertEqual(out, b'')

@@ -18,6 +18,12 @@ BIN = Path(__file__).resolve().parents[1] / os.environ.get('CARGO_TARGET_DIR','t
 KEY = 'test-only-sentinel'
 
 
+def close_stdin(proc):
+    """Close child stdin and detach it so communicate() does not flush a closed pipe (POSIX)."""
+    proc.stdin.close()
+    proc.stdin = None
+
+
 def event(delta, reason):
     choice = dict(index=0, delta=delta, finish_reason=reason)
     return b'data: ' + json.dumps(dict(choices=[choice]), ensure_ascii=False).encode() + b'\r\n\r\n'
