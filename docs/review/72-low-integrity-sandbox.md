@@ -28,7 +28,7 @@
 - **风险 6 复核**：非 Windows 的 `Label` 是无字段空壳、`temp_dir()` 为 `None`、`run_sandboxed` 在 Linux 只多传一个 `None`；Linux 的 `test_sandbox_preview_and_platform_enforcement` 现在与 Windows 共用同一段"root 内写成功 + root 外写被拒"脚本。GitHub Actions 两平台由 CI 验证。
 - **风险 7 复核**：新增 FFI 全部是文档化 Win32（`kernel32` 的属性列表 / 管道 / `CreateFileW`，`advapi32` 的令牌 / SID / 命名安全信息 / `CreateProcessAsUserW`），`ConvertSidToStringSidW` 仅测试用；零新 crate，`Cargo.lock` 只有 rcc 自身版本号变化。
 - **风险 8 复核**：`run_inner` 每条命令自己持有 `Sandbox`（Job Object），命令结束——含超时 / 取消触发的 `stop`——即释放，kill-on-close 兜底；`Registry` 析构时才析构 `label`（清临时目录、还原标签），此时不会有沙箱进程还在运行。
-- **门禁**：`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings` 通过；`verify.py` 通过——Rust **117** 单测（+7）+ **11** 离线集成，Python **225**（+1，`shell.py` 14），合计 **353**，Debug / Release 各跑一轮 `OK`；`coverage.py` 通过，LLVM 行覆盖 **9200/9948 = 92.48%**（`sandbox.rs` 92.59%、`shell.rs` 94.95%、`tools.rs` 93.76%、`permissions.rs` 96.57%）；Release `rcc.exe` **10,829,824 字节（10.33 MB）**，`rcc --version` = `rcc 0.3.29`。真实模型未重跑：本批只改 Shell 执行路径，协议与提示词不变。
+- **门禁**：`cargo fmt --check`、`cargo clippy --locked --all-targets -- -D warnings` 通过；`verify.py` 通过——Rust **117** 单测（+7）+ **11** 离线集成，Python **225**（+1，`shell.py` 14），合计 **353**，Debug / Release 各跑一轮 `OK`；`coverage.py` 通过，LLVM 行覆盖 **9200/9948 = 92.48%**（`sandbox.rs` 92.59%、`shell.rs` 94.95%、`tools.rs` 93.76%、`permissions.rs` 96.57%）；Release `rcc.exe` **10,829,824 字节（10.33 MB）**，`rcc --version` = `rcc 0.3.29`。GitHub Actions：首次 run `53000335777`（`aa857b8`）两平台在 clippy 失败（见实现期问题 6），修复后 run `53003345666`（`7e7a77f`）两平台通过——Rust 110 单测 + 11 离线集成、Python `Ran 225 tests` 各两轮，Ubuntu `OK (skipped=3)`、macOS `OK (skipped=4)`，Ubuntu LLVM 行覆盖 **8627/9341 = 92.36%**。真实模型未重跑：本批只改 Shell 执行路径，协议与提示词不变。
 
 ## 实现期修出的问题（测试先行暴露）
 

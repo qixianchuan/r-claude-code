@@ -74,7 +74,7 @@ export RCC_PROVIDER=openai                # or anthropic
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 117 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 117 Rust unit tests (110 on Linux/macOS) + 11 offline integration tests
 ```
 
 `rcc --version` prints `rcc 0.3.29`; `rcc demo` prints `蓝色`.
@@ -130,7 +130,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips; last recorded run: `0.3.28` run `52951545988`, Ubuntu coverage 8586/9295 = 92.37%; the `0.3.29` run is recorded in [docs/03](docs/03-acceptance.md) once verified). Gitee CI results are still unchecked.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.29` run `53003345666` Ubuntu coverage 8627/9341 = 92.36%). Gitee CI results are still unchecked.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root; macOS is rejected. Network/read isolation, Linux `/tmp`, and macOS are still pending.
 - **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on HyperAI `gpt-6-astra` over the OpenAI-compatible protocol (`0.3.2` previously recorded 8/8). A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
