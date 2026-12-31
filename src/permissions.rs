@@ -227,6 +227,14 @@ impl Rules {
 
     /// Load the user-level `~/.rcc/rules.json` if present; missing file is not an error.
     pub fn load_user() -> Result<Self, &'static str> {
+        let disabled = match std::env::var("RCC_NO_USER_RULES").as_deref() {
+            Err(std::env::VarError::NotPresent) | Ok("0") => false,
+            Ok("1") => true,
+            _ => return Err("RCC_NO_USER_RULES must be 0 or 1"),
+        };
+        if disabled {
+            return Ok(Self::default());
+        }
         let Some(home) = user_state_home() else {
             return Ok(Self::default());
         };
