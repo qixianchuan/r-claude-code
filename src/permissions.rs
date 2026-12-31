@@ -533,6 +533,7 @@ pub(crate) fn append_result_audit(
     path: &Path,
     call: &Call,
     status: &str,
+    approval: &str,
 ) -> Result<(), &'static str> {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -544,6 +545,7 @@ pub(crate) fn append_result_audit(
         "tool": call.kind().name(),
         "target": audit_clamp(target_of(call)),
         "status": status,
+        "approval": approval,
     });
     let mut line = record.to_string();
     line.push('\n');
@@ -556,7 +558,7 @@ pub struct DenialTracker {
 }
 
 impl DenialTracker {
-    fn key(call: &Call) -> (Kind, String) {
+    pub(crate) fn key(call: &Call) -> (Kind, String) {
         let target = match &call.input {
             ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) => s.clone(),
             ToolInput::Edit(e) => e.file_path.clone(),
@@ -863,6 +865,7 @@ pub fn registry(
         read_first: false,
         policy: Policy::new(rules).with_target_rules(rule_file.target_rules),
         denials: DenialTracker::default(),
+        pending_approval: Default::default(),
     })
 }
 

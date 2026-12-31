@@ -232,12 +232,14 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[1]['tool'], 'Read')
         self.assertEqual(records[1]['target'], 'secret.txt')
         self.assertEqual(records[1]['status'], 'denied')
+        self.assertEqual(records[1]['approval'], 'none')
         self.assertEqual(records[2]['target'], 'ok.txt')
         self.assertEqual(records[2]['decision'], 'allow')
         self.assertEqual(records[2]['rule_source'], 'base')
         self.assertIsNone(records[2]['rule_match'])
         self.assertEqual(records[3]['target'], 'ok.txt')
         self.assertEqual(records[3]['status'], 'ok')
+        self.assertEqual(records[3]['approval'], 'auto')
         self.assertNotIn('content', records[3])
 
         self.server.requests.clear()
@@ -254,6 +256,29 @@ class Rules(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertFalse(self.server.requests)
+
+    def test_rules_audit_records_confirm_approval(self):
+        rules = self.rules([
+            {'tool': 'Shell', 'match': 'echo ask*', 'decision': 'ask'},
+        ])
+        audit = self.dir / 'ask-audit.jsonl'
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo ask')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--allow-shell',
+            '--rules', rules, '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        self.assertEqual(records[0]['decision'], 'ask')
+        self.assertEqual(records[0]['rule_source'], 'cli')
+        self.assertEqual(records[0]['rule_match'], 'echo ask*')
+        self.assertEqual(records[1]['status'], 'declined')
+        self.assertEqual(records[1]['approval'], 'confirm')
+        self.assertEqual(self.tool_results(self.server.requests[-1]), ['Declined'])
 
     def test_rules_audit_rotation_and_lock_sidecar(self):
         (self.root / 'ok.txt').write_text('hello', encoding='utf-8')

@@ -5,7 +5,9 @@ use crate::{
     search, shell,
 };
 use rcc::{Call, Kind, Outcome, ToolInput};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Model arguments have already passed the same parser on both transports.
@@ -225,6 +227,7 @@ pub struct Registry {
     pub read_first: bool,
     pub policy: Policy,
     pub denials: DenialTracker,
+    pub pending_approval: Mutex<HashMap<(Kind, String), VecDeque<&'static str>>>,
 }
 impl Registry {
     pub fn decision(&self, kind: Kind) -> Decision {
@@ -271,9 +274,35 @@ impl Registry {
         if decision == Decision::Deny {
             return Err(Outcome::Failed("Tool denied".into()));
         }
+        let method = if decision == Decision::Allow {
+            "auto"
+        } else {
+            "confirm"
+        };
+        if let Ok(mut pending) = self.pending_approval.lock() {
+            pending
+                .entry(DenialTracker::key(call))
+                .or_default()
+                .push_back(method);
+        }
         Ok(())
     }
+    fn take_approval(&mut self, call: &Call) -> &'static str {
+        let key = DenialTracker::key(call);
+        let Ok(mut pending) = self.pending_approval.lock() else {
+            return "none";
+        };
+        let Some(queue) = pending.get_mut(&key) else {
+            return "none";
+        };
+        let method = queue.pop_front().unwrap_or("none");
+        if queue.is_empty() {
+            pending.remove(&key);
+        }
+        method
+    }
     pub fn finish(&mut self, call: &Call, outcome: &Outcome) {
+        let approval = self.take_approval(call);
         let status = match outcome {
             Outcome::Content(_) => "ok",
             Outcome::Failed(msg)
@@ -290,7 +319,7 @@ impl Registry {
             Outcome::BudgetExhausted => "budget_exhausted",
         };
         if let Some(path) = &self.audit
-            && crate::permissions::append_result_audit(path, call, status).is_err()
+            && crate::permissions::append_result_audit(path, call, status, approval).is_err()
         {
             eprintln!("Permission audit result failed");
         }
@@ -491,6 +520,7 @@ impl Registry {
             read_first: false,
             policy: Policy::new(rules).with_target_rules(target_rules),
             denials: DenialTracker::default(),
+            pending_approval: Default::default(),
         }
     }
     pub fn prepare_mcp(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
