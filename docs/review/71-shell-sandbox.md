@@ -54,14 +54,14 @@
 | 覆盖率 | `coverage.py`：**8598/9301 = 92.44%**（门槛 85% 通过）；`sandbox.rs` 89.25%、`shell.rs` 94.68%、`permissions.rs` 96.56% |
 | 版本与 Release | `Cargo.toml`/`Cargo.lock`/`rcc --version` = `0.3.28`；`rcc.exe` **10,706,944 字节（10.21 MB）**（`0.3.27` 10,777,600，减少 70,656 字节） |
 | 文档同步 | 新增 `docs/69-shell-sandbox.md`；同步 README、README.en、OPEN-ITEMS、路线图、验收、实施计划、源码导读、文档索引、review 索引与 docs/22 |
-| GitHub Actions | 待推送后回填（Ubuntu Landlock + macOS 拒绝路径） |
+| GitHub Actions | run [52951545988](https://github.com/qixianchuan/r-claude-code/actions/runs/52951545988)（head `9e25beff`）成功：Ubuntu `verify` 与 macOS `verify` 均通过；Ubuntu Landlock 单测 `sandbox_landlock_blocks_writes_outside_root` 与 Python 写隔离通过，覆盖率 **8586/9295 = 92.37%**；macOS `sandbox_is_unsupported_elsewhere` 与 `--sandbox` 拒绝路径通过。首轮 run `52950181643` 因非 Windows clippy（`MEMORY_LIMIT_BYTES`/`ACTIVE_PROCESS_LIMIT`/`Error::Failed` 未使用、Linux `open` 签名）失败，修复后重跑通过 |
 
 ### 结论
 
-本地 Windows 与既有回归无阻塞；Linux Landlock 与 macOS 拒绝路径以 GitHub Actions 实际结果为准，推送后若失败则修复并重跑。SH-01 仍为部分落地：Windows AppContainer/文件写隔离、Linux seccomp/网络限制、macOS 沙箱、后台/流式/组合文件授权等保留在 OPEN-ITEMS。
+本地 Windows 与既有回归无阻塞；Linux Landlock 与 macOS 拒绝路径已由 GitHub Actions run `52951545988` 双平台通过（Ubuntu 覆盖率 8586/9295 = 92.37%）。首轮 run `52950181643` 暴露的跨平台 clippy 问题已用 `9e25beff` 修复，详见上表。SH-01 仍为部分落地：Windows AppContainer/文件写隔离、Linux seccomp/网络限制、macOS 沙箱、后台/流式/组合文件授权等保留在 OPEN-ITEMS。
 
 ### 实测输出
 
 - 本地 `verify.py`：Rust 110 单测 + 11 离线集成；Python Debug/Release 各 `Ran 224 tests ... OK`；`rcc --version` = `rcc 0.3.28`；`Length 10706944`。
 - 本地 `coverage.py`：`Coverage gate passed: 8598/9301 lines; required 85.0%`；TOTAL 行覆盖 92.44%。
-- GitHub Actions：待回填。
+- GitHub Actions：run `52951545988`（`9e25beff`）Ubuntu/macOS 双平台成功；Ubuntu LLVM 行覆盖 `8586/9295 = 92.37%`；Rust 110 + 11、Python 224 全部通过；Linux Landlock 与 macOS unsupported 测试均通过。

@@ -56,7 +56,7 @@
 - Rust 单测新增 2 项：`sandbox_job_object_runs_and_reports`（Windows）、`sandbox_flag_requires_shell_and_platform_support`；Linux 专有 `sandbox_landlock_blocks_writes_outside_root`、macOS 专有 `sandbox_is_unsupported_elsewhere` 按 `cfg` 在对应平台运行。Rust 单测 **110**，离线集成 **11**，Rust 合计 **121**（`0.3.27` 为 108 + 11 = 119）。
 - Python `tests/shell.py` 新增 4 项（共 **13**）：`--sandbox` 缺 `--allow-shell`/与文件模式互斥；Windows 审批预览与执行（`sandbox: job-object`）、Linux 写隔离（`sandbox: landlock`，root 外写入 `outside=blocked`）、macOS 拒绝；Windows Job 内存上限（640 MiB 分配触发 `MemoryError`/`exit_code: 1`）；沙箱超时杀进程树。Python 全量 **224**，总测试 **345**。
 - 本地 Windows（`0.3.28`）：`verify.py` 通过（Debug/Release 各 `Ran 224 tests ... OK`）；`coverage.py` 通过，LLVM 行覆盖 **8598/9301 = 92.44%**（`sandbox.rs` 89.25%、`shell.rs` 94.68%、`permissions.rs` 96.56%）；Release `rcc.exe` **10,706,944 字节（10.21 MB）**，`rcc --version` = `rcc 0.3.28`。
-- Linux/macOS：由 GitHub Actions `ubuntu-latest` / `macos-latest` 运行 `verify.py` 验证；Linux 额外跑覆盖率。CI 结果回填在 [71 · 复核](review/71-shell-sandbox.md)。
+- Linux/macOS：由 GitHub Actions run `52951545988`（`ubuntu-latest` / `macos-latest`）验证通过；Ubuntu LLVM 行覆盖 **8586/9295 = 92.37%**，macOS 拒绝路径通过。详见 [71 · 复核](review/71-shell-sandbox.md)。
 
 ## 边界（仍属 SH-01 后续）
 

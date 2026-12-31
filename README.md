@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.28` · 345 项测试（Rust 110 单测 + 11 离线集成 + 224 Python）· LLVM 行覆盖 92.44%（8598/9301）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8；Moonshot 余额 0，Anthropic 真实 `R2` 返回 HTTP 429；0.3.26 探测 HyperAI 新 key 的 OpenAI 端点可用，但 `/v1/messages` 返回 403）。
+> **项目状态**：`0.3.28` · 345 项测试（Rust 110 单测 + 11 离线集成 + 224 Python）· LLVM 行覆盖 92.44%（8598/9301）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.28` run `52951545988`，Ubuntu 覆盖率 8586/9295 = 92.37%）· 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8；Moonshot 余额 0，Anthropic 真实 `R2` 返回 HTTP 429；0.3.26 探测 HyperAI 新 key 的 OpenAI 端点可用，但 `/v1/messages` 返回 403）。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
