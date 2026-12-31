@@ -41,7 +41,7 @@
 
 ## 3. 传输与进程生命周期
 
-- `mcp/mod.rs` 新增 `spawn_stdio`：`tokio::process::Command` 以 `stdin/stdout` 管道、`stderr=null`、`kill_on_drop(true)` 启动子进程；通过 `rmcp` `serve_with_lifecycle((stdout, stdin), lifecycle)` 建立客户端；`cwd` 可选。
+- `mcp/mod.rs` 新增 `spawn_stdio`：`tokio::process::Command` 以 `stdin/stdout/stderr` 管道、`kill_on_drop(true)` 启动子进程；`0.3.12` 起 stderr 由后台任务持续 drain 并保留 2 KiB 尾部，仅协议/调用失败时输出净化后的 ≤512 字符 `MCP stderr:` 诊断（见 [53](53-mcp-stderr.md)）；通过 `rmcp` `serve_with_lifecycle((stdout, stdin), lifecycle)` 建立客户端；`cwd` 可选。
 - 连接、`tools/list`、`tools/call`、`close` 每一步都受 `timeout_ms` 与 Ctrl+C 选择约束；`perform_stdio` / `list_stdio` / `call_stdio` 结束时等待子进程 200 ms 退出，仍在运行则 `kill_child`（Windows 使用 `taskkill /PID <pid> /T /F` 再 `child.kill/await`）。
 - 每次操作独立启动一个子进程（Agent 启动注册时列工具一次，每次调用再次启动），不维护跨请求常驻连接；大幅简化生命周期与清理，代价是每次调用的进程启动开销（MCP-02）。
 - 取消 / 超时：`call_tool` 使用 rmcp 的 cancel-on-drop 机制，超时或 Ctrl+C（`-p`/非交互）或 ESC（增强终端）丢弃 future 时向服务器发送 `notifications/cancelled`；随后等待 50 ms 让通知刷出，再关闭客户端并清理子进程。握手/列表阶段只监听 Ctrl+C 与 timeout（ESC 仅调用阶段），属于 MCP-02 记录的边界。
@@ -53,7 +53,7 @@
 - **单调用与预算**：MCP 调用必须单独提交（与内置工具或其它 MCP 混批全部返回 `Submit MCP call alone`）；`Kind::Mcp` 归入 `side_effecting`，在第 8 轮预算耗尽时整批记为 `BudgetExhausted`，不进入审批/子进程调用。
 - **审批**：`Registry::prepare_mcp` 先校验 `mcp.has_tool(name)`，打印 `MCP <full_name>` 与 `args <可见化参数前缀；超过 512 字符截断并标字节数>`，再调用 `approval::confirm("mcp:<name>:<arguments>")` 要求当次六位码；拒绝返回 `Outcome::Failed("Declined")`，不计入已执行工具、不发送 `tools/call`，并进入既有连续拒绝计数（同工具同参数连续 3 次拒绝后第 4 次直接 `Tool denied: repeated ...`）。
 - **执行与结果**：`Registry` 持有 `Bridge`；main 的 execute 闭包识别 `Kind::Mcp`，调用 `Bridge::call(runtime, name, arguments, live, stop)` → `call_stdio`。成功结果按内容块转为文本（非文本块 JSON 序列化）拼接后 `truncate_result` 截到 ≤16 KiB（UTF-8 边界，超出追加 `\n[mcp result truncated to 16 KiB]`，总长 16384 字节）；`isError=true` 转为 `Outcome::Failed(<截断后的文本>)`；超时 → `Outcome::Failed("MCP request timed out")`；取消 → `Outcome::Cancelled`；协议/工具错误 → `Outcome::Failed("MCP tool failed")` 等。工具错误同样受 16 KiB 预算。
-- **安全边界**：`--mcp-config` 是显式信任入口，配置中的 `command` 会以当前用户权限启动子进程（无沙箱）；仅 stdio 配置允许；子进程 `stderr` 丢弃；每次 `tools/call` 都需逐次审批；Hooks matcher 可用 `Mcp` 分类（`hook_input` 为全名 + 参数），Pre/Post 围绕外层调用运行；`Subagent` 子注册表 `mcp` 为空（禁止子代理使用/注册 MCP）；`--mcp-config` 不持久化，`chat` 的 `/clear`、成功 `/model` 切换、`/resume` 清空 `Scope` 时撤销；`--resume` 不能与 `--mcp-config` 同用。
+- **安全边界**：`--mcp-config` 是显式信任入口，配置中的 `command` 会以当前用户权限启动子进程（无沙箱）；仅 stdio 配置允许；子进程 `stderr` 后台采集 2 KiB 尾部，仅失败时打印净化摘要（见 [53](53-mcp-stderr.md)）；每次 `tools/call` 都需逐次审批；Hooks matcher 可用 `Mcp` 分类（`hook_input` 为全名 + 参数），Pre/Post 围绕外层调用运行；`Subagent` 子注册表 `mcp` 为空（禁止子代理使用/注册 MCP）；`--mcp-config` 不持久化，`chat` 的 `/clear`、成功 `/model` 切换、`/resume` 清空 `Scope` 时撤销；`--resume` 不能与 `--mcp-config` 同用。
 - **参数与别名**：`chat` / `-p` 均接受 `--mcp-config FILE`；重复传该参数返回 usage 错误；无效配置/失败启动在首轮 ask 前报错退出（exit 2）。
 
 ## 5. CLI stdio
@@ -88,4 +88,4 @@
 
 ## 8. 边界（转 MCP-02）
 
-HTTP/SSE 传输；跨请求持久连接/连接池与启动复用；resources / prompts / sampling / tasks 扩展；OAuth / 鉴权与 HTTP 头；MCP 子进程 stderr 日志采集；握手/列表阶段的 ESC 取消（当前只监听 Ctrl+C + timeout）；超大响应在截断前的整包解析内存；Unix/macOS 未实测（归 REL-01）；子代理内不开放 MCP；以及多服务器工具命名冲突（由 unique server name + empty check 防止）。
+HTTP/SSE 传输；跨请求持久连接/连接池与启动复用；resources / prompts / sampling / tasks 扩展；OAuth / 鉴权与 HTTP 头；握手/列表阶段的 ESC 取消（当前只监听 Ctrl+C + timeout）；超大响应在截断前的整包解析内存；Unix/macOS 未实测（归 REL-01）；子代理内不开放 MCP；以及多服务器工具命名冲突（由 unique server name + empty check 防止）。`0.3.12` 已补上子进程 stderr 有界采集（2 KiB 尾部、失败时净化摘要），其余见 [MCP-02](OPEN-ITEMS.md)。

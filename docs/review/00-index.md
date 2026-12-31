@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## MCP stdio stderr 有界采集 · 0.3.12
+
+基线 `41a8b3e`（`0.3.11`）。MCP-02 第一批：`spawn_stdio` 把子进程 stderr 从 `Stdio::null()` 改为 `Stdio::piped()`，后台任务持续异步 drain 并用 `VecDeque<u8>` 保留最多 2 KiB 尾部；子进程收尾后最多等 300 ms 收集（超时 abort）。仅 `Error::Protocol`（`list_stdio`/`perform_stdio`）与 `CallFailure::Failed`（`call_stdio`）且 stderr 非空时，向 stderr 输出净化后的 `MCP stderr: <摘要>`（UTF-8 lossy、控制/空白折叠、尾部 ≤512 字符）；成功/超时/取消/拒绝路径不输出，退出码/错误枚举/工具语义不变。
+
+| 专题 | 结论 |
+|---|---|
+|[55 MCP stdio stderr 有界采集复核](55-mcp-stderr-capture.md)|Rust 119（108 单测 + 11 离线集成）+ Python 213（+1，mcp_stdio 10）= 332 测试通过，LLVM 行覆盖 92.62%（8196/8849）；`fail_stdio` 写 5000 个 x + 尾标后退出，`status` 退出码 3、stderr 含 `MCP stderr:` 与尾标且不含 `x*600`；`noisy` 正常 `list` stdout 含 `demo.echo` 且 stderr 不含 `MCP stderr`/warning；既有 9 项 mcp_stdio 测试全部回归通过；尾缓冲覆盖、300 ms 收集超时与敏感信息列为非阻塞观察|
+
 ## 会话清理 · 0.3.11
 
 基线 `2b348f3`（`0.3.10`）。STORE-02 第二批：新增 `/sessions prune KEEP`（0..=100000），对 `session::list()` 返回的当前目录有效会话按最近优先保留 KEEP 个，当前会话始终保护；待删会话先 `Log::lock`（`try_lock`），拿到锁才删除 `{id}.jsonl`，锁忙跳过并计入 `skipped busy`；不删 `.lock`、检查点、其它目录或损坏会话。输出 `Removed N sessions (kept K, skipped S busy)`。
