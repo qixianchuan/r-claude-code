@@ -49,8 +49,8 @@
 
 ## 已知边界（PERM-03 残留）
 
-- `status=ok` 不区分规则 allow 跳过确认与用户输入六位码；`declined` 不区分具体审批通道；`failed` 不记录错误原因/消息。
+- `status=ok` 不区分规则 allow 跳过确认与用户输入六位码（`0.3.21` 起由结果记录 `approval` 字段区分 `auto`/`confirm`/`none`，见 [62](62-approval-audit.md)）；`declined` 不区分具体审批通道；`failed` 不记录错误原因/消息。
 - 每次调用最多两条审计记录；并行 `read_batch` 按槽位顺序写（测试观察到 precheck/result 交错），不保证全局时间序；`time_ms` 为写入时刻。
 - 结果记录写失败只告警、可能丢失（不轮转/无跨进程锁仍为剩余项）；预检写失败仍 fail-closed。
 - 预检 JSON 增加 `phase` 字段并追加结果行，严格固定字段集/行数的外部消费者需适配（`0.3.17` 预检又新增 `rule_source`/`rule_match`，见 [58](58-rule-source-audit.md)）。
-- PERM-03 其余项（隐式项目规则自动发现、`allow-always` 交互记忆、跨会话信任持久化、Read deny 扩展 Glob/Grep、Shell 语法解析、Mcp 参数匹配、规则文件每条问题重读）仍未实现（规则命中来源标签已由 `0.3.17` 落地，审计侧车锁与单备份轮转已由 `0.3.20` 落地，见 [61](61-audit-rotation.md)）。
+- PERM-03 其余项（隐式项目规则自动发现、`allow-always` 交互记忆、跨会话信任持久化、Read deny 扩展 Glob/Grep、Shell 语法解析、Mcp 参数匹配、规则文件每条问题重读）仍未实现（规则命中来源标签已由 `0.3.17` 落地，审计侧车锁与单备份轮转已由 `0.3.20` 落地，见 [61](61-audit-rotation.md)，审批方式细分已由 `0.3.21` 落地，见 [62](62-approval-audit.md)）。

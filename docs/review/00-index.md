@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 审批方式细分 · 0.3.21
+
+基线 `f0ac11ab`（`0.3.20`）。PERM-03 第五批：结果审计记录新增 `approval` 字段（`auto` / `confirm` / `none`）。`Registry.pending_approval` 按 `(Kind,target)` FIFO 记录 precheck 通过后的方式，`finish` 消费；`auto` 不细分 base 与规则 allow，`confirm` 是否批准看 `status`。
+
+| 专题 | 结论 |
+|---|---|
+|[64 审计结果记录审批方式细分复核](64-approval-audit.md)|Rust 119（108 单测 + 11 离线集成）+ Python 219（rules 12）= 338 测试通过（Debug/Release），LLVM 行覆盖 92.54%（8372/9047）；既有审计回环断言 denied=`none` / ok=`auto`，新增 Shell `ask` 非 TTY EOF 拒绝测试断言 `decision=ask`/`status=declined`/`approval=confirm`；无新依赖；`auto` 不细分来源、`confirm` 不代表批准、无 precheck 路径为 `none` 列为边界|
+
 ## 审计轮转/锁 · 0.3.20
 
 基线 `50ef1897`（`0.3.19`）。PERM-03 第四批：审计追加对 `<FILE>.lock` 独占加锁；`RCC_AUDIT_ROTATE_BYTES`（`1024..=1073741824`，`0`/缺省关闭）开启时追加前按大小把 `<FILE>` 轮转到 `<FILE>.1`（单备份）；预检写失败仍 fail-closed，结果写失败仅告警。
