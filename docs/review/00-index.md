@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Hook payload 截断标记 · 0.3.24
+
+基线 `d648beba`（`0.3.23`）。HOOK-02 第三批：`clamp` 在超限时追加 `…[truncated]`（12 字符），保留前 `max_chars - 12` 字符，总字符数仍为 env 1024 / stdin 3800；未超限或恰好等于上限不加标记；JSON 结构、16 KiB 字节上限与 hook 协议不变。
+
+| 专题 | 结论 |
+|---|---|
+|[67 Hook payload 截断标记复核](67-hooks-truncation-marker.md)|Rust 119（108 单测 + 11 离线集成）+ Python 219 = 338 测试通过（Debug/Release），LLVM 行覆盖 92.56%（8418/9095）；Rust 单测断言 env 1024 带后缀、stdin 2000 字符完整、5000 emoji stdin ≤3800 带后缀且 ≤16 KiB；无新依赖；截断保留内容少 12 字符、NUL 过滤语义差异与后缀可被仿冒列为边界|
+
 ## MCP stderr 超时/取消 · 0.3.23
 
 基线 `8f18858a`（`0.3.22`）。MCP-02 第三批：`MCP stderr:` 诊断输出条件扩展 `Timeout`/`Cancelled`——list/perform 接受 `Error::{Protocol,Timeout,Cancelled}`，call 接受 `CallFailure::{Failed,Timeout,Cancelled}`；`Declined`/成功/用法错误仍不打印；捕获（前 1 KiB + 后 1 KiB）与 ≤512 字符净化、错误语义不变。

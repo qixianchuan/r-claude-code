@@ -1,5 +1,7 @@
 # 32 · Hooks v0.2：stdin 事件 JSON 与单 hook 超时
 
+> 后续变更（`0.3.24`）：超限截断时追加 `…[truncated]` 标记（env 1024 / stdin 3800 总字符数不变），见 [65 · Hook payload 截断标记](65-hooks-truncation-marker.md)。
+
 日期：2026-12-30 · 版本：`0.2.11` · 平台：Windows x86_64 MSVC（实测）
 
 > 后续变更：`0.2.15` 为 `PreToolUse` 增加 `updated_input` 输入改写，见 [36 · Hooks v0.3](36-hook-input-rewrite.md)；本文保留 `0.2.11` 事件通道/超时快照。
@@ -58,6 +60,6 @@
 ## 已知边界（转 HOOK-02）
 
 - 仍不支持修改工具输入、异步 hooks、自定义总时长上限、额外事件（如会话开始/结束）或 UI 开关。
-- stdin JSON 字段最多 3800 字符（整体 ≤16 KiB）；更长的 prompt/命令/结果会被截断且不附截断标记；环境变量 `RCC_HOOK_PAYLOAD` 仍为 1024 字符兼容口径。
+- stdin JSON 字段最多 3800 字符（整体 ≤16 KiB）；更长的 prompt/命令/结果会被截断并追加 `…[truncated]` 标记（`0.3.24` 起），环境变量 `RCC_HOOK_PAYLOAD` 仍为 1024 字符兼容口径（截断同样带标记）。
 - `PreToolUse` 同步执行，Ctrl+C 需等当前 hook 批次结束或单 hook 超时（最长 30 s）；`Pre` 失败关闭仍会跳过同批只读调用；Post 失败仅告警。
 - 每个 hook 单独计时，没有总时长预算；Unix 分支未实测（REL-01）。
