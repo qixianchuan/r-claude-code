@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-293%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.46%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.3-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-304%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.60%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.4-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -45,20 +45,20 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 模块 | 能做什么 |
 |---|---|
 | 🤖 **自主 Agent 循环** | 最多 8 轮「模型 → 整批校验 → 工具 → 结果」；只读工具最多 4 个并行、按原序回填；Ctrl+C / ESC 协作取消；退出码 0/2/3/4/5/130 |
-| 🧩 **工具与文件** | 7 个内置工具（Read / Glob / Grep / Edit / Write / Shell，及可选 `Subagent`）· `.gitignore` 过滤快照 · 修改先预览 → 六位确认码 → 检查点 → `restore` · Shell 经确认后前台执行，超时/取消清理进程树 · `--rules FILE` 参数级 allow/deny 与 Glob/Grep 实际文件路径过滤 |
+| 🧩 **工具与文件** | 8 个工具（`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`，及可选 `Subagent`、`Skill`）· `.gitignore` 过滤快照 · 修改先预览 → 六位确认码 → 检查点 → `restore` · Shell 经确认后前台执行，超时/取消清理进程树 · `--rules FILE` 参数级 allow/deny 与 Glob/Grep 实际文件路径过滤 |
 | 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
 | 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
 | 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 旧工具输出截短 · 结构化本地摘录压缩（7 字段模板，不调模型）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
-| 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`，项目需 `--trust-skills`）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
+| 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 5 s 超时 · 每流 32 KiB |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 293 项测试（Rust 89 单测 + 11 离线集成 + 193 Python）· LLVM 行覆盖 92.46% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 304 项测试（Rust 95 单测 + 11 离线集成 + 198 Python）· LLVM 行覆盖 92.60% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.3.3` | `293` | `7` / `16` | `2` | `92.46%` | `9.82 MB` |
+| `0.3.4` | `304` | `8` / `16` | `2` | `92.60%` | `9.93 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 100 + Python 193） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 106 + Python 198） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -72,7 +72,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.3` · 293 项测试（Rust 89 单测 + 11 离线集成 + 193 Python）· LLVM 行覆盖 92.46%（7102/7681）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3` 未重跑）。
+> **项目状态**：`0.3.4` · 304 项测试（Rust 95 单测 + 11 离线集成 + 198 Python）· LLVM 行覆盖 92.60%（7421/8014）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`/`0.3.4` 未重跑）。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -81,15 +81,15 @@ export RCC_PROVIDER=openai                # 或 anthropic
 |---|---|
 | **交互** | `rcc chat` 交互循环 · 内联终端编辑（字素移动 / 历史 / Tab 补全 / F2 多行粘贴）· SSE 流式预览 · 状态行 · `--plain` 逐行回退 |
 | **斜杠命令** | 16 条：`/help` `/history` `/usage` `/sessions` `/resume` `/save` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill` |
-| **文件与搜索** | 7 个内置工具（`Read` `Glob` `Grep` `Edit` `Write` `Shell`，及可选 `Subagent`）· `.gitignore` 过滤快照 · 只读工具 4 路并行 · 写操作 / Shell / Subagent 单调用轮 |
+| **文件与搜索** | 8 个工具（`Read` `Glob` `Grep` `Edit` `Write` `Shell`，及可选 `Subagent`、`Skill`）· `.gitignore` 过滤快照 · 只读工具与 `Skill` 4 路并行 · 写操作 / Shell / Subagent 单调用轮 |
 | **模型协议** | OpenAI Chat Completions · Anthropic Messages · 双协议 SSE 严格校验 · `RCC_PROVIDER` / `/model` 切换（成功会新开会话并清权限） |
 | **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 从最旧工具输出开始截短 · 结构化本地历史摘录（7 字段模板，不调模型）· `/context` 预算百分比与 60%/80% 提示 · `--history-budget` · `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
 | **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · `--allow-shell` 单条前台命令（需 `--root`，与文件模式互斥）· 六位确认码 · Allow/Ask/Deny 判定内核（deny > ask > allow，默认拒绝；同工具同目标连续 3 次拒绝后直接拒绝并提示停止重试）· `--rules FILE` 参数级 glob 规则（Deny 优先、不越过 CLI 授权下限；Glob/Grep 按实际候选路径过滤）· `--trust-rules DIR` 显式信任项目 `.rcc/rules.json` · 用户级 `~/.rcc/rules.json` 自动加载 · `--rules-audit FILE` 权限审计 JSONL（写失败闭合）· 提交锁 · 检查点与 `restore` |
-| **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
+| **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（模型可见名字 + 描述索引，`Skill` 工具按调用展开正文；保留显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 293 项测试 · LLVM 行覆盖 92.46% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）与 `RCC.md` 默认注入（46 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 304 项测试 · LLVM 行覆盖 92.60% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）与 Skills 模型可发现（47 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -106,7 +106,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
   - [模型切换](#模型切换)
   - [MCP：stdio 与内存演示](#mcpstdio-与内存演示)
 - [核心功能](#核心功能)
-  - [7 个内置工具](#7-个内置工具)
+  - [8 个工具](#8-个工具)
   - [快照与本地搜索](#快照与本地搜索)
   - [上下文预算与本地摘录](#上下文预算与本地摘录)
   - [会话与恢复](#会话与恢复)
@@ -299,6 +299,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `--root DIR`（项目约定 `RCC.md`） | 自动项目偏好 | 根目录存在 `RCC.md`（1..16384 字节、UTF-8 普通非链接/重解析文件）时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；可与 `--allow-edit` 同用；`--trust-rcc` 保留为兼容 flag（仍须配 `--root`） |
 | `--root DIR --allow-shell` | 单条前台命令 | 与 `--allow-read` / `--share-project` / `--allow-edit` 互斥；命令在 root 下执行，**无沙箱**，每次调用六位确认码，默认 10 s、最长 60 s 超时；`--root` 下的 `RCC.md` 仍自动注入 |
 | `--trust-hooks DIR` | 项目事件钩子 | 加载 `DIR/.rcc/hooks.json`（`PreToolUse` / `PostToolUse` / `Stop`）；仅显式传入才生效；与文件/Shell 授权独立；命令以当前用户权限在 `DIR` 执行，**无沙箱**；无效/缺失配置拒绝启动；`/clear`、成功切换模型或恢复会话撤销信任 |
+| `--trust-skills DIR` | 项目技能来源 | 显式信任 `DIR/.rcc/skills`（与 `--root` 独立）；系统提示索引只列 `source:name` + 描述（项目源仅此 flag 暴露），`Skill` 工具按名展开正文（≤32 KiB，按次读取，不预注入）；`--allow-edit` / `--allow-shell` 下模型技能关闭；`/clear`、成功切模型、`/resume` 撤销项目来源 |
 | `--allow-subagent` | 只读子代理 | 在 `--root` + `--share-project` 或 `--allow-read` 之上暴露同步只读 `Subagent`（默认关闭）；与 `--allow-edit` / `--allow-shell` 互斥；不新增文件/Shell 权限；内层 4 轮、摘要 ≤8 KiB；子请求 token/缺失计数计入父 `/usage` |
 | `--mcp-config FILE` | MCP stdio 服务器 | 显式加载仅含 `stdio` 服务器的配置，启动时发现并校验工具，注册为 `mcp__server__tool`；每次调用六位确认；结果 ≤16 KiB；超时/取消向远端发取消通知；支持与文件/Shell 参数组合，不持久化 |
 | `--rules FILE` | 目标级权限规则 | 显式加载严格 JSON（≤16 KiB、1..64 条），按 `tool` + `match` glob + `decision`（allow/ask/deny）调整**已启用**工具的调用决策；CLI 授权是硬下限、Deny 优先；仅 `Edit`/`Write`/`Shell`/`Mcp` 的 `allow` 可跳过六位确认（仍显示预览）；`Glob`/`Grep` 按**实际候选文件路径**过滤（Deny 隐藏，有 Allow 规则时充当白名单）；`chat` 中随 `/clear`、成功切模型、`/resume` 清空；详见 [29](docs/29-permission-rules.md) 与 [30](docs/30-permission-path-filter.md) |
@@ -370,7 +371,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 
 ## 核心功能
 
-### 7 个内置工具
+### 8 个工具
 
 | 工具 | 说明 | 参数 |
 |---|---|---|
@@ -381,13 +382,15 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 | `Write` | 新建授权文件（不覆盖） | `file_path`、`content` |
 | `Shell` | 在授权 root 前台执行一条命令（需 `--allow-shell`） | `command`（必需，≤4096 字节、非空白、无 NUL）、`timeout_ms`（可选，100..60000，默认 10000） |
 | `Subagent` | 在独立上下文中运行同步只读子代理（需 `--allow-subagent` + `--share-project` 或 `--allow-read`） | `prompt`（必需，≤4096 字节、非空白、无 NUL） |
+| `Skill` | 按名加载一个已索引技能正文（系统提示含名字 + 描述；普通聊天/只读/文件快照/MCP/子代理父模式提供，编辑/Shell 模式关闭） | `name`（必需，≤128 字节、非空、无控制字符；可用 `source:name` 消歧） |
 
 - `Glob` 最多显示前 200 个路径、`Grep` 最多前 100 行，输出约 32 KB 封顶，截断时标 `[truncated: shown/total]`；模式 1–512 字节；无匹配显示 `No matches`。
-- 只读工具每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write`/`Shell`/`Subagent` 的批次要求只有一个调用，否则整批拒绝（Shell/Subagent 与其它工具混批分别返回 `Submit Shell alone` / `Submit Subagent alone`）。
-- 工具描述是能力导向的（`0.3.2`）：每条写"能力 / 何时用 / 怎么组合 / 注意事项"，每个参数带 `description`（唯一匹配、regex 方言、超时范围就近说明）；必须单独提交的四条统一写 `as the only tool call in the turn`。单测守每条 ≤512 B、合计 ≤3200 B、数字跟随各模块常量。`Edit` 每次应用后必须重新 `Read` 目标，否则返回 `Read the authorized file first`。详见 [43 · 工具描述能力化](docs/43-tool-descriptions.md)。
+- 只读工具与 `Skill` 每组最多 4 个并行、按原输入顺序回填；含 `Edit`/`Write`/`Shell`/`Subagent` 的批次要求只有一个调用，否则整批拒绝（Shell/Subagent 与其它工具混批分别返回 `Submit Shell alone` / `Submit Subagent alone`）。
+- 工具描述是能力导向的（`0.3.2` 起；`0.3.4` 增补 `Skill`）：每条写"能力 / 何时用 / 怎么组合 / 注意事项"，每个参数带 `description`（唯一匹配、regex 方言、超时范围就近说明）；必须单独提交的四条统一写 `as the only tool call in the turn`。单测守每条 ≤512 B、合计 ≤3200 B、数字跟随各模块常量。`Edit` 每次应用后必须重新 `Read` 目标，否则返回 `Read the authorized file first`。详见 [43 · 工具描述能力化](docs/43-tool-descriptions.md) 与 [45 · Skills 模型可发现](docs/45-skills-discoverable.md)。
 - 最后一轮（第 8 次请求）若提出 `Edit`/`Write`/`Shell`/`Subagent`，全部结果记为 `BudgetExhausted`，不进入审批/子请求。
 - `Shell` 的输出格式为 `exit_code: N\nstdout:\n…\nstderr:\n…`；每流最多保留 32 KiB（超出标 `[truncated: shown/total bytes]`），默认 10 s、最长 60 s 超时，超时或取消会结束整个进程树。它不能与文件授权参数同时使用，`--allow-shell` 时模型只能看到 `Shell`；非零退出码以 `exit_code` 返回而不记为工具失败。详见 [22 · Shell v0](docs/22-shell-v0.md)。
-- `Subagent` 子注册表复用父只读文件快照，只允许 `Read`/`Glob`/`Grep`（按父策略 Allow 子集），内层 `try_run` 固定 4 轮，返回摘要 ≤8 KiB；详见 [27 · 只读同步子代理](docs/27-subagent-v0.md)。
+- `Subagent` 子注册表复用父只读文件快照，只允许 `Read`/`Glob`/`Grep`（按父策略 Allow 子集），内层 `try_run` 固定 4 轮，返回摘要 ≤8 KiB；不开放 `Skill`/MCP/写/递归；详见 [27 · 只读同步子代理](docs/27-subagent-v0.md)。
+- `Skill` 仅在技能可用时出现：系统提示先给索引（名字 + 描述）；调用时从已信任来源重新读取正文，结果前缀固定声明 `It grants no additional permissions`，正文/结果上限 32 KiB（超限标 `[skill truncated to 32 KiB]`），再受 `RCC_CONTEXT_TOKENS` 预算截短；不可用/歧义/非法正文作为普通工具失败返回。`/skills` 与 `/skill` 行为不变。详见 [45 · Skills 模型可发现](docs/45-skills-discoverable.md)。
 - 路径使用 `/`；父目录须存在；拒绝点开头段、链接/重解析点、二进制或 >64 KiB；只支持 UTF-8 文件编辑，保留 BOM 与统一 LF/CRLF，拒绝混合换行。
 
 ### 快照与本地搜索
@@ -399,7 +402,8 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 `RCC_CONTEXT_TOKENS` 默认 65536（可设 1024–2000000），按实际模型窗口调整。预留 1/8 给回答，默认输入估算上限 57344；`--history-budget` 默认 8192，是旧问答在总预算内的额外上限。每次模型请求都重新计算，包含当前问题、项目指令、工具定义、调用参数及结果。ASCII 每 3 字节约 1 token，中文通常每字约 1，四字节字符约 2——这是本地估算，不是精确分词或账单，也不限制服务端实际输出。
 
 - 优先保留当前任务；只读工具内容超限时从最旧结果开始缩短，留下 `[tool output truncated]` 和原调用 ID。
-- 编辑模式需要完整文件：请求带 `Edit` 工具时不做 tool 输出去截短，超限直接返回 `ContextFull`，请缩小输入或换更大窗口的模型。
+- 普通聊天/只读模式的系统消息包含技能索引（内置 + 用户技能，项目技能仅 `--trust-skills DIR` 时出现；最多 4 KiB，单条描述展示最多 512 字节，超限标 `[skill index truncated: shown/total entries]`）；正文不预注入，由 `Skill` 工具按调用加载。技能索引与 `Skill` schema 计入固定上下文估算。
+- 编辑模式需要完整文件：请求带 `Edit` 工具时不做 tool 输出去截短，超限直接返回 `ContextFull`，请缩小输入或换更大窗口的模型；编辑/Shell 模式下不注入技能索引，也不提供 `Skill` 工具。
 - 历史较长时自动尝试保留最近两对完整问答和最多 16 对更早问答的结构化本地摘录模板（`Objective` / `Details` / `Completed` / `Active` / `Blocked` / `Next Move` / `Relevant Files`，总预算最多 1024 token；本地无信号字段如实标 `not inferred` / `not tracked locally`）；每段截取上限按剩余预算在 32/16/8/4 token 间自适应。`/compact` 可提前启用，空间太小或没有收益时回退到最近完整问答；摘录会遗漏细节，`/history` 与原 JSONL 不变。`/compact off` 恢复自动策略；`/clear`、恢复会话也会重置。
 - `/context` 的历史预估尚未扣除下一条未知问题与工具；`last_request_estimate` 只在当前进程内记录，恢复前的估算不持久化。`context_percent` 优先按 `last_request_estimate` / `input_limit` 向上取整计算，无成功请求时回退历史估算；`60%–79%` 提示 `consider /compact`，`>=80%` 提示压缩或减少输入，仅提示不自动执行。
 
@@ -448,16 +452,17 @@ $id = Read-Host '输入 Checkpoint 编号'
 
 ### 技能
 
-`skills`（复数）离线列出或预览，`skill`（单数）把选中技能正文、显式指定的参考资料和任务发给当前模型。先预览再调用。两个内置示例已编译进程序，单独使用 EXE 也能运行。
+`skills`（复数）离线列出或预览，`skill`（单数）把选中技能正文、显式指定的参考资料和任务发给当前模型。先预览再调用。两个内置示例已编译进程序，单独使用 EXE 也能运行。普通 Agent 会话里，模型还会看到当前可用技能的名字 + 描述索引，并可通过 `Skill` 工具按名取正文：
 
 ```powershell
 .\target\release\rcc.exe skills
 .\target\release\rcc.exe skills builtin:rust-review
 .\target\release\rcc.exe skill learning-driven-development '为会话导出功能设计验收计划'
 .\target\release\rcc.exe skill rust-review --ref checklist.md '审阅以下代码：fn main() {}'
+.\target\release\rcc.exe -p '按 review 技能检查 a.rs' --root . --allow-read a.rs
 ```
 
-单次 `skill` 不提供项目工具；需要审阅本地源码时，在 `chat` 中单独授权：
+单次 `skill` 不提供项目工具（也不暴露 `Skill` 工具）；需要审阅本地源码时，在 `chat` 中单独授权：
 
 ```powershell
 .\target\release\rcc.exe chat --root src --allow-read skills.rs --no-save
@@ -469,7 +474,7 @@ $id = Read-Host '输入 Checkpoint 编号'
 /skill rust-review --ref checklist.md 请读取 skills.rs，检查错误处理和资源限制
 ```
 
-**编写自己的技能**：用户目录 `%LOCALAPPDATA%\.rcc\skills`（其他系统 `$HOME/.rcc/skills`）；项目目录 `<DIR>/.rcc/skills`，只有 `--trust-skills DIR` 才参与发现。每项放在 `<name>/SKILL.md`：
+**编写自己的技能**：用户目录 `%LOCALAPPDATA%\.rcc\skills`（其他系统 `$HOME/.rcc/skills`）；项目目录 `<DIR>/.rcc/skills`，只有 `--trust-skills DIR` 才参与模型索引与发现（`-p` 与 `chat` 均可用）。每项放在 `<name>/SKILL.md`：
 
 ```markdown
 ---
@@ -484,9 +489,9 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 .\target\release\rcc.exe chat --trust-skills .
 ```
 
-在聊天中输入 `/skill project:api-design 设计分页接口`。同名时用 `builtin:`、`user:` 或 `project:` 指定来源。`--trust-skills` 与 `--root` 独立；授权技能不会自动提供文件工具；`/clear`、成功切换模型或恢复会话会撤销项目技能信任；`--allow-edit` / `--allow-shell` 模式禁用技能调用。
+在聊天中输入 `/skill project:api-design 设计分页接口`，或让模型按系统索引调用 `Skill`（`{"name":"project:api-design"}`）。同名时用 `builtin:`、`user:` 或 `project:` 指定来源；模型索引只列已发现来源的名字 + 描述，未传 `--trust-skills` 的项目目录不出现索引也不可加载。`--trust-skills` 与 `--root` 独立；授权技能不会自动提供文件工具；`/clear`、成功切换模型或恢复会话会撤销项目技能信任（内置/用户索引仍可用于普通聊天）；`--allow-edit` / `--allow-shell` 模式禁用模型技能索引与 `Skill` 工具，显式 `/skill` 仍报 `Skills unavailable ...`。
 
-支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾连续使用连字符；描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB；`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB；每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。对话记录保存原始 `/skill` 命令及模型答案，答案可能复述技能内容。详见[技能设计与验收](docs/16-skills.md)。
+支持 YAML 头与静态 Markdown 正文。名称须匹配目录，限 1–64 个小写英文字母、数字、连字符，不能首尾连续使用连字符；描述最多 1024 字符；SKILL.md 至多 32 KiB、头部 8 KiB；`--ref` 只取同一技能的 `references/<name>.md`，最多 8 KiB；每个来源最多扫描 256 个直接条目，跳过损坏的技能，不跟随技能目录内链接，不执行脚本或模板。模型索引最多 4 KiB（超限截断并标 `[skill index truncated: shown/total entries]`）；`Skill` 结果最多 32 KiB（超限截断并标 `[skill truncated to 32 KiB]`），并继续受上下文预算截短；`/skills` 与 `/skill` 行为保持不变。对话记录保存原始 `/skill` 命令及模型答案，`Skill` 调用只保存工具名/简短结果摘要，答案可能复述技能内容。详见[45 · Skills 模型可发现](docs/45-skills-discoverable.md)与[技能设计与验收](docs/16-skills.md)。
 
 ### 项目 Hooks（v0.3）
 
@@ -501,7 +506,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 }
 ```
 
-- `matcher` 可省略或为 `*`（匹配所有工具），也可精确匹配 `Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell` / `Subagent` / `Mcp`；`Stop` 只接受省略或 `*`。每类最多 16 条、总计最多 32 条；`command` 非空、≤4096 字节、无 NUL；`timeout_ms` 可省略（默认 5000 ms），必须是 `100..=30000` 的整数；顶层 `total_timeout_ms` 可省略，提供时必须是 `100..=300000` 的整数，否则启动拒绝（`Invalid hook total timeout`）。
+- `matcher` 可省略或为 `*`（匹配所有工具），也可精确匹配 `Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell` / `Subagent` / `Skill` / `Mcp`；`Stop` 只接受省略或 `*`。每类最多 16 条、总计最多 32 条；`command` 非空、≤4096 字节、无 NUL；`timeout_ms` 可省略（默认 5000 ms），必须是 `100..=30000` 的整数；顶层 `total_timeout_ms` 可省略，提供时必须是 `100..=300000` 的整数，否则启动拒绝（`Invalid hook total timeout`）。
 - 执行：在 `DIR` 下串行运行命令，默认超时 **5 s**（可按 hook 用 `timeout_ms` 调整为 100..30000 ms），stdout/stderr 各最多保留 **32 KiB**；超时/取消会结束进程树。若配置了顶层 `total_timeout_ms`，单次 hook 链（Pre/Post/Stop 单次调用）按累计耗时封顶：每个 hook 超时取 `min(单 hook timeout, 剩余预算)`，耗尽即返回 `hook chain total timeout exceeded`（Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook）；预算不跨同批多个调用或跨事件共享。事件 JSON 写入**子进程 stdin**（字段上限 3800 字符，整体 ≤16 KiB，读完 EOF）；同时保留环境变量 `RCC_HOOK_EVENT`、`RCC_HOOK_TOOL`、`RCC_HOOK_PAYLOAD`（`RCC_HOOK_PAYLOAD` 仍截断到 1024 字符以兼容旧脚本）。命令以当前用户权限运行，无沙箱。
 - 输出协议（stdout）：空或 `{"decision":"allow"}` 允许；`{"decision":"block","reason":"..."}` 阻断。`PreToolUse` 与 `Stop` 对非零退出、超时、启动失败、输出截断或非法 JSON 一律 **fail-closed** 视为阻断。
 - `PreToolUse` **输入改写**：`allow` 时可带 `"updated_input": {...}`（同一工具的参数对象，不是工具名；`Mcp` 为 arguments 对象），多个匹配 hook 时最后一个生效；改写后用 `tools::parse` 按原工具名重新解析，然后才进入权限 `precheck`、审计、审批与执行，因此不能绕过授权；非法 `updated_input` 使该调用及同批其它调用都不执行（`Hook blocked: invalid updated_input` / `batch skipped`）。`PostToolUse`/`Stop` 的 `updated_input` 被忽略；模型历史仍保留原始调用参数。
@@ -544,7 +549,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 |---|---|---|
 | **Shell v0 无沙箱且只支持前台单命令** | 命令会以当前用户权限执行，可访问授权 root 之外的路径与网络；一次只能审批/执行一条命令，无后台、无流式输出、stdin 为 null | `--allow-shell` 与文件授权互斥；每流仅保留 32 KiB 输出，超时/取消结束进程树但不回滚已发生的副作用；见 [SH-01](docs/OPEN-ITEMS.md) 与 [22 · Shell v0](docs/22-shell-v0.md) |
 | **Hooks v0.3 仅三个事件且需显式信任** | 配置命令以当前用户权限在可信目录执行，无沙箱；事件 JSON 通过 stdin 提供（字段最多 3800 字符、整体 ≤16 KiB），环境变量 `RCC_HOOK_PAYLOAD` 仍截断 1024 字符；单 hook `timeout_ms` 100..30000，默认 5 s；可选顶层 `total_timeout_ms` 100..300000 仅封顶单次 hook 链，不跨同批多个调用或跨事件共享；不支持异步 hooks 或 UI 开关；`PreToolUse` 失败关闭会跳过整批且同步执行，Ctrl+C 需等当前批次/单 hook 超时或链预算；输入改写仅 PreToolUse、同工具、last-wins，非法则整批阻断且后续 hook 看不到前序改写 | 仅 `--trust-hooks DIR` 生效、配置严格校验；块内调用整批不执行；Post 只告警；Stop 通过 meta 消息在 8 轮预算内重试；改写后重新走权限/审计/审批；见 [HOOK-02](docs/OPEN-ITEMS.md)、[26](docs/26-hooks-v0.md)、[32](docs/32-hooks-stdin-timeout.md)、[36](docs/36-hook-input-rewrite.md) 与 [38](docs/38-hook-total-timeout.md) |
-| **子代理 v0 只读同步且有预算** | 固定内层 4 轮；克隆父只读快照（内存复制）；子请求 token 与缺失计数计入父 `/usage`，但无流式预览、不注入 `RCC.md`/不跑项目 Hooks、不拆分输入/输出 token；不支持后台/异步/并发/worktree/模型或工具子集选择/结构化返回；仅工具级只读约束而非 OS 隔离 | `--allow-subagent` + 只读授权才暴露；子注册表只读三工具、无写/Shell/递归；摘要 ≤8 KiB；见 [SUBAGENT-01](docs/OPEN-ITEMS.md) 与 [27 · 只读同步子代理](docs/27-subagent-v0.md) |
+| **子代理 v0 只读同步且有预算** | 固定内层 4 轮；克隆父只读快照（内存复制）；子请求 token 与缺失计数计入父 `/usage`，但无流式预览、不注入 `RCC.md`、不注入技能索引、不开放 `Skill`/MCP、不跑项目 Hooks、不拆分输入/输出 token；不支持后台/异步/并发/worktree/模型或工具子集选择/结构化返回；仅工具级只读约束而非 OS 隔离 | `--allow-subagent` + 只读授权才暴露；子注册表只读三工具、无写/Shell/Skill/递归；摘要 ≤8 KiB；见 [SUBAGENT-01](docs/OPEN-ITEMS.md) 与 [27 · 只读同步子代理](docs/27-subagent-v0.md) |
 | **真实模型只验收了 OpenAI 协议的一家中转** | Anthropic 协议与其余供应商未验证 | `0.3.0` 用 `scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容）8/8 通过，见 [REL-01](docs/OPEN-ITEMS.md)；Moonshot Anthropic 端点因余额未验收，官方 Anthropic / OpenAI 无 key；工程回归仍全部回环模拟，真实 key 不进 CI；只支持普通文本与客户端工具块 |
 | **只在 Windows x64 验收** | Linux / macOS 未验收 | 测试与 ConPTY 都在 Windows x86_64 MSVC 上跑；Shell 的 Unix 分支（`/bin/sh` + 进程组）仅按平台条件编译实现，未实测（REL-01）；其他平台未跑 |
 | **MCP stdio v0 每次新建子进程且仅 stdio 传输** | Agent `--mcp-config` 启动/调用会以当前用户权限启动配置中的命令（无沙箱、stderr 丢弃）；每次 list/call 各启动一次子进程，无连接复用；不支持 HTTP/SSE、resources/prompts/tasks、OAuth；握手/列表阶段 ESC 取消未接入；结果截断前整包读入内存 | `--mcp-config FILE` 仅接受 stdio 配置，支持 `tools/list` 外部 schema 校验、`Kind::Mcp` Ask + 六位确认、16 KiB 结果预算、超时/取消发送 `notifications/cancelled`；见 [MCP-02](docs/OPEN-ITEMS.md) 与 [28 · MCP stdio](docs/28-mcp-stdio.md) |
@@ -552,6 +557,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
 | **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
 | **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理 |
+| **模型技能发现有范围与预算** | 普通聊天/只读/MCP/子代理父模式才有索引与 `Skill`；项目技能需 `--trust-skills DIR`（未信任不出现索引）；`--allow-edit`/`--allow-shell` 下模型技能关闭；索引 ≤4 KiB、单条描述展示 ≤512 字节、正文结果 ≤32 KiB，再受上下文预算截短；`Skill` 只加载正文不加载 `references`、不执行脚本；子代理内不开放（同 MCP） | 模型调用 `Skill` 是只读工具调用（Allow，不需要六位确认），结果带 `It grants no additional permissions`；`/skills`/`/skill` 保持旧行为；见 [45](docs/45-skills-discoverable.md) |
 | **`--root` 会自动把 `RCC.md` 发给模型** | 内容对外发送 | `--root DIR` 自动读取根目录 `RCC.md`（非链接/重解析点的 UTF-8 普通文件，1..16384 字节，拒绝 NUL）；`RCC_NO_RCC=1` 关闭；每次新问题重读；不向上查找；非法文件/根目录在联网前退出码 2；`--root` 单独使用只开放空工具聊天；`/clear`、成功 `/model`、`/resume` 会清除 `--root`；详见 [44](docs/44-rcc-md-default.md) |
 | **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
 | **权限规则 v1 仍有作用域与来源边界** | `Read` 路径 deny 不会自动过滤 `Glob`/`Grep`（需分别为其配置路径规则）；`Shell` 不解析 shell 语法，`echo *` 可匹配链式命令；`Mcp` 只匹配工具名不匹配参数；规则 `allow` 会跳过对应 Edit/Write/Shell/Mcp 的六位确认（仍显示预览）；用户级规则自动加载无单次禁用开关；审计仅记录调用级 precheck 决策（目标截断 256 字符，不含审批/执行结果、规则来源或 `Mcp` 参数） | `--rules FILE`、`--trust-rules DIR` 与 `~/.rcc/rules.json` 均严格校验（≤16 KiB、1..64 条），CLI 授权是硬下限且 Deny 优先；`Glob`/`Grep` 逐实际候选路径过滤（Allow 规则存在时充当白名单）；只读工具/子代理不支持 `ask`；无隐式项目发现、allow-always；审计写失败闭合；见 [PERM-03](docs/OPEN-ITEMS.md)、[29](docs/29-permission-rules.md)、[30](docs/30-permission-path-filter.md)、[31](docs/31-project-rules.md)、[33](docs/33-user-rules.md) 与 [35](docs/35-rules-audit.md) |
@@ -594,7 +600,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | `%LOCALAPPDATA%\.rcc\commit.lock` | 提交阶段串行化锁（可保留，程序运行时不要删除） |
 | `%LOCALAPPDATA%\.rcc\skills\<name>\SKILL.md` | 用户技能（`references/*.md` 为可选参考资料） |
 | `%LOCALAPPDATA%\.rcc\rules.json`（非 Windows `$HOME/.rcc/rules.json`） | 用户级权限规则（存在即自动加载；≤16 KiB、1..64 条；缺失视为无规则；非法/链接/超限启动失败） |
-| `<DIR>/.rcc/skills/<name>/SKILL.md` | 项目技能（需 `--trust-skills DIR`） |
+| `<DIR>/.rcc/skills/<name>/SKILL.md` | 项目技能（需 `--trust-skills DIR`；未信任时不出现在模型索引） |
 | `<DIR>/.rcc/hooks.json` | 项目事件钩子（需 `--trust-hooks DIR`；≤16 KiB；PreToolUse / PostToolUse / Stop；可选 `timeout_ms` 100..30000 与链总预算 `total_timeout_ms` 100..300000） |
 | `<DIR>/RCC.md` | 项目约定（`--root DIR` 且存在时自动加载，1..16384 字节 UTF-8 普通文件；`RCC_NO_RCC=1` 关闭；可与 `--allow-edit` 同用） |
 | `examples/mcp-memory.json` | MCP 示例配置（程序内置默认与之相同） |
@@ -719,12 +725,14 @@ Hooks 链总预算（`0.2.17`）：[42 Hooks 链总时长预算复核](docs/revi
 压缩摘录保真（`0.3.1`）：[44 压缩摘录保真复核](docs/review/44-compact-user-words.md) — `Q` 优先脱离选择器 `cap`、超长粘贴仍界于 256、极小预算回退旧 `cap`、覆盖数不变、`Objective` 冗余转 L12 的改前 / 改后复核。
 工具描述能力化（`0.3.2`）：[45 工具描述能力化复核](docs/review/45-tool-descriptions.md) — 七条描述逐条对照代码的事实核对（含一条核实后否决）、按授权模式实测的 token 增量、数字跟随常量守卫与“应用后必须重新 `Read`”新测试的改前 / 改后复核。
 `RCC.md` 默认注入（`0.3.3`）：[46 RCC.md 默认注入复核](docs/review/46-rcc-md-default.md) — 自动加载与 `RCC_NO_RCC=1` 关闭、/doctor 来源与大小、解除与 `--allow-edit` 互斥、链接/重解析点/大小/UTF-8 拒绝、日志不外泄与语义变更记录的改前 / 改后复核。
+Skills 模型可发现（`0.3.4`）：[47 Skills 模型可发现复核](docs/review/47-skills-discoverable.md) — 系统提示索引（未信任目录不出现）、`Skill` 工具按调用展开正文、结果与索引预算、`/skills` 不变、编辑/Shell 关闭与子代理不开放的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.3.3（当前）**: L9 `RCC.md` 默认注入：`--root DIR` 下根目录存在 `RCC.md` 时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；`/doctor` 显示 `rcc_md=loaded source=... bytes=...`（或 `disabled` / `absent` / `invalid`）；解除与 `--allow-edit` 的互斥；拒绝链接/重解析点、非 UTF-8、NUL、空文件与 >16 KiB；`--root` 单独使用合法但无工具权限；`--trust-rcc` 仅作兼容；见 [44](docs/44-rcc-md-default.md)
+- **0.3.4（当前）**: L10 Skills 模型可发现：系统提示注入「名字 + 描述」索引（内置 + 用户，项目仅 `--trust-skills DIR`；未信任目录不出现）；新增 `Skill` 工具按名展开正文（按调用加载，不再预注入；结果 ≤32 KiB 并受上下文预算截短）；`/skills` 与 `/skill` 行为不变；编辑/Shell 下模型技能关闭，子代理不开放 `Skill`（同 MCP）；见 [45](docs/45-skills-discoverable.md)
+- **0.3.3**: L9 `RCC.md` 默认注入：`--root DIR` 下根目录存在 `RCC.md` 时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；`/doctor` 显示 `rcc_md=loaded source=... bytes=...`（或 `disabled` / `absent` / `invalid`）；解除与 `--allow-edit` 的互斥；拒绝链接/重解析点、非 UTF-8、NUL、空文件与 >16 KiB；`--root` 单独使用合法但无工具权限；`--trust-rcc` 仅作兼容；见 [44](docs/44-rcc-md-default.md)
 - **0.3.2**: L8 工具描述能力化：七条工具 `description` 从约束导向改为“能力 / 何时用 / 怎么组合 / 注意事项”，每个参数带说明；逻辑、依赖、参数结构零改动；单测守上限、短语与数字跟随常量；真实模型 `accept_real.py` 重跑 8/8，R4 仍严格输出 `a=蓝色,b=红色`；见 [43](docs/43-tool-descriptions.md)
 - **0.3.1**: 压缩摘录保真：`/compact` 的 Details 段用户原话优先逐字（固定上限 256 估算 token，不再跟随 `cap` 降到 4 个汉字）；极小预算放不下时回退旧 `cap` 摘录；答案仍按预算截断；见 [42](docs/42-compact-user-words.md)
 - **0.3.0**: REL-01 真实模型验收（OpenAI 协议）：`scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容中转）8/8 通过——纯文本 / 单双工具 / 会话恢复 / 401 不泄露 key / 不可达端点失败闭合 / usage 捕获；rcc 第一次对接真实模型，minor 版本第一次因“真实可用”而跳；Anthropic 协议（Moonshot 余额不足）、Linux/macOS、CI 仍开；下一批 L8–L12 见 [41](docs/41-roadmap.md)
@@ -732,8 +740,8 @@ Hooks 链总预算（`0.2.17`）：[42 Hooks 链总时长预算复核](docs/revi
 - **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）
-- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L10 Skills 模型可发现 · L11 搜索并行化 · L12 模型驱动 compaction；穿插 REL-01 剩余（Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）
+- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L11 搜索并行化 · L12 模型驱动 compaction；穿插 REL-01 剩余（Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
 
 ---
 

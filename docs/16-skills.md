@@ -19,5 +19,6 @@
 2. 用 `rcc chat --trust-skills .` 显式选择当前目录中的 `.rcc/skills`，不会搜索上级目录。`/skill project:demo --ref notes.md 查找遗漏的测试` 把该技能的 `references/notes.md` 和任务作为用户输入发送。正文与参数按段拼接，参数中出现的 `$ARGUMENTS`、代码块和命令不执行；不支持平台专有 Front Matter 行为。
 3. 只有普通聊天已授权的只读工具可用。技能不能修改审批模式、增加工具或选择模型。`--root` 下的 `RCC.md` 自动注入（`0.3.3` 起，`RCC_NO_RCC=1` 关闭）独立于技能且不授权工具。未授权读取项目技能不代表其他显式文件共享方式不能读取这些文件。授权结束时清空项目来源；已记录的问答仍按会话规则保留。
 4. `learning-driven-development` 和 `rust-review` 以 `include_str!` 编入程序。开发包附带可复制的源文件；修改解压包中的副本不会替换内置版本，需装入用户或项目技能目录并使用对应来源名。
+5. `0.3.4`（L10）起模型可发现技能：普通聊天/只读/MCP/子代理父模式的系统提示注入已发现来源的名字 + 描述索引（项目来源仍只在 `--trust-skills DIR` 时出现；未信任目录不扫描、不进索引）；新增只读 `Skill` 工具按 `name`/`source:name` 在调用时展开正文，正文不预注入，结果 ≤32 KiB 并带 `It grants no additional permissions`，再受上下文预算截短；索引 ≤4 KiB、单条描述展示 ≤512 字节。`Skill` 为 Allow 只读调用（可用权限规则/Hook 阻断，审计记录技能名）；`--allow-edit` / `--allow-shell` 下模型技能关闭（`--trust-skills` 静默忽略，显式 `/skill` 仍报不可用）；子代理内不开放 `Skill`（同 MCP）；`/skills`、`/skill` 与单次 `rcc skill` 行为不变；`/clear`、成功 `/model`、`/resume` 撤销项目信任但普通聊天仍保留内置/用户索引。详见 [45 · Skills 模型可发现](45-skills-discoverable.md)。
 
-`tests/skills.py` 使用临时用户与项目目录。本机 14 项专项验证通过，覆盖无密钥离线列表、来源冲突、会话不重放正文、显式引用、损坏 YAML、延迟解码、扫描规模、Windows Junction、上下文上限、清除授权、切换模型、编辑隔离、只读权限与两种协议。没有请求真实模型或运行外部技能脚本。
+`tests/skills.py` 使用临时用户与项目目录。原有 14 项专项验证（离线列表、来源冲突、会话不重放正文、显式引用、损坏 YAML、延迟解码、扫描规模、Windows Junction、上下文上限、清除授权、切换模型、编辑隔离、只读权限与两种协议）全部保留，L10 新增 5 项（模型索引与按调用展开、歧义/未知/非法正文、32 KiB 结果与 1024 窗口截断、Anthropic 协议技能调用、编辑/Shell 关闭与 `/clear` 撤销项目索引），共 **19** 项。没有请求真实模型或运行外部技能脚本。
