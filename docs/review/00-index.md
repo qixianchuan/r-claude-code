@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 审计轮转/锁 · 0.3.20
+
+基线 `50ef1897`（`0.3.19`）。PERM-03 第四批：审计追加对 `<FILE>.lock` 独占加锁；`RCC_AUDIT_ROTATE_BYTES`（`1024..=1073741824`，`0`/缺省关闭）开启时追加前按大小把 `<FILE>` 轮转到 `<FILE>.1`（单备份）；预检写失败仍 fail-closed，结果写失败仅告警。
+
+| 专题 | 结论 |
+|---|---|
+|[63 审计文件跨进程锁与按大小轮转复核](63-audit-rotation.md)|Rust 119（108 单测 + 11 离线集成）+ Python 218（rules 11）= 337 测试通过（Debug/Release），LLVM 行覆盖 92.54%（8348/9021）；新增轮转测试验证 1080 字节旧文件 + 阈值 1024 完整入 `.1`、新文件两行记录、`.lock` 存在，以及非法阈值 10 联网前退出 2 零请求；无新依赖；单行超阈值直接写入、单备份、锁阻塞无超时、未做多进程争用压力测试列为边界|
+
 ## 交互清理 dry-run · 0.3.19
 
 基线 `a5775914`（`0.3.18`）。STORE-02 第六批：交互 `/sessions prune KEEP --dry-run` 预览。复用 `session::prune_dry_run(k, protect)` 与当前会话保护，输出 `Would remove N sessions (kept K, skipped S busy)`，不删除 `.jsonl`；Usage 为 `Usage: /sessions prune KEEP (0..=100000) [--dry-run]`（保留旧前缀）；默认真实删除不变。

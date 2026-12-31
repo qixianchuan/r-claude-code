@@ -7,6 +7,8 @@
 > 后续变更（`0.3.15`）：预检记录增加 `"phase":"precheck"`；`Registry::finish` 为每次调用追加 `"phase":"result"` 记录（`time_ms/tool/target/status`），status 取自 `Outcome`（ok/denied/declined/failed/cancelled/invalid_stop/budget_exhausted）；结果记录写失败只告警不改变已执行结果。详见 [56 · 工具审批/执行结果审计](56-permission-result-audit.md)。
 >
 > 后续变更（`0.3.17`）：预检记录增加 `rule_source`（`user`/`cli`/`project`/`base`/`repeated_denial`）与 `rule_match`（命中规则 pattern 或 `null`）。详见 [58 · 规则命中来源审计](58-rule-source-audit.md)。
+>
+> 后续变更（`0.3.20`）：每次追加对 `<FILE>.lock` 独占加锁；设置 `RCC_AUDIT_ROTATE_BYTES=1024..=1073741824` 时，追加前若将超阈值则把当前文件轮转到 `<FILE>.1`（单备份，`0`/缺省关闭）。详见 [61 · 审计文件跨进程锁与按大小轮转](61-audit-rotation.md)。
 
 ## 用法与记录格式
 
@@ -64,7 +66,7 @@
 
 ## 已知边界（PERM-03 剩余）
 
-- `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），`0.3.17` 起预检记录命中的规则来源与模式（`rule_source`/`rule_match`，只记最高优先级一条，同优先级取 user→cli→project 先出现者；Glob/Grep 逐文件过滤仍为 `base`），但仍不记录审批方式（规则 allow 跳过 vs 用户六位码）、审批耗时、错误消息、规则文件绝对路径或全部命中规则；不是完整安全事件日志。
+- `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），`0.3.17` 起预检记录命中的规则来源与模式（`rule_source`/`rule_match`，只记最高优先级一条，同优先级取 user→cli→project 先出现者；Glob/Grep 逐文件过滤仍为 `base`），`0.3.20` 起追加持有 `<FILE>.lock` 独占锁并支持单备份轮转 `<FILE>.1`（`RCC_AUDIT_ROTATE_BYTES`），但仍不记录审批方式（规则 allow 跳过 vs 用户六位码）、审批耗时、错误消息、规则文件绝对路径或全部命中规则；不是完整安全事件日志。
 - 不轮转/压缩日志；文件持续追加由外部管理；不自动加锁，多个 RCC 进程并发写同一审计文件时依赖 OS 追加写原子性（每行通常小于 1 KiB），未做跨进程序列化保证。
 - `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数。
 - 仍无隐式项目规则自动发现、`allow-always` 交互记忆、规则命中差异诊断或跨会话信任持久化；`Read` 路径 deny 不自动扩大为 Glob/Grep 过滤。
