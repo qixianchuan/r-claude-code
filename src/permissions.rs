@@ -162,6 +162,13 @@ impl Policy {
     /// 搜索类工具按实际文件路径过滤：Deny 命中即隐藏；只要存在 Allow 规则，
     /// 则只保留命中 Allow 且未命中 Deny 的路径（Allow 规则充当白名单）。
     pub(crate) fn path_allowed(&self, kind: Kind, path: &str) -> bool {
+        if matches!(kind, Kind::Glob | Kind::Grep)
+            && self.target_rules.iter().any(|rule| {
+                rule.kind == Kind::Read && rule.decision == Decision::Deny && rule.matches(path)
+            })
+        {
+            return false;
+        }
         let mut has_allow = false;
         let mut allow_match = false;
         for rule in &self.target_rules {

@@ -146,6 +146,32 @@ class Rules(unittest.TestCase):
         self.assertIn('ok.txt:1:needle', results[1])
         self.assertNotIn('secret', results[1])
 
+    def test_read_deny_rule_filters_glob_grep_candidates(self):
+        (self.root / 'secret').mkdir()
+        (self.root / 'ok.txt').write_text('needle\n', encoding='utf-8')
+        (self.root / 'other.txt').write_text('needle\n', encoding='utf-8')
+        (self.root / 'secret' / 'a.txt').write_text('needle\n', encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Read', 'match': 'secret/**', 'decision': 'deny'},
+            {'tool': 'Read', 'match': 'ok.txt', 'decision': 'allow'},
+        ])
+        self.server.responses = [
+            (200, tools(frame('Glob', dict(pattern='**/*')))),
+            (200, tools(frame('Grep', dict(pattern='needle')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules', rules
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(len(results), 2)
+        for result in results:
+            self.assertNotIn('secret', result)
+        self.assertIn('ok.txt', results[0])
+        self.assertIn('other.txt', results[0])
+        self.assertIn('other.txt:1:needle', results[1])
+
     def test_user_rules_auto_load_and_invalid_fails_before_network(self):
         (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
         (self.root / 'secret.txt').write_text('hidden', encoding='utf-8')
