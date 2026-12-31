@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## MCP stderr 前尾保留 · 0.3.22
+
+基线 `c932bb3b`（`0.3.21`）。MCP-02 第二批：stdio stderr 捕获由“仅 2 KiB 尾部”改为前 1 KiB + 后 1 KiB；输出截断时保留前 256 + ` ... ` + 后 253 字符（总长 ≤512）；触发条件仍仅 `Error::Protocol`/`CallFailure::Failed`，超时/取消仍不输出。
+
+| 专题 | 结论 |
+|---|---|
+|[65 MCP stderr 前尾保留复核](65-mcp-stderr-head-tail.md)|Rust 119（108 单测 + 11 离线集成）+ Python 219 = 338 测试通过（Debug/Release），LLVM 行覆盖 92.55%（8406/9083）；`fail_stdio` 脚本增加 `server-head-marker`，测试断言前尾 marker 与 `...` 出现、600 连 `x` 不出现、`noisy` 正常路径不输出；无新依赖；字节截断可能切开 UTF-8、输出布局变化与 `Timeout`/`Cancelled` 仍静默列为边界|
+
 ## 审批方式细分 · 0.3.21
 
 基线 `f0ac11ab`（`0.3.20`）。PERM-03 第五批：结果审计记录新增 `approval` 字段（`auto` / `confirm` / `none`）。`Registry.pending_approval` 按 `(Kind,target)` FIFO 记录 precheck 通过后的方式，`finish` 消费；`auto` 不细分 base 与规则 allow，`confirm` 是否批准看 `status`。

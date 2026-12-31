@@ -1,6 +1,6 @@
 # 41 · 路线图：L8–L12 与版本策略
 
-日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11`、第三批 `0.3.13`、第四批 `0.3.16`、第五批 `0.3.18` 与第六批 `0.3.19`；MCP-02 第一批 `0.3.12`；PERM-03 第一批 `0.3.14`、第二批 `0.3.15`、第三批 `0.3.17`、第四批 `0.3.20` 与第五批 `0.3.21`）· 版本：`0.3.21` · 平台：Windows x86_64 MSVC（实测）
+日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11`、第三批 `0.3.13`、第四批 `0.3.16`、第五批 `0.3.18` 与第六批 `0.3.19`；MCP-02 第一批 `0.3.12` 与第二批 `0.3.22`；PERM-03 第一批 `0.3.14`、第二批 `0.3.15`、第三批 `0.3.17`、第四批 `0.3.20` 与第五批 `0.3.21`）· 版本：`0.3.22` · 平台：Windows x86_64 MSVC（实测）
 
 [21](21-harness-5-rounds.md) 的 L1–L7 在 `0.2.7` 全部落地后，项目进入缺口驱动：`0.2.8`–`0.2.18` 十一个版本全部来自 [OPEN-ITEMS](OPEN-ITEMS.md) 的边界，没有一条新的批次路线。本文补上这一层，并回答 [02 · 实施计划](02-plan.md) 最后一节留下的三个问题。执行纪律不变：进入实现前先写设计 / 改前 review，每批一个版本，未结边界转 OPEN-ITEMS。
 
@@ -10,7 +10,7 @@
 
 **下一批做什么。** L8–L12，见下表。排序依据是 [40](40-rust-advantage.md) 的判断：rcc 的 Agent Loop 已符合"把复杂度交给模型和上下文"的核心下注（错误是普通观察、模型决定停止），保守的只是循环外围的上下文准备；Rust 的性能优势留作第二优先。
 
-**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)），`0.3.16` 落地 `/export` 流式写出（见 [57](57-export-streaming.md)），`0.3.17` 落地规则命中来源审计（见 [58](58-rule-source-audit.md)），`0.3.18` 落地 `sessions prune --dry-run`（见 [59](59-sessions-prune-dry-run.md)），`0.3.19` 落地交互 `/sessions prune --dry-run`（见 [60](60-interactive-prune-dry-run.md)），`0.3.20` 落地审计侧车锁与单备份轮转（见 [61](61-audit-rotation.md)），`0.3.21` 落地审批方式细分（见 [62](62-approval-audit.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
+**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)），`0.3.16` 落地 `/export` 流式写出（见 [57](57-export-streaming.md)），`0.3.17` 落地规则命中来源审计（见 [58](58-rule-source-audit.md)），`0.3.18` 落地 `sessions prune --dry-run`（见 [59](59-sessions-prune-dry-run.md)），`0.3.19` 落地交互 `/sessions prune --dry-run`（见 [60](60-interactive-prune-dry-run.md)），`0.3.20` 落地审计侧车锁与单备份轮转（见 [61](61-audit-rotation.md)），`0.3.21` 落地审批方式细分（见 [62](62-approval-audit.md)），`0.3.22` 落地 MCP stderr 前尾保留（见 [63](63-mcp-stderr-head-tail.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
 
 ## 二、L8–L12 批次表
 
@@ -52,6 +52,8 @@ STORE-02 第六批 `0.3.19`：交互 `/sessions prune KEEP --dry-run` 预览，�
 PERM-03 第四批 `0.3.20`：每次审计追加对 `<FILE>.lock` 独占加锁；`RCC_AUDIT_ROTATE_BYTES=1024..=1073741824` 时追加前若现有文件非空且将超阈值则轮转到 `<FILE>.1`（单备份，`0`/缺省关闭，非法值联网前退出 2）；预检写失败仍 fail-closed，结果写失败仅告警；见 [61 · 审计文件跨进程锁与按大小轮转](61-audit-rotation.md) 与 [63 · 复核](review/63-audit-rotation.md)。
 
 PERM-03 第五批 `0.3.21`：结果审计新增 `approval`（`auto`/`confirm`/`none`）；`Registry.pending_approval` 按 `(Kind,target)` FIFO 记录 precheck 通过后的方式并在 `finish` 消费；见 [62 · 审计结果记录审批方式细分](62-approval-audit.md) 与 [64 · 复核](review/64-approval-audit.md)。
+
+MCP-02 第二批 `0.3.22`：stdio stderr 捕获改为前 1 KiB + 后 1 KiB（总限 2 KiB）；输出截断时保留前 256 + ` ... ` + 后 253（总长 ≤512）；触发条件仍仅 `Error::Protocol`/`CallFailure::Failed`；见 [63 · MCP stderr 前尾保留](63-mcp-stderr-head-tail.md) 与 [65 · 复核](review/65-mcp-stderr-head-tail.md)。
 
 REL-01 进展（2026-12-31）：Moonshot 模型列表可用（`kimi-k2.6` 等），但账户余额为 0，`accept_real.py` 的 `R1` 通过、`R2` 返回 `HTTP 429: rate limit or quota reached`；Anthropic 真实验收仍被外部余额阻塞，Linux/macOS 与 Gitee CI 结果仍未核对。0.4.0 触发条件未变。
 

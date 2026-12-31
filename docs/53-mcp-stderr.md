@@ -4,6 +4,8 @@
 
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **MCP-02** 剩余项“子进程 stderr 采集”。此前 `spawn_stdio` 把子进程 stderr 接到 `Stdio::null()`，服务器启动/握手失败时只返回静态 `MCP protocol or capability mismatch`（退出码 3），排障看不到服务端输出。本批把 stderr 改为后台有界采集，失败时打印净化摘要。
 
+> 后续变更（`0.3.22`）：捕获由“仅 2 KiB 尾部”改为“前 1 KiB + 后 1 KiB”；输出超长时保留前 256 + ` ... ` + 后 253 字符（总长仍 ≤512），见 [63 · MCP stderr 前尾保留](63-mcp-stderr-head-tail.md)。
+
 ## 行为
 
 - **spawn**：`stderr` 改为 `Stdio::piped()`，取出 `ChildStderr`；子进程启动后立即用后台 tokio 任务持续异步读取 stderr 到 EOF（防止管道写满阻塞服务端），在内存中用 `VecDeque<u8>` 保留最多 **2048 字节尾部**。
@@ -42,7 +44,7 @@
 
 ## 已知边界（MCP-02 残留）
 
-- 仅保留 stderr 最后 2 KiB 尾部；若错误原因在大量后续日志之前会被挤出。输出摘要再取尾部 512 字符并折叠空白。
+- 仅保留 stderr 最后 2 KiB 尾部；若错误原因在大量后续日志之前会被挤出（`0.3.22` 起改为前 1 KiB + 后 1 KiB 并在 512 字符诊断中同时保留前尾）。输出摘要再取尾部 512 字符并折叠空白。
 - 子进程被杀后若孙进程继续持有 stderr 管道，300 ms 收集超时后 abort 并放弃诊断（不阻塞 CLI）。
 - 仅在 `Error::Protocol` / `CallFailure::Failed(_)` 时输出 `MCP stderr:` 一行；`Timeout`/`Cancelled`/`Declined` 不输出；`call_stdio` 的工具 `isError` 文本若伴随 stderr 也会输出摘要，但不改工具结果。
 - 本地 MCP 服务端 stderr 可能含敏感信息，仅在失败时打印到 stderr，不写会话日志/模型请求；需确认服务端可信。
