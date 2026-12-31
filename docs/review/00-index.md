@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## MCP stderr 超时/取消 · 0.3.23
+
+基线 `8f18858a`（`0.3.22`）。MCP-02 第三批：`MCP stderr:` 诊断输出条件扩展 `Timeout`/`Cancelled`——list/perform 接受 `Error::{Protocol,Timeout,Cancelled}`，call 接受 `CallFailure::{Failed,Timeout,Cancelled}`；`Declined`/成功/用法错误仍不打印；捕获（前 1 KiB + 后 1 KiB）与 ≤512 字符净化、错误语义不变。
+
+| 专题 | 结论 |
+|---|---|
+|[66 MCP stderr 超时/取消诊断复核](66-mcp-stderr-timeout.md)|Rust 119（108 单测 + 11 离线集成）+ Python 219 = 338 测试通过（Debug/Release），LLVM 行覆盖 92.55%（8409/9086）；超时测试改用 `noisy_slow` 并断言 `MCP stderr:`/`noisy warning` 出现，保留超时文本与 `cancel:` 通知断言；`fail_stdio`/`noisy`/`decline` 等既有测试回归通过；无新依赖；用户取消可能多一行诊断、取消分支未单独加用例、Unix/macOS 未实测列为边界|
+
 ## MCP stderr 前尾保留 · 0.3.22
 
 基线 `c932bb3b`（`0.3.21`）。MCP-02 第二批：stdio stderr 捕获由“仅 2 KiB 尾部”改为前 1 KiB + 后 1 KiB；输出截断时保留前 256 + ` ... ` + 后 253 字符（总长 ≤512）；触发条件仍仅 `Error::Protocol`/`CallFailure::Failed`，超时/取消仍不输出。

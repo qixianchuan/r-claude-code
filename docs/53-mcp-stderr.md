@@ -5,6 +5,8 @@
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **MCP-02** 剩余项“子进程 stderr 采集”。此前 `spawn_stdio` 把子进程 stderr 接到 `Stdio::null()`，服务器启动/握手失败时只返回静态 `MCP protocol or capability mismatch`（退出码 3），排障看不到服务端输出。本批把 stderr 改为后台有界采集，失败时打印净化摘要。
 
 > 后续变更（`0.3.22`）：捕获由“仅 2 KiB 尾部”改为“前 1 KiB + 后 1 KiB”；输出超长时保留前 256 + ` ... ` + 后 253 字符（总长仍 ≤512），见 [63 · MCP stderr 前尾保留](63-mcp-stderr-head-tail.md)。
+>
+> 后续变更（`0.3.23`）：输出条件扩展 `Timeout`/`Cancelled`（list/perform 的 `Error::{Timeout,Cancelled}` 与 call 的 `CallFailure::{Timeout,Cancelled}`），`Declined`/成功仍不打印，见 [64 · MCP stderr 覆盖超时与取消](64-mcp-stderr-timeout.md)。
 
 ## 行为
 

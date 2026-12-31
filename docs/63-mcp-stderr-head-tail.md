@@ -31,14 +31,14 @@ struct StderrCapture { head: Vec<u8>, tail: VecDeque<u8>, truncated: bool }
 
 - 未截断：与旧行为一致——清理控制字符/空白后取最后 ≤512 字符。
 - 截断：分别清理 `head`（前 1024 字节）与 `tail`（后 1024 字节）；`head` 取前 256 字符、`tail` 取后 253 字符，以 ` ... ` 连接，总长度 ≤512 字符；任一侧清理后为空则只输出另一侧。
-- `report_stderr` 仍输出前缀 `MCP stderr: {text}`；触发条件不变：仅 `Error::Protocol`（list/status 等）与 `CallFailure::Failed`（call）输出；成功/超时/取消/拒绝不打印。
+- `report_stderr` 仍输出前缀 `MCP stderr: {text}`；触发条件在本批不变：仅 `Error::Protocol`（list/status 等）与 `CallFailure::Failed`（call）输出；成功/超时/取消/拒绝不打印。`0.3.23` 起超时/取消也输出，见 [64](64-mcp-stderr-timeout.md)。
 
 ## 边界
 
 - 截断按字节取前/后 1 KiB，可能切到多字节 UTF-8 中间；`from_utf8_lossy` 以替换符呈现，旧尾部实现也有相同边界。
 - 输出布局变化：超长 stderr 以前只显示末尾，现在同时显示开头并带 `...`；前缀不变，依赖精确文本的外部脚本需适配。
 - `...` 仅为可读分隔，不保证与真实内容中的 `...` 区分；不用于机器解析。
-- `Timeout`/`Cancelled` 仍不输出 stderr（避免正常取消/超时噪声），本批只解决前部被挤出问题。
+- 本批仍保持 `Timeout`/`Cancelled` 不输出 stderr（避免正常取消/超时噪声）；`0.3.23` 起改为输出，见 [64](64-mcp-stderr-timeout.md)。
 
 ## 测试与实测
 
