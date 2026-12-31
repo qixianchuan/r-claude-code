@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 级联压缩 · 0.3.6
+
+基线 `47cc6f7`（`0.3.5`）。`context::fit` 旧工具输出截短保持原行为；本地模板在第一条 `Q` 完整时省略重复 `Objective`、长 `Q` 截断仍保留短 `Objective`；新增显式 `/compact model`：一次无工具模型摘要（OpenAI/Anthropic 共用 `Provider::roundtrip`、输入/输出有界），缓存于 REPL `Scope`，摘要用量并入下一 Pair，失败/无 key/超时/空响应/Ctrl+C 回退本地模板；`/context` 摘要生效时显示 `mode=compact+model`；`accept_real.py` 新增 R9（本机无 key 未实跑）。
+
+| 专题 | 结论 |
+|---|---|
+|[49 级联压缩复核](49-cascade-compaction.md)|Rust 117（106 单测 + 11 离线集成）+ Python 201 = 318 测试通过，LLVM 行覆盖 92.62%；三级级联各级单测、`/compact model` OpenAI/Anthropic 回环、HTTP 500 回退本地、无 key 零请求均有断言；默认 `/compact` / overflow / 小预算 / 恢复保持通过；真实模型本机无 key 未重跑，摘要质量、增量合并与级别 1 既有优先级列为非阻塞观察|
+
 ## 搜索并行化 · 0.3.5
 
 基线 `170ca55`（`0.3.4`）。`files::project_until` 改为 `ignore::WalkBuilder::build_parallel()` + 自定义 `filter_entry`/visitor；保留分层 `.gitignore` 安全校验与白名单规则栈、预算/深度/遍历项上限、UTF-8/UTF-16 解码；`Files` 按 key 排序，取消映射 `WalkState::Quit`，`seen`/`bytes`/`count` 改原子；`search.rs` 的 200/100/200/32000 与 `files::LIMIT` 提常量并纳入工具描述守卫。

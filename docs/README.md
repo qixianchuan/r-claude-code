@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现与搜索并行化改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化与级联压缩改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -54,13 +54,14 @@
 - [37-subagent-usage.md](37-subagent-usage.md) — SUBAGENT-01：子代理 token/缺失计数计入父 `/usage` 与持久化 Pair
 - [38-hook-total-timeout.md](38-hook-total-timeout.md) — HOOK-02：Hooks 链总时长预算 `total_timeout_ms`、单链截短与失败闭合
 - [39-session-save-retry.md](39-session-save-retry.md) — STORE-02：`/save` 人发起重试落盘，首次创建失败新建、续写失败追加，成功恢复常规落盘
-- [40-rust-advantage.md](40-rust-advantage.md) — 同机对照：启动 / 峰值内存 / 体积 / 搜索吞吐（rcc vs jcc native vs jcc jar），缺测项与优势兑现记录（搜索并行化已由 `0.3.5` 落地）
+- [40-rust-advantage.md](40-rust-advantage.md) — 同机对照：启动 / 峰值内存 / 体积 / 搜索吞吐（rcc vs jcc native vs jcc jar），缺测项与优势兑现记录（搜索并行化已由 `0.3.5` 落地，模型摘要 opt-in 已由 `0.3.6` 落地）
 - [41-roadmap.md](41-roadmap.md) — 路线图：L8–L12 批次表、0.4.0 / 1.0.0 触发条件与明确不做
 - [42-compact-user-words.md](42-compact-user-words.md) — CTX-01：`/compact` 的 Details 段用户原话优先逐字（≤256 token），极小预算回退旧 cap，答案仍截断
 - [43-tool-descriptions.md](43-tool-descriptions.md) — L8：七条工具描述改为能力导向（能力 / 何时用 / 怎么组合 / 注意事项）+ 参数说明，每条文案的代码出处核对表
 - [44-rcc-md-default.md](44-rcc-md-default.md) — L9：`--root DIR` 下根目录 `RCC.md` 默认注入、`RCC_NO_RCC=1` 关闭、`/doctor` 来源与大小、解除 `--allow-edit` 互斥与安全边界
 - [45-skills-discoverable.md](45-skills-discoverable.md) — L10：模型可发现技能的名字 + 描述系统索引、`Skill` 只读工具按调用展开正文（≤32 KiB）、索引 4 KiB 上限、未信任目录不进索引、编辑/Shell 关闭与子代理不开放
 - [46-search-parallel.md](46-search-parallel.md) — L11：`WalkBuilder::build_parallel()` 并行扫描、分层 `.gitignore` 规则缓存、确定性排序、取消映射 `WalkState::Quit`、原子计数/预算与搜索/文件常量描述守卫
+- [47-cascade-compaction.md](47-cascade-compaction.md) — L12：三级级联压缩（旧工具输出截短 → 本地模板摘录 → 显式 `/compact model` opt-in 模型摘要）、`Objective` 完整 Q 时省略、摘要输入/输出边界、失败回退与用量待记
 
 ## 4. 审查与复核（review/）
 
@@ -95,10 +96,11 @@
 | `RCC.md` 默认注入 `0.3.3` | 自动加载与关闭开关、`/doctor` 来源与大小、解除与 `--allow-edit` 互斥、链接/重解析点/大小/UTF-8 拒绝、系统提示权限边界、日志不外泄与 `--root` 单独使用的语义变更复核 | [46-rcc-md-default.md](review/46-rcc-md-default.md) |
 | Skills 模型可发现 `0.3.4` | 系统提示索引与未信任目录隔离、`Skill` 按调用展开/歧义/错误、索引 4 KiB/正文 32 KiB/上下文预算、双协议、`/skills` 不变、编辑/Shell 关闭与子代理不开放的改前 / 改后复核 | [47-skills-discoverable.md](review/47-skills-discoverable.md) |
 | 搜索并行化 `0.3.5` | `WalkBuilder::build_parallel()`、自定义过滤与 `.gitignore` 规则缓存、深度/预算/原子计数、排序一致性、取消 `WalkState::Quit`、常量描述守卫、三组 corpus 扫描 4.13–4.55× 与五命令逐字节一致的改前 / 改后复核 | [48-search-parallel.md](review/48-search-parallel.md) |
+| 级联压缩 `0.3.6` | 三级级联边界、`/compact model` 无工具摘要与失败回退、`Objective` 完整 Q 时省略/长 Q 保留、OpenAI/Anthropic 回环、摘要用量待记与 `accept_real.py` R9（未实跑）的改前 / 改后复核 | [49-cascade-compaction.md](review/49-cascade-compaction.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.5` / 308 测试 / LLVM 行覆盖 92.46%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.6` / 318 测试 / LLVM 行覆盖 92.62%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
