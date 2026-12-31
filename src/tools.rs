@@ -241,12 +241,21 @@ impl Registry {
     }
     pub fn precheck(&self, call: &Call) -> Result<(), Outcome> {
         let base = self.decision(call.kind());
-        let decision = self.decision_call(call);
+        let (decision, matched) = self.policy.explain_call(call);
         let repeated = self.denials.blocked(call);
         if let Some(path) = &self.audit {
             let logged = if repeated { Decision::Deny } else { decision };
-            if let Err(error) = crate::permissions::append_audit(path, call, base, logged, repeated)
-            {
+            let (source, pattern) = if repeated {
+                ("repeated_denial", None)
+            } else {
+                match matched {
+                    Some((source, pattern)) => (source.as_str(), Some(pattern)),
+                    None => ("base", None),
+                }
+            };
+            if let Err(error) = crate::permissions::append_audit(
+                path, call, base, logged, repeated, source, pattern,
+            ) {
                 return Err(Outcome::Failed(format!(
                     "Tool denied: permission audit failed ({error})"
                 )));

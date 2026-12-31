@@ -24,12 +24,30 @@ pub struct Rule {
     pub decision: Decision,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuleSource {
+    Cli,
+    Project,
+    User,
+}
+
+impl RuleSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Project => "project",
+            Self::User => "user",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TargetRule {
     kind: Kind,
     pattern: String,
     decision: Decision,
     path_mode: bool,
+    source: RuleSource,
 }
 
 impl TargetRule {
@@ -105,27 +123,40 @@ impl Policy {
     /// Base CLI capabilities are a hard floor: target rules only tune calls
     /// whose tool kind is already enabled. Matching rules combine Deny > Ask > Allow.
     pub fn decide_call(&self, call: &Call) -> Decision {
+        self.explain_call(call).0
+    }
+
+    pub(crate) fn explain_call(&self, call: &Call) -> (Decision, Option<(RuleSource, &str)>) {
         let base = self.decide(call.kind());
         if base == Decision::Deny {
-            return Decision::Deny;
+            return (Decision::Deny, None);
         }
         // Glob/Grep 规则匹配候选文件路径，在搜索时逐文件过滤，不按 pattern 参数裁决。
         if matches!(call.kind(), Kind::Glob | Kind::Grep) {
-            return base;
+            return (base, None);
         }
         let target = target_of(call);
-        let mut matched = None;
+        let mut matched: Option<(Decision, RuleSource, &str)> = None;
         for rule in &self.target_rules {
             if rule.kind != call.kind() || !rule.matches(target) {
                 continue;
             }
-            matched = Some(match (matched, rule.decision) {
-                (Some(Decision::Deny), _) | (_, Decision::Deny) => Decision::Deny,
-                (Some(Decision::Ask), _) | (_, Decision::Ask) => Decision::Ask,
-                _ => Decision::Allow,
-            });
+            let better = match matched {
+                None => true,
+                Some((Decision::Deny, _, _)) => false,
+                Some(_) if rule.decision == Decision::Deny => true,
+                Some((Decision::Ask, _, _)) => false,
+                Some(_) if rule.decision == Decision::Ask => true,
+                Some(_) => false,
+            };
+            if better {
+                matched = Some((rule.decision, rule.source, &rule.pattern));
+            }
         }
-        matched.unwrap_or(base)
+        match matched {
+            Some((decision, source, pattern)) => (decision, Some((source, pattern))),
+            None => (base, None),
+        }
     }
 
     /// 搜索类工具按实际文件路径过滤：Deny 命中即隐藏；只要存在 Allow 规则，
@@ -197,7 +228,7 @@ impl Rules {
             return Err("Rules file exceeds 16 KiB");
         }
         let text = read_limited(path, "Rules file exceeds 16 KiB", "Cannot read rules file")?;
-        Self::parse(&text)
+        Self::parse_source(&text, RuleSource::Cli)
     }
 
     /// Load `DIR/.rcc/rules.json` from an explicitly trusted project directory.
@@ -222,7 +253,7 @@ impl Rules {
             ".rcc/rules.json exceeds 16 KiB",
             "Cannot read .rcc/rules.json",
         )?;
-        Self::parse(&text)
+        Self::parse_source(&text, RuleSource::Project)
     }
 
     /// Load the user-level `~/.rcc/rules.json` if present; missing file is not an error.
@@ -272,10 +303,15 @@ impl Rules {
             "User rules file exceeds 16 KiB",
             "Cannot read user rules file",
         )?;
-        Self::parse(&text)
+        Self::parse_source(&text, RuleSource::User)
     }
 
+    #[cfg(test)]
     fn parse(text: &str) -> Result<Self, &'static str> {
+        Self::parse_source(text, RuleSource::Cli)
+    }
+
+    fn parse_source(text: &str, source: RuleSource) -> Result<Self, &'static str> {
         if text.contains('\0') {
             return Err("Invalid rules file");
         }
@@ -328,6 +364,7 @@ impl Rules {
                 pattern: raw.pattern,
                 decision,
                 path_mode,
+                source,
             });
         }
         Ok(Self { target_rules })
@@ -400,6 +437,8 @@ pub(crate) fn append_audit(
     base: Decision,
     decision: Decision,
     repeated: bool,
+    source: &str,
+    pattern: Option<&str>,
 ) -> Result<(), &'static str> {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -413,6 +452,8 @@ pub(crate) fn append_audit(
         "base": decision_name(base),
         "decision": decision_name(decision),
         "repeated_denial": repeated,
+        "rule_source": source,
+        "rule_match": pattern,
     });
     let mut line = record.to_string();
     line.push('\n');
@@ -1457,8 +1498,12 @@ mod tests {
         assert_eq!(lines[0]["base"], "allow");
         assert_eq!(lines[0]["decision"], "deny");
         assert_eq!(lines[0]["repeated_denial"], false);
+        assert_eq!(lines[0]["rule_source"], "cli");
+        assert_eq!(lines[0]["rule_match"], "secret.txt");
         assert_eq!(lines[1]["target"], "ok.txt");
         assert_eq!(lines[1]["decision"], "allow");
+        assert_eq!(lines[1]["rule_source"], "base");
+        assert_eq!(lines[1]["rule_match"], serde_json::Value::Null);
 
         std::fs::remove_file(&audit).unwrap();
         std::fs::create_dir(&audit).unwrap();
@@ -1485,6 +1530,7 @@ mod tests {
         .unwrap();
         let loaded = Rules::load_user_from(dir).unwrap();
         assert_eq!(loaded.target_rules.len(), 1);
+        assert_eq!(loaded.target_rules[0].source, RuleSource::User);
         std::fs::write(&path, "{").unwrap();
         assert_eq!(
             Rules::load_user_from(dir).unwrap_err(),
@@ -1528,7 +1574,9 @@ mod tests {
             r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"allow"}]}"#,
         )
         .unwrap();
-        assert_eq!(Rules::load_project(dir).unwrap().target_rules.len(), 1);
+        let project = Rules::load_project(dir).unwrap();
+        assert_eq!(project.target_rules.len(), 1);
+        assert_eq!(project.target_rules[0].source, RuleSource::Project);
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Rules::load_project(dir).unwrap_err(), "Invalid rules file");
         std::fs::write(&path, " ".repeat(MAX_RULES_BYTES + 1)).unwrap();
