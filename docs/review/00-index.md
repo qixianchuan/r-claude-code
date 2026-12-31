@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话清理 · 0.3.11
+
+基线 `2b348f3`（`0.3.10`）。STORE-02 第二批：新增 `/sessions prune KEEP`（0..=100000），对 `session::list()` 返回的当前目录有效会话按最近优先保留 KEEP 个，当前会话始终保护；待删会话先 `Log::lock`（`try_lock`），拿到锁才删除 `{id}.jsonl`，锁忙跳过并计入 `skipped busy`；不删 `.lock`、检查点、其它目录或损坏会话。输出 `Removed N sessions (kept K, skipped S busy)`。
+
+| 专题 | 结论 |
+|---|---|
+|[54 会话清理复核](54-session-prune.md)|Rust 119（108 单测 + 11 离线集成）+ Python 212（+2，session 45）= 331 测试通过，LLVM 行覆盖 92.58%（8127/8778）；用法校验、三会话 `/sessions prune 1` 只剩最新 `newest`、`KEEP=0` 保护当前 `current-one`、锁忙 `Removed 0 sessions (kept 2, skipped 1 busy)` 且解锁后删除旧会话均有断言；既有会话列表/导出/保存重试测试回归通过；不可恢复删除、`.lock` 残留、无自动清理列为非阻塞观察；全量首跑既有 shell 超时两项受负载抖动失败，单独重跑与完整重试均通过并已记录|
+
 ## 会话导出 · 0.3.10
 
 基线 `bd89078`（`0.3.9`）。STORE-02 第一批：新增显式 `/export PATH`，把当前内存问答写成固定 Markdown（`# rcc session export`、`Session: <id>`、`Pairs: <n>`、`## Question N` / `### Answer N`）；`session::export` 用 `create_new` 只建新文件（已存在含链接返回 `Export destination already exists`），拒绝空/控制字符路径（`Invalid export path`），不自动建父目录，写/同步失败删除新建文件并返回 `Export failed`；不修改 JSONL、`persisted`、`save_failed`，`--no-save` 与降级会话可导出。命令计数 16 → 17。
