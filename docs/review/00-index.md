@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## REL-01 真实模型验收重跑 · 0.3.27
+
+基线 `7ebbb9e9`（`0.3.26`）。REL-01 真实模型验收：用 HyperAI OpenAI 兼容 key 对当前 release 二进制运行 `scripts/accept_real.py` 全量 `R1`–`R11`，`R9`/`R10`/`R11` 首次真实通过；产品源码零改动，仅版本号 `0.3.26` → `0.3.27` 与文档同步。
+
+| 专题 | 结论 |
+|---|---|
+|[70 REL-01 真实模型验收重跑复核](70-real-acceptance-rerun.md)|`accept_real.py` **11/11 passed**（R1–R11；R9 `summary_ready=true mode=compact+model`、R10 `summary_merged=true mode=compact+model`、R11 `summary_refreshed=true summary_used=true`）；本地 Rust 119 + Python 220 = 339、覆盖率 8424/9102 = 92.55%、release 10,777,600 字节；Anthropic `/v1/messages` 403 与 Gitee CI 未核对列为边界|
+
 ## GitHub Actions 跨平台验证基座 · 0.3.26
 
 基线 `035284c4`（`0.3.25`）。REL-01 跨平台验证：新增 `.github/workflows/ci.yml` 在 `ubuntu-latest` / `macos-latest` 运行 `scripts/verify.py`，Ubuntu 额外运行 `coverage.py`；修复首次 CI 暴露的 11 个 Unix `ValueError: flush of closed file`（`tests/network.py::close_stdin`），无产品代码改动。

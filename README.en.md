@@ -12,7 +12,7 @@
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-339%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.55%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.26-f59e0b?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.27-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -75,7 +75,7 @@ cargo build --locked --release   # output: target/release/rcc (rcc.exe on Window
 cargo test --locked              # 108 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.26`; `rcc demo` prints `蓝色`.
+`rcc --version` prints `rcc 0.3.27`; `rcc demo` prints `蓝色`.
 
 To run the full regression gate:
 
@@ -105,7 +105,7 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.26` | `339` (Rust 119 + Python 220) | `8` / `17` | `2` | `92.55%` (8424/9102) | `10.28 MB` |
+| `0.3.27` | `339` (Rust 119 + Python 220) | `8` / `17` | `2` | `92.55%` (8424/9102) | `10.28 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -130,7 +130,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 - **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 220 tests, 1 Windows-only skip; Ubuntu coverage 92.55%). Gitee CI results are still unchecked.
 - **Shell**: foreground single-command execution only, no sandbox, no background sessions.
-- **Model verification**: offline loopback tests cover both protocols; the most recent real-model acceptance run recorded 8/8 on the OpenAI-compatible protocol at `0.3.2`. A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
+- **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on HyperAI `gpt-6-astra` over the OpenAI-compatible protocol (`0.3.2` previously recorded 8/8). A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
 
 ## 📄 License
