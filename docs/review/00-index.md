@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 规则命中来源审计 · 0.3.17
+
+基线 `b79e6b06`（`0.3.16`）。PERM-03 第三批：`TargetRule` 增加 `RuleSource`（`cli`/`project`/`user`），`Policy::explain_call` 返回决策与命中的最高优先级规则；`--rules-audit` 预检记录新增 `rule_source`（规则来源 / `base` / `repeated_denial`）与 `rule_match`（pattern 或 `null`）；决策行为与结果审计不变。
+
+| 专题 | 结论 |
+|---|---|
+|[60 规则命中来源审计复核](60-rule-source-audit.md)|Rust 119（108 单测 + 11 离线集成）+ Python 215 = 334 测试通过（Debug/Release），LLVM 行覆盖 92.56%（8288/8954）；`RuleSource` 三类加载来源与 CLI 命中/base 未命中审计字段断言通过；无新依赖、无格式变更；只记最高优先级一条（同优先级 user→cli→project 先出现者）、Glob/Grep 逐文件过滤仍为 base 列为边界|
+
 ## `/export` 流式写出 · 0.3.16
 
 基线 `1dcd447b`（`0.3.15`）。STORE-02 第四批：`session::export` 从整串内存拼接改为 `BufWriter<&mut File>` 逐段 `write!`（头部 + 每对 Question/Answer），`flush`/`drop`/`sync_all`；失败仍删除新建文件并返回 `Export failed`。Markdown 字节、`create_new` 防覆盖/链接、路径校验与 `--no-save` 行为不变。
