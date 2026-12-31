@@ -125,7 +125,7 @@ fn show_context(
 fn summarize(
     engine: &mut Option<Engine>,
     selected: &crate::config::Selection,
-    pairs: &[session::Pair],
+    prompt: &str,
 ) -> std::result::Result<(String, Option<u64>), String> {
     let client = match engine {
         Some(client) => client,
@@ -144,7 +144,7 @@ fn summarize(
                     Ok(()) => Err(Status::Cancelled),
                     Err(_) => Err(Status::RequestFailed),
                 },
-                result = provider.summarize(pairs) => result,
+                result = provider.summarize(prompt) => result,
             }
         })
         .map_err(|status| status.to_string())
@@ -337,31 +337,88 @@ pub fn start(args: &[String]) -> Result<u8> {
                 }
                 ["/compact", "model"] => {
                     *compact = true;
-                    *summary = None;
                     let old_count = current.pairs.len().saturating_sub(2);
                     if old_count == 0 {
+                        *summary = None;
                         eprintln!("No older pairs to summarize; using local excerpts");
                     } else {
-                        match summarize(&mut engine, &selected, &current.pairs) {
-                            Ok((text, tokens)) => {
-                                pending_usage.record(tokens);
-                                match crate::context::model_excerpt(&text) {
-                                    Some(excerpt) => {
-                                        *summary = Some(SummaryState {
-                                            upto: old_count,
-                                            excerpt,
-                                        });
-                                        println!(
-                                            "Model summary ready: {old_count} older pairs summarized"
-                                        );
+                        let window = crate::context::window()?;
+                        let prompt_budget = crate::context::summary_budget(window);
+                        let previous = summary.as_ref().map(|s| {
+                            (
+                                s.upto,
+                                crate::context::model_summary_body(&s.excerpt).map(str::to_owned),
+                            )
+                        });
+                        match previous {
+                            Some((upto, _)) if old_count <= upto => {
+                                println!("Model summary already covers all older pairs");
+                            }
+                            Some((upto, Some(body))) => {
+                                let newer = &current.pairs[upto..old_count];
+                                match crate::context::merge_prompt(&body, newer, prompt_budget) {
+                                    Some(prompt) => {
+                                        match summarize(&mut engine, &selected, &prompt) {
+                                            Ok((text, tokens)) => {
+                                                pending_usage.record(tokens);
+                                                match crate::context::model_excerpt(&text) {
+                                                    Some(excerpt) => {
+                                                        *summary = Some(SummaryState {
+                                                            upto: old_count,
+                                                            excerpt,
+                                                        });
+                                                        println!(
+                                                            "Model summary updated: {} newer pairs merged ({old_count} older pairs summarized)",
+                                                            old_count - upto
+                                                        );
+                                                    }
+                                                    None => eprintln!(
+                                                        "Model summary update failed: empty or invalid summary; keeping previous model summary"
+                                                    ),
+                                                }
+                                            }
+                                            Err(error) => eprintln!(
+                                                "Model summary update failed: {error}; keeping previous model summary"
+                                            ),
+                                        }
                                     }
                                     None => eprintln!(
-                                        "Model summary failed: empty or invalid summary; using local excerpts"
+                                        "Model summary update failed: prompt does not fit; keeping previous model summary"
                                     ),
                                 }
                             }
-                            Err(error) => {
-                                eprintln!("Model summary failed: {error}; using local excerpts");
+                            _ => {
+                                *summary = None;
+                                match crate::context::summary_prompt(&current.pairs, prompt_budget)
+                                {
+                                    Some(prompt) => {
+                                        match summarize(&mut engine, &selected, &prompt) {
+                                            Ok((text, tokens)) => {
+                                                pending_usage.record(tokens);
+                                                match crate::context::model_excerpt(&text) {
+                                                    Some(excerpt) => {
+                                                        *summary = Some(SummaryState {
+                                                            upto: old_count,
+                                                            excerpt,
+                                                        });
+                                                        println!(
+                                                            "Model summary ready: {old_count} older pairs summarized"
+                                                        );
+                                                    }
+                                                    None => eprintln!(
+                                                        "Model summary failed: empty or invalid summary; using local excerpts"
+                                                    ),
+                                                }
+                                            }
+                                            Err(error) => eprintln!(
+                                                "Model summary failed: {error}; using local excerpts"
+                                            ),
+                                        }
+                                    }
+                                    None => eprintln!(
+                                        "Model summary failed: prompt does not fit; using local excerpts"
+                                    ),
+                                }
                             }
                         }
                     }

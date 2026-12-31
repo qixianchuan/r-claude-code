@@ -72,21 +72,25 @@ const SUMMARY_PAIR_TOKENS: usize = 256;
 const MODEL_SUMMARY_HEADER: &str =
     "History summary (model-generated; older pairs summarized; one model call):\n";
 const SUMMARY_INSTRUCTION: &str = "Summarize the earlier conversation below for continuing the work. Do not invent facts or decisions. Keep the user's objective, constraints, completed work, current state, blockers, next step and relevant files. Reply with plain text using exactly these section labels:\nObjective: ...\nDetails:\n- ...\nCompleted: ...\nActive: ...\nBlocked: ...\nNext Move: ...\nRelevant Files: ...\nReply with only the summary; no markdown fences.\n\nEarlier conversation:\n";
+const MERGE_INSTRUCTION: &str = "Update the earlier conversation summary below using the newer conversation exchanges to merge. Do not invent facts or decisions. Preserve still-relevant prior facts, update anything superseded, and keep the user's objective, constraints, completed work, current state, blockers, next step and relevant files. Reply with plain text using exactly these section labels:\nObjective: ...\nDetails:\n- ...\nCompleted: ...\nActive: ...\nBlocked: ...\nNext Move: ...\nRelevant Files: ...\nReply with only the summary; no markdown fences.\n\n";
 
-/// Build the opt-in model summary prompt from the older pairs only (the latest
-/// two full pairs stay untouched). Returns `None` when there is nothing to
-/// summarize or the budget cannot hold the instruction plus one bounded pair.
-pub fn summary_prompt(pairs: &[Pair], budget: usize) -> Option<String> {
-    let old = pairs.get(..pairs.len().checked_sub(2)?)?;
-    if old.is_empty() {
-        return None;
-    }
-    let room = budget
-        .checked_sub(estimate(SUMMARY_INSTRUCTION))?
-        .checked_sub(32)?;
+pub(crate) fn summary_budget(window: usize) -> usize {
+    capacity(window)
+        .saturating_sub(256)
+        .clamp(128, SUMMARY_INPUT_TOKENS)
+}
+
+/// Recover the model-produced body from a cached model excerpt.
+pub fn model_summary_body(excerpt: &str) -> Option<&str> {
+    excerpt
+        .strip_prefix(MODEL_SUMMARY_HEADER)
+        .filter(|body| !body.is_empty())
+}
+
+fn bounded_transcript(pairs: &[Pair], room: usize) -> Option<(Vec<String>, usize)> {
     let mut used = 0usize;
     let mut lines: Vec<String> = Vec::new();
-    for p in old.iter().rev() {
+    for p in pairs.iter().rev() {
         let line = format!(
             "- Q: {}\n  A: {}\n",
             snippet(&p.question, SUMMARY_PAIR_TOKENS),
@@ -103,17 +107,57 @@ pub fn summary_prompt(pairs: &[Pair], budget: usize) -> Option<String> {
         return None;
     }
     lines.reverse();
-    let mut prompt = String::from(SUMMARY_INSTRUCTION);
-    let omitted = old.len() - lines.len();
+    let omitted = pairs.len() - lines.len();
+    Some((lines, omitted))
+}
+
+fn assemble_prompt(
+    instruction: &str,
+    preamble: &str,
+    pairs: &[Pair],
+    label: &str,
+    budget: usize,
+) -> Option<String> {
+    let fixed = estimate(instruction)
+        .checked_add(estimate(preamble))?
+        .checked_add(32)?;
+    let room = budget.checked_sub(fixed)?;
+    let (lines, omitted) = bounded_transcript(pairs, room)?;
+    let mut prompt = String::from(instruction);
+    prompt.push_str(preamble);
     if omitted > 0 {
         prompt.push_str(&format!(
-            "(showing the latest {} of {} older pairs; other older pairs omitted)\n",
+            "(showing the latest {} of {} {label}; other {label} omitted)\n",
             lines.len(),
-            old.len()
+            pairs.len()
         ));
     }
     prompt.push_str(&lines.concat());
     (estimate(&prompt) <= budget).then_some(prompt)
+}
+
+/// Build the opt-in model summary prompt from the older pairs only (the latest
+/// two full pairs stay untouched). Returns `None` when there is nothing to
+/// summarize or the budget cannot hold the instruction plus one bounded pair.
+pub fn summary_prompt(pairs: &[Pair], budget: usize) -> Option<String> {
+    let old = pairs.get(..pairs.len().checked_sub(2)?)?;
+    if old.is_empty() {
+        return None;
+    }
+    assemble_prompt(SUMMARY_INSTRUCTION, "", old, "older pairs", budget)
+}
+
+/// Build an incremental merge prompt from a previous summary body plus the
+/// newer pairs that became older since the cached summary was created.
+pub fn merge_prompt(previous: &str, newer: &[Pair], budget: usize) -> Option<String> {
+    let previous = previous.trim();
+    if previous.is_empty() || previous.contains('\0') || newer.is_empty() {
+        return None;
+    }
+    let previous_limit = SUMMARY_OUTPUT_TOKENS.min(budget / 3).max(1);
+    let previous = snippet(previous, previous_limit);
+    let preamble = format!("Previous summary:\n{previous}\n\nNewer conversation to merge:\n");
+    assemble_prompt(MERGE_INSTRUCTION, &preamble, newer, "newer pairs", budget)
 }
 
 /// Validate and bound a model response before it enters the compact excerpt.
@@ -540,6 +584,26 @@ mod tests {
         let prompt = summary_prompt(&pairs, 1024).unwrap();
         assert!(prompt.contains("older pairs omitted"));
         assert!(estimate(&prompt) <= 1024);
+    }
+    #[test]
+    fn merge_prompt_carries_previous_summary_and_newer_pairs() {
+        let previous = "Objective: keep prior work\nDetails:\n- old decision";
+        let newer = [pair("second question", &"答".repeat(400))];
+        let prompt = merge_prompt(previous, &newer, 2048).unwrap();
+        assert!(prompt.contains(&format!(
+            "Previous summary:\n{previous}\n\nNewer conversation to merge:"
+        )));
+        assert!(prompt.contains("- Q: second question"));
+        assert!(estimate(&prompt) <= 2048);
+        let excerpt = model_excerpt(previous).unwrap();
+        assert_eq!(model_summary_body(&excerpt), Some(previous));
+        assert!(model_summary_body("not a model excerpt").is_none());
+        assert!(merge_prompt(previous, &[], 2048).is_none());
+        assert!(merge_prompt(" ", &newer, 2048).is_none());
+        assert!(merge_prompt(previous, &newer, 1).is_none());
+        let long = merge_prompt(&"x".repeat(10_000), &newer, 2048).unwrap();
+        assert!(estimate(&long) <= 2048);
+        assert!(long.len() < 10_000);
     }
     #[test]
     fn model_excerpt_rejects_empty_and_bounds_long_output() {

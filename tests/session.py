@@ -470,6 +470,65 @@ class Session(unittest.TestCase):
         self.assertIn('- Q: first',self.contents(self.server.requests[4])[0])
         self.assertNotIn('答'*400,self.contents(self.server.requests[4])[0])
 
+    def test_compact_model_merge_updates_summary(self):
+        first_summary=('Objective: initial pass\nDetails:\n- alpha\nCompleted: none\n'
+                       'Active: start\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        second_summary=('Objective: merged pass\nDetails:\n- alpha\n- beta\nCompleted: none\n'
+                        'Active: third\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        first_reply=mock.event(dict(content=first_summary),'stop')+mock.DONE
+        second_reply=mock.event(dict(content=second_summary),'stop')+mock.DONE
+        self.server.responses=([(200,mock.ANSWER)]*3+[(200,first_reply),(200,mock.ANSWER),
+                               (200,second_reply),(200,mock.ANSWER)])
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\nfourth\n/compact model\n'
+                             '/compact model\nfifth\n/usage\n/context\n')
+        self.assertIn('Model summary ready: 1 older pairs summarized',out)
+        self.assertIn('Model summary updated: 1 newer pairs merged (2 older pairs summarized)',out)
+        self.assertIn('Model summary already covers all older pairs',out)
+        self.assertIn('missing_requests=7',out)
+        self.assertIn('mode=compact+model',out)
+        self.assertIn('excerpts=2',out)
+        self.assertEqual(len(self.server.requests),7)
+        fresh=self.server.requests[3][2]
+        self.assertNotIn('tools',fresh)
+        self.assertIn('Earlier conversation:',fresh['messages'][0]['content'])
+        self.assertNotIn('Previous summary:',fresh['messages'][0]['content'])
+        merged=self.server.requests[5][2]
+        self.assertNotIn('tools',merged)
+        prompt=merged['messages'][0]['content']
+        self.assertIn('Previous summary:',prompt)
+        self.assertIn('Objective: initial pass',prompt)
+        self.assertIn('Newer conversation to merge:',prompt)
+        self.assertIn('- Q: second',prompt)
+        self.assertNotIn('- Q: third',prompt)
+        self.assertNotIn('- Q: fourth',prompt)
+        compact=self.contents(self.server.requests[6])
+        self.assertTrue(compact[0].startswith('History summary (model-generated; older pairs summarized; one model call):'))
+        self.assertIn('Objective: merged pass',compact[0])
+        self.assertIn('third',compact[0])
+        self.assertIn('fourth',compact[2])
+        self.assertNotIn('second','\n'.join(compact))
+        pairs=[json.loads(line) for line in self.log().read_bytes().splitlines()[1:]]
+        self.assertTrue(pairs[4]['compressed'])
+
+    def test_compact_model_merge_failure_keeps_previous_summary(self):
+        first_summary=('Objective: initial pass\nDetails:\n- alpha\nCompleted: none\n'
+                       'Active: start\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        first_reply=mock.event(dict(content=first_summary),'stop')+mock.DONE
+        self.server.responses=([(200,mock.ANSWER)]*3+[(200,first_reply),(200,mock.ANSWER),
+                               (500,b''),(200,mock.ANSWER)])
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\nfourth\n/compact model\n'
+                             'fifth\n/context\n')
+        self.assertIn('Model summary update failed',err)
+        self.assertIn('keeping previous model summary',err)
+        self.assertIn('mode=compact+model',out)
+        self.assertEqual(len(self.server.requests),7)
+        self.assertIn('Previous summary:',self.server.requests[5][2]['messages'][0]['content'])
+        compact=self.contents(self.server.requests[6])
+        self.assertTrue(compact[0].startswith('History summary (model-generated; older pairs summarized; one model call):'))
+        self.assertIn('Objective: initial pass',compact[0])
+        self.assertIn('second',compact[0])
+        self.assertNotIn('first','\n'.join(compact))
+
     def test_context_no_model(self):
         del self.env['OPENAI_API_KEY']
         out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n/compact model\n')

@@ -75,16 +75,10 @@ impl Provider {
         Err(Status::ProtocolError)
     }
 
-    /// Opt-in one-shot model summary of the older pairs. Sends no tools and
-    /// accepts only a plain completed text answer; callers validate/bound it.
-    pub async fn summarize(
-        &self,
-        pairs: &[crate::session::Pair],
-    ) -> Result<(String, Option<u64>), Status> {
-        let budget = crate::context::capacity(self.config.window)
-            .saturating_sub(256)
-            .clamp(128, crate::context::SUMMARY_INPUT_TOKENS);
-        let prompt = crate::context::summary_prompt(pairs, budget).ok_or(Status::ContextFull)?;
+    /// Opt-in one-shot model summary/merge for a caller-built prompt. Sends no
+    /// tools and accepts only a plain completed text answer; callers validate
+    /// and bound the prompt and response.
+    pub async fn summarize(&self, prompt: &str) -> Result<(String, Option<u64>), Status> {
         let mut body: Value = json!({
             "model": self.config.model,
             "messages": [{"role":"user","content":prompt}],
