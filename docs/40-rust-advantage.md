@@ -16,7 +16,7 @@
 | jcc-native | `j-claude-code/dist/jcc-0.5.0/jcc.exe` | `0.5.0` | Java 版 GraalVM native-image 历史产物；仓库里**没有**更新的 native 产物 |
 | jcc-jar | `j-claude-code/dist/jcc-0.9.0/jcc.jar` | `0.9.0` | Java 版最新发布 JAR，经 `JDK 21.0.2`（`D:/software/jdk-21.0.2`）运行 |
 
-三个版本的功能面不同（jcc `0.9.0` 为 14 工具 / 29 命令，rcc 为 7 工具 / 16 命令），本文只比较**语言运行时决定的部分**，不比较功能。
+三个版本的功能面不同（jcc `0.9.0` 为 14 工具 / 29 命令，rcc 为 8 工具 / 17 命令），本文只比较**语言运行时决定的部分**，不比较功能。
 
 ## 实验一 · 启动时间、峰值内存与产物大小
 

@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话导出 · 0.3.10
+
+基线 `bd89078`（`0.3.9`）。STORE-02 第一批：新增显式 `/export PATH`，把当前内存问答写成固定 Markdown（`# rcc session export`、`Session: <id>`、`Pairs: <n>`、`## Question N` / `### Answer N`）；`session::export` 用 `create_new` 只建新文件（已存在含链接返回 `Export destination already exists`），拒绝空/控制字符路径（`Invalid export path`），不自动建父目录，写/同步失败删除新建文件并返回 `Export failed`；不修改 JSONL、`persisted`、`save_failed`，`--no-save` 与降级会话可导出。命令计数 16 → 17。
+
+| 专题 | 结论 |
+|---|---|
+|[53 会话导出复核](53-session-export.md)|Rust 119（108 单测 + 11 离线集成）+ Python 210（+2，session 43）= 329 测试通过，LLVM 行覆盖 92.59%（8098/8746）；导出成功含空格路径/固定 Markdown/日志 id、重复路径 `Export destination already exists` 且原文件不变、空路径 `Usage: /export PATH`、缺失父目录 `Export failed` 且不建目录、`--no-save` 输出 `(new)` 且不建 `sessions` 均有断言；既有存储/摘要/恢复测试回归通过；不可回导格式、错误细分与流式写出列为非阻塞观察|
+
 ## 状态目录检查点原子发布 · 0.3.9
 
 基线 `8ac4f99`（`0.3.8`）。FS-01 第一批：`Plan::save` 先在 `commit.lock` 内写 `.rcc-stage-<16位随机>` staging 并 `sync_all`，再 `persist_noclobber` 到最终 `rcc-<16位>`；`restore` 仍只接受合法 `rcc-` id；Unix 下同步检查点目录项。每次保存前清理遗留 `.rcc-stage-*` 普通非链接文件，合法检查点不清理。检查点格式、`commit.lock` 协议与编辑/恢复流程不变。
