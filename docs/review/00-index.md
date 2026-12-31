@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 用户规则禁用开关 · 0.3.14
+
+基线 `c895adba`（`0.3.13`）。PERM-03 第一批：`Rules::load_user()` 读取 `RCC_NO_USER_RULES`：未设置/`0` 保持原行为，`1` 直接返回空规则（不访问/不校验 `~/.rcc/rules.json`），其它值返回 `RCC_NO_USER_RULES must be 0 or 1`（联网前退出码 2）；`USAGE` 同步说明。只影响用户级规则，不改 `--rules`/`--trust-rules` 合并与 `load_user_from`。
+
+| 专题 | 结论 |
+|---|---|
+|[57 用户规则禁用开关复核](57-user-rules-disable.md)|Rust 119（108 单测 + 11 离线集成）+ Python 215（+1，rules 10）= 334 测试通过，LLVM 行覆盖 92.63%（8216/8870）；`RCC_NO_USER_RULES=1` 时用户 deny 不拦截 Read、非法用户 JSON 仍正常请求、非法值 `2` 退出码 2 且零请求均有断言；既有用户/项目规则与审计测试回归通过；显式 opt-out 安全语义与子进程继承列为非阻塞观察|
+
 ## 会话清理 CLI · 0.3.13
 
 基线 `3b9f555c`（`0.3.12`）。STORE-02 第三批：`repl::start` 开头把 `sessions` 参数分派扩展为 `rcc sessions`（列表）与 `rcc sessions prune KEEP`（0..=100000；调用 `session::prune(keep, None)` 并打印 `Removed N sessions (kept K, skipped S busy)`）；`USAGE` 同步说明。其他 `sessions` 参数返回 `USAGE` 退出码 2。复用既有清理规则/锁保护，不改交互 `/sessions prune`。
