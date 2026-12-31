@@ -567,20 +567,31 @@ pub fn start(args: &[String]) -> Result<u8> {
                     eprintln!("Cleared; no file access");
                 }
                 ["/sessions", "prune", rest @ ..] => {
-                    let keep = if rest.len() == 1 {
-                        rest[0].parse::<usize>().ok().filter(|k| *k <= 100_000)
-                    } else {
-                        None
+                    let (keep_arg, dry_run) = match rest {
+                        [keep] => (Some(*keep), false),
+                        [keep, flag] if *flag == "--dry-run" => (Some(*keep), true),
+                        _ => (None, false),
                     };
+                    let keep = keep_arg
+                        .and_then(|k| k.parse::<usize>().ok())
+                        .filter(|k| *k <= 100_000);
                     match keep {
-                        None => eprintln!("Usage: /sessions prune KEEP (0..=100000)"),
+                        None => eprintln!("Usage: /sessions prune KEEP (0..=100000) [--dry-run]"),
                         Some(k) => {
                             let id = current.id();
                             let protect = (id != "(new)").then_some(id);
-                            match session::prune(k, protect) {
-                                Ok((removed, kept, skipped)) => print_safe(&format!(
-                                    "Removed {removed} sessions (kept {kept}, skipped {skipped} busy)"
-                                )),
+                            let result = if dry_run {
+                                session::prune_dry_run(k, protect)
+                            } else {
+                                session::prune(k, protect)
+                            };
+                            match result {
+                                Ok((removed, kept, skipped)) => {
+                                    let verb = if dry_run { "Would remove" } else { "Removed" };
+                                    print_safe(&format!(
+                                        "{verb} {removed} sessions (kept {kept}, skipped {skipped} busy)"
+                                    ));
+                                }
                                 Err(e) => eprintln!("{e}"),
                             }
                         }

@@ -113,6 +113,21 @@ class Session(unittest.TestCase):
         self.assertNotIn('newest',out)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
 
+    def test_sessions_prune_interactive_dry_run(self):
+        for name in ('old-a','old-b','new-c'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        out,err = self.cli(text='/sessions prune 1 --dry-run\n/sessions prune --dry-run 1\n')
+        self.assertIn('Would remove 2 sessions (kept 1, skipped 0 busy)',out)
+        self.assertIn('Usage: /sessions prune KEEP (0..=100000) [--dry-run]',err)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),3)
+        out,_err = self.cli(text='current-one\n/sessions prune 0 --dry-run\n')
+        self.assertIn('Would remove 3 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),4)
+        out,_err = self.cli(text='/sessions prune 1\n')
+        self.assertIn('Removed 3 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
     def test_sessions_prune_skips_busy_session(self):
         for name in ('old-busy','new-kept'):
             self.cli(text=name+'\n')
