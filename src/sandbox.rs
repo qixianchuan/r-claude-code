@@ -6,13 +6,16 @@
 use std::path::Path;
 use std::process::{Child, Command};
 
+#[cfg(windows)]
 pub const MEMORY_LIMIT_BYTES: usize = 512 * 1024 * 1024;
+#[cfg(windows)]
 pub const ACTIVE_PROCESS_LIMIT: u32 = 32;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     #[allow(dead_code)]
     Unavailable,
+    #[allow(dead_code)]
     Failed,
 }
 
@@ -275,7 +278,7 @@ mod platform {
     unsafe extern "C" {
         fn syscall(number: usize, ...) -> isize;
         fn prctl(option: i32, ...) -> i32;
-        fn open(pathname: *const u8, flags: i32, ...) -> i32;
+        fn open(pathname: *const std::ffi::c_char, flags: i32, ...) -> i32;
         fn close(fd: i32) -> i32;
     }
 
@@ -319,7 +322,7 @@ mod platform {
             }
             let ruleset = unsafe { File::from_raw_fd(fd as i32) };
             let path = CString::new(root.as_os_str().as_bytes()).map_err(|_| Error::Failed)?;
-            let root_fd = unsafe { open(path.as_ptr().cast::<u8>(), O_PATH | O_CLOEXEC) };
+            let root_fd = unsafe { open(path.as_ptr(), O_PATH | O_CLOEXEC) };
             if root_fd < 0 {
                 return Err(Error::Failed);
             }
