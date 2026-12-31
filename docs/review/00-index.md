@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 状态目录检查点原子发布 · 0.3.9
+
+基线 `8ac4f99`（`0.3.8`）。FS-01 第一批：`Plan::save` 先在 `commit.lock` 内写 `.rcc-stage-<16位随机>` staging 并 `sync_all`，再 `persist_noclobber` 到最终 `rcc-<16位>`；`restore` 仍只接受合法 `rcc-` id；Unix 下同步检查点目录项。每次保存前清理遗留 `.rcc-stage-*` 普通非链接文件，合法检查点不清理。检查点格式、`commit.lock` 协议与编辑/恢复流程不变。
+
+| 专题 | 结论 |
+|---|---|
+|[52 状态目录检查点原子发布复核](52-state-checkpoint-durability.md)|Rust 118（107 单测 + 11 离线集成）+ Python 208（+3，edit 32）= 326 测试通过，LLVM 行覆盖 92.57%（8031/8676）；强杀持锁子进程后锁释放并提交成功、只读目标拒绝且无检查点、遗留 `.rcc-stage-stale` 在下次提交清理且合法检查点保留均有断言；既有检查点/恢复/提交锁测试回归通过；真实断电与外部非协作写入仍列 FS-01 残留|
+
 ## 模型摘要刷新与可见性 · 0.3.8
 
 基线 `cfae0e3`（`0.3.7`）。`/compact model refresh` 显式丢弃旧摘要并按当前旧前缀重新生成（`fresh_summary` 复用首次摘要 prompt 与预算，不带 `Previous summary`、无工具）；无旧 pair 不调用；失败（HTTP/超时/无 key/空或无效响应/协议错/prompt 放不下）时若已有摘要保留旧摘要，否则回退本地模板；`/context` 在摘要存在时追加 `summary_pairs/summary_tokens/summary_used`，由 `Selection.model`/`Stats.summary` 同源给出本次是否实际选中模型摘要；默认 `/context` 与 `/compact model` 行为不变；`accept_real.py` 新增 R11（未实跑）。

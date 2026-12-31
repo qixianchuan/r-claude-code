@@ -19,6 +19,8 @@
 
 约束：只接受稳定可信目录，父目录必须存在。最终校验与操作间仍有并发窗口；不保证断电事务、ACL/扩展属性/硬链接关系或多文件事务。检查点为本地明文，需保护并按需清理。真实项目与模型账号不参与测试。
 
+> 后续变更：`0.3.9` 将检查点从最终名直接写入改为 `.rcc-stage-*` staging + `persist_noclobber` 原子发布，并在 `commit.lock` 内清理强杀遗留 staging、Unix 同步目录项；见 [50 · 状态目录检查点原子发布与中断恢复](50-state-checkpoint-durability.md)。
+
 ## R60 结果 · 2026-12-30
 
 Windows x64 MSVC，Rust 1.101.0，Python 3.12。`cargo fmt --check`、严格 Clippy、`cargo test --locked --offline` 8 项通过。`python -m unittest discover -s tests -p '*.py' -q` 在 Debug 和 `RCC_TEST_RELEASE=1` 各通过 42 项（网络 19、搜索 6、编辑 17）。共 50 项独立测试。Release `0.1.0-rc.3` 为 5,663,744 字节。
