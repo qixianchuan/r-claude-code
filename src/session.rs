@@ -801,6 +801,7 @@ mod tests {
                 kept: 1,
                 excerpts: 2,
                 shortened: 3,
+                summary: false,
             },
             ..Usage::default()
         };

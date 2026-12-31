@@ -222,6 +222,7 @@ pub struct Stats {
     pub kept: usize,
     pub excerpts: usize,
     pub shortened: usize,
+    pub summary: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -243,6 +244,7 @@ struct Selection {
     excerpt: Option<String>,
     count: usize,
     cost: usize,
+    model: bool,
 }
 
 impl History<'_> {
@@ -263,6 +265,7 @@ impl History<'_> {
             excerpt: None,
             count: 0,
             cost,
+            model: false,
         };
         if (!self.compact && start == 0) || self.pairs.len() <= 2 || limit < 64 {
             return fallback;
@@ -287,6 +290,7 @@ impl History<'_> {
                     excerpt: Some(summary.text.to_string()),
                     count: summary.upto,
                     cost,
+                    model: true,
                 };
             }
         }
@@ -346,6 +350,7 @@ impl History<'_> {
             excerpt: Some(excerpt),
             count,
             cost,
+            model: false,
         }
     }
     pub fn preview(&self, window: usize) -> Stats {
@@ -355,6 +360,7 @@ impl History<'_> {
             kept: self.pairs.len() - s.start,
             excerpts: s.count,
             shortened: 0,
+            summary: s.model,
         }
     }
 }
@@ -441,6 +447,7 @@ pub fn fit(
         kept: past.pairs.len() - selection.start,
         excerpts: selection.count,
         shortened,
+        summary: selection.model,
     })
 }
 
@@ -635,6 +642,8 @@ mod tests {
         assert_eq!(s.start, 4);
         assert_eq!(s.count, 4);
         assert_eq!(s.excerpt.as_deref(), Some(excerpt.as_str()));
+        assert!(s.model);
+        assert!(history.preview(8192).summary);
         let auto = History {
             pairs: &pairs,
             budget: 4096,
@@ -644,7 +653,9 @@ mod tests {
                 upto: 4,
             }),
         };
-        assert!(auto.select(8192).excerpt.is_none());
+        let auto = auto.select(8192);
+        assert!(auto.excerpt.is_none());
+        assert!(!auto.model);
     }
     #[test]
     fn oversized_model_summary_falls_back_to_local_template() {
@@ -661,8 +672,10 @@ mod tests {
                 upto: 3,
             }),
         };
-        let excerpt = history.select(8192).excerpt.expect("local fallback");
+        let selected = history.select(8192);
+        let excerpt = selected.excerpt.expect("local fallback");
         assert!(excerpt.contains("History summary (local excerpts only"));
+        assert!(!selected.model);
     }
     #[test]
     fn cascade_level1_prunes_tool_output_before_history_selection() {

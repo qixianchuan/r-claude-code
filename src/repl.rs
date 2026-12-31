@@ -115,8 +115,18 @@ fn show_context(
     } else {
         "compact"
     };
+    let summary_fields = summary
+        .map(|s| {
+            format!(
+                " summary_pairs={} summary_tokens={} summary_used={}",
+                s.upto,
+                crate::context::estimate(&s.excerpt),
+                preview.summary
+            )
+        })
+        .unwrap_or_default();
     println!(
-        "window={window} input_limit={limit} history_budget={budget} mode={mode} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={rcc_loaded}",
+        "window={window} input_limit={limit} history_budget={budget} mode={mode} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={rcc_loaded}{summary_fields}",
         preview.input, preview.kept, preview.excerpts,
     );
     Ok(())
@@ -148,6 +158,19 @@ fn summarize(
             }
         })
         .map_err(|status| status.to_string())
+}
+
+fn fresh_summary(
+    engine: &mut Option<Engine>,
+    selected: &crate::config::Selection,
+    pairs: &[session::Pair],
+    budget: usize,
+) -> std::result::Result<(String, Option<u64>, usize), String> {
+    let old_count = pairs.len().saturating_sub(2);
+    let prompt = crate::context::summary_prompt(pairs, budget)
+        .ok_or_else(|| "prompt does not fit".to_string())?;
+    let (text, tokens) = summarize(engine, selected, &prompt)?;
+    Ok((text, tokens, old_count))
 }
 
 pub fn start(args: &[String]) -> Result<u8> {
@@ -313,7 +336,7 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                 }
                 ["/help"] => println!(
-                    "{HELP}\n/skills [NAME]  List or preview offline; /skill NAME [--ref NAME.md] [task]  Send skill and task\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off|model]  Local excerpts or opt-in one-call model summary\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
+                    "{HELP}\n/skills [NAME]  List or preview offline; /skill NAME [--ref NAME.md] [task]  Send skill and task\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off|model [refresh]]  Local excerpts or opt-in model summary/merge/refresh\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
                 ["/models"] => crate::config::list(),
                 ["/model"] => println!("{}", selected.label()),
@@ -389,36 +412,78 @@ pub fn start(args: &[String]) -> Result<u8> {
                             }
                             _ => {
                                 *summary = None;
-                                match crate::context::summary_prompt(&current.pairs, prompt_budget)
-                                {
-                                    Some(prompt) => {
-                                        match summarize(&mut engine, &selected, &prompt) {
-                                            Ok((text, tokens)) => {
-                                                pending_usage.record(tokens);
-                                                match crate::context::model_excerpt(&text) {
-                                                    Some(excerpt) => {
-                                                        *summary = Some(SummaryState {
-                                                            upto: old_count,
-                                                            excerpt,
-                                                        });
-                                                        println!(
-                                                            "Model summary ready: {old_count} older pairs summarized"
-                                                        );
-                                                    }
-                                                    None => eprintln!(
-                                                        "Model summary failed: empty or invalid summary; using local excerpts"
-                                                    ),
-                                                }
+                                match fresh_summary(
+                                    &mut engine,
+                                    &selected,
+                                    &current.pairs,
+                                    prompt_budget,
+                                ) {
+                                    Ok((text, tokens, old_count)) => {
+                                        pending_usage.record(tokens);
+                                        match crate::context::model_excerpt(&text) {
+                                            Some(excerpt) => {
+                                                *summary = Some(SummaryState {
+                                                    upto: old_count,
+                                                    excerpt,
+                                                });
+                                                println!(
+                                                    "Model summary ready: {old_count} older pairs summarized"
+                                                );
                                             }
-                                            Err(error) => eprintln!(
-                                                "Model summary failed: {error}; using local excerpts"
+                                            None => eprintln!(
+                                                "Model summary failed: empty or invalid summary; using local excerpts"
                                             ),
                                         }
                                     }
-                                    None => eprintln!(
-                                        "Model summary failed: prompt does not fit; using local excerpts"
+                                    Err(error) => eprintln!(
+                                        "Model summary failed: {error}; using local excerpts"
                                     ),
                                 }
+                            }
+                        }
+                    }
+                    show_context(&current, budget, *compact, summary.as_ref(), options)?;
+                }
+                ["/compact", "model", "refresh"] => {
+                    *compact = true;
+                    let old_count = current.pairs.len().saturating_sub(2);
+                    let had_previous = summary.is_some();
+                    if old_count == 0 {
+                        *summary = None;
+                        eprintln!("No older pairs to summarize; using local excerpts");
+                    } else {
+                        let window = crate::context::window()?;
+                        let prompt_budget = crate::context::summary_budget(window);
+                        match fresh_summary(&mut engine, &selected, &current.pairs, prompt_budget) {
+                            Ok((text, tokens, old_count)) => {
+                                pending_usage.record(tokens);
+                                match crate::context::model_excerpt(&text) {
+                                    Some(excerpt) => {
+                                        *summary = Some(SummaryState {
+                                            upto: old_count,
+                                            excerpt,
+                                        });
+                                        println!(
+                                            "Model summary refreshed: {old_count} older pairs summarized"
+                                        );
+                                    }
+                                    None if had_previous => eprintln!(
+                                        "Model summary refresh failed: empty or invalid summary; keeping previous model summary"
+                                    ),
+                                    None => {
+                                        *summary = None;
+                                        eprintln!(
+                                            "Model summary failed: empty or invalid summary; using local excerpts"
+                                        );
+                                    }
+                                }
+                            }
+                            Err(error) if had_previous => eprintln!(
+                                "Model summary refresh failed: {error}; keeping previous model summary"
+                            ),
+                            Err(error) => {
+                                *summary = None;
+                                eprintln!("Model summary failed: {error}; using local excerpts");
                             }
                         }
                     }

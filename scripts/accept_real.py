@@ -190,6 +190,18 @@ def R10_compact_model_summary_merge():
     return 'summary_merged=true mode=compact+model'
 
 
+@case
+def R11_compact_model_summary_refresh():
+    """Explicit /compact model refresh regenerates the cached summary without new pairs."""
+    fresh()
+    code,out,err = chat('第一问：只回复 甲\n第二问：只回复 乙\n第三问：只回复 丙\n/compact model\n/compact model refresh\n第四问：只回复 丁\n/exit\n')
+    assert code==0, (code,err)
+    assert 'Model summary ready: 1 older pairs summarized' in out, out
+    assert 'Model summary refreshed: 1 older pairs summarized' in out, out
+    assert 'summary_used=true' in out, out
+    return 'summary_refreshed=true summary_used=true'
+
+
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cases',nargs='*')

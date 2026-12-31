@@ -487,6 +487,9 @@ class Session(unittest.TestCase):
         self.assertIn('missing_requests=7',out)
         self.assertIn('mode=compact+model',out)
         self.assertIn('excerpts=2',out)
+        self.assertIn('summary_pairs=2',out)
+        self.assertIn('summary_used=true',out)
+        self.assertIn('summary_tokens=',out)
         self.assertEqual(len(self.server.requests),7)
         fresh=self.server.requests[3][2]
         self.assertNotIn('tools',fresh)
@@ -529,10 +532,58 @@ class Session(unittest.TestCase):
         self.assertIn('second',compact[0])
         self.assertNotIn('first','\n'.join(compact))
 
+    def test_compact_model_refresh_regenerates_summary(self):
+        first_summary=('Objective: initial pass\nDetails:\n- alpha\nCompleted: none\n'
+                       'Active: start\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        refreshed=('Objective: refreshed pass\nDetails:\n- gamma\nCompleted: none\n'
+                   'Active: start\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        first_reply=mock.event(dict(content=first_summary),'stop')+mock.DONE
+        refreshed_reply=mock.event(dict(content=refreshed),'stop')+mock.DONE
+        self.server.responses=([(200,mock.ANSWER)]*3+[(200,first_reply),(200,refreshed_reply),(200,mock.ANSWER)])
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\n/compact model refresh\nfourth\n/context\n')
+        self.assertIn('Model summary ready: 1 older pairs summarized',out)
+        self.assertIn('Model summary refreshed: 1 older pairs summarized',out)
+        self.assertIn('mode=compact+model',out)
+        self.assertIn('summary_pairs=1',out)
+        self.assertIn('summary_used=true',out)
+        self.assertEqual(len(self.server.requests),6)
+        refresh=self.server.requests[4][2]
+        self.assertNotIn('tools',refresh)
+        prompt=refresh['messages'][0]['content']
+        self.assertIn('Earlier conversation:',prompt)
+        self.assertIn('- Q: first',prompt)
+        self.assertNotIn('Previous summary:',prompt)
+        compact=self.contents(self.server.requests[5])
+        self.assertTrue(compact[0].startswith('History summary (model-generated; older pairs summarized; one model call):'))
+        self.assertIn('Objective: refreshed pass',compact[0])
+        self.assertIn('second',compact[0])
+        self.assertIn('third',compact[2])
+        self.assertNotIn('first','\n'.join(compact))
+
+    def test_compact_model_refresh_failure_keeps_previous_summary(self):
+        first_summary=('Objective: initial pass\nDetails:\n- alpha\nCompleted: none\n'
+                       'Active: start\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        first_reply=mock.event(dict(content=first_summary),'stop')+mock.DONE
+        self.server.responses=([(200,mock.ANSWER)]*3+[(200,first_reply),(500,b''),(200,mock.ANSWER)])
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\n/compact model refresh\nfourth\n/context\n')
+        self.assertIn('Model summary refresh failed',err)
+        self.assertIn('keeping previous model summary',err)
+        self.assertIn('mode=compact+model',out)
+        self.assertIn('summary_pairs=1',out)
+        self.assertIn('summary_used=true',out)
+        self.assertEqual(len(self.server.requests),6)
+        compact=self.contents(self.server.requests[5])
+        self.assertTrue(compact[0].startswith('History summary (model-generated; older pairs summarized; one model call):'))
+        self.assertIn('Objective: initial pass',compact[0])
+        self.assertIn('second',compact[0])
+        self.assertNotIn('first','\n'.join(compact))
+
     def test_context_no_model(self):
         del self.env['OPENAI_API_KEY']
-        out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n/compact model\n')
+        out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n/compact model\n/compact model refresh\n')
         self.assertIn('input_limit=',out)
+        self.assertNotIn('summary_pairs=',out)
+        self.assertNotIn('summary_used=',out)
         self.assertFalse(self.server.requests)
 
 
