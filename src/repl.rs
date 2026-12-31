@@ -67,9 +67,87 @@ fn candidate(id: Option<&str>, selected: &crate::config::Selection) -> Result<Se
 }
 
 #[derive(Default)]
+struct SummaryState {
+    upto: usize,
+    excerpt: String,
+}
+
+#[derive(Default)]
 struct Scope {
     compact: bool,
+    summary: Option<SummaryState>,
+    pending_usage: Usage,
     options: Vec<String>,
+}
+
+fn show_context(
+    current: &Session,
+    budget: usize,
+    compact: bool,
+    summary: Option<&SummaryState>,
+    options: &[String],
+) -> Result<()> {
+    let window = crate::context::window()?;
+    let summary_ref = summary.map(|s| crate::context::SummaryRef {
+        text: &s.excerpt,
+        upto: s.upto,
+    });
+    let preview = crate::context::History {
+        pairs: &current.pairs,
+        budget,
+        compact,
+        summary: summary_ref,
+    }
+    .preview(window);
+    let last = current.pairs.last().map_or(0, |p| p.usage.last.input);
+    let limit = crate::context::capacity(window);
+    let basis = if last > 0 { last } else { preview.input };
+    let percent = crate::context::budget_percent(basis, limit);
+    let hint = crate::context::budget_hint(percent);
+    let rcc_loaded = matches!(
+        crate::permissions::rcc_state(options),
+        crate::permissions::RccStatus::Loaded { .. }
+    );
+    let mode = if !compact {
+        "auto"
+    } else if summary.is_some() {
+        "compact+model"
+    } else {
+        "compact"
+    };
+    println!(
+        "window={window} input_limit={limit} history_budget={budget} mode={mode} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={rcc_loaded}",
+        preview.input, preview.kept, preview.excerpts,
+    );
+    Ok(())
+}
+
+fn summarize(
+    engine: &mut Option<Engine>,
+    selected: &crate::config::Selection,
+    pairs: &[session::Pair],
+) -> std::result::Result<(String, Option<u64>), String> {
+    let client = match engine {
+        Some(client) => client,
+        None => {
+            let client = Engine::new(selected).map_err(str::to_string)?;
+            engine.insert(client)
+        }
+    };
+    let provider = &client.provider;
+    let runtime = &client.runtime;
+    runtime
+        .block_on(async move {
+            tokio::select! {
+                biased;
+                signal = tokio::signal::ctrl_c() => match signal {
+                    Ok(()) => Err(Status::Cancelled),
+                    Err(_) => Err(Status::RequestFailed),
+                },
+                result = provider.summarize(pairs) => result,
+            }
+        })
+        .map_err(|status| status.to_string())
 }
 
 pub fn start(args: &[String]) -> Result<u8> {
@@ -167,12 +245,17 @@ pub fn start(args: &[String]) -> Result<u8> {
         eprintln!("rcc · /help");
     }
     let mut scope = Scope {
-        compact: false,
         options,
+        ..Scope::default()
     };
     let mut denials = DenialTracker::default();
     loop {
-        let Scope { compact, options } = &mut scope;
+        let Scope {
+            compact,
+            summary,
+            pending_usage,
+            options,
+        } = &mut scope;
         let line = if live {
             crate::terminal::status(&current, options, budget, &selected.label());
             match crate::editor::input(&current.pairs) {
@@ -230,7 +313,7 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                 }
                 ["/help"] => println!(
-                    "{HELP}\n/skills [NAME]  List or preview offline; /skill NAME [--ref NAME.md] [task]  Send skill and task\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off]  Local history excerpts\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
+                    "{HELP}\n/skills [NAME]  List or preview offline; /skill NAME [--ref NAME.md] [task]  Send skill and task\n/doctor  Check local configuration without contacting the model\n/models  Local configurations; /model [openai|anthropic][:id]  Switch with fresh history and no file access\n/context  Show estimated budget; /compact [off|model]  Local excerpts or opt-in one-call model summary\nInteractive: Up/Down history, Tab completion, F2 toggles multiline paste, Esc clears or cancels a request, Ctrl+D exits."
                 ),
                 ["/models"] => crate::config::list(),
                 ["/model"] => println!("{}", selected.label()),
@@ -252,33 +335,44 @@ pub fn start(args: &[String]) -> Result<u8> {
                         }
                     }
                 }
+                ["/compact", "model"] => {
+                    *compact = true;
+                    *summary = None;
+                    let old_count = current.pairs.len().saturating_sub(2);
+                    if old_count == 0 {
+                        eprintln!("No older pairs to summarize; using local excerpts");
+                    } else {
+                        match summarize(&mut engine, &selected, &current.pairs) {
+                            Ok((text, tokens)) => {
+                                pending_usage.record(tokens);
+                                match crate::context::model_excerpt(&text) {
+                                    Some(excerpt) => {
+                                        *summary = Some(SummaryState {
+                                            upto: old_count,
+                                            excerpt,
+                                        });
+                                        println!(
+                                            "Model summary ready: {old_count} older pairs summarized"
+                                        );
+                                    }
+                                    None => eprintln!(
+                                        "Model summary failed: empty or invalid summary; using local excerpts"
+                                    ),
+                                }
+                            }
+                            Err(error) => {
+                                eprintln!("Model summary failed: {error}; using local excerpts");
+                            }
+                        }
+                    }
+                    show_context(&current, budget, *compact, summary.as_ref(), options)?;
+                }
                 ["/context"] | ["/compact"] | ["/compact", "off"] => {
                     if words[0] == "/compact" {
                         *compact = words.len() == 1;
+                        *summary = None;
                     }
-                    let window = crate::context::window()?;
-                    let preview = crate::context::History {
-                        pairs: &current.pairs,
-                        budget,
-                        compact: *compact,
-                    }
-                    .preview(window);
-                    let last = current.pairs.last().map_or(0, |p| p.usage.last.input);
-                    let limit = crate::context::capacity(window);
-                    let basis = if last > 0 { last } else { preview.input };
-                    let percent = crate::context::budget_percent(basis, limit);
-                    let hint = crate::context::budget_hint(percent);
-                    let rcc_loaded = matches!(
-                        crate::permissions::rcc_state(options),
-                        crate::permissions::RccStatus::Loaded { .. }
-                    );
-                    println!(
-                        "window={window} input_limit={limit} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={rcc_loaded}",
-                        if *compact { "compact" } else { "auto" },
-                        preview.input,
-                        preview.kept,
-                        preview.excerpts,
-                    );
+                    show_context(&current, budget, *compact, summary.as_ref(), options)?;
                 }
                 ["/doctor"] => {
                     crate::config::doctor(Ok(&selected), crate::permissions::rcc_state(options));
@@ -289,8 +383,8 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                 }
                 ["/usage"] => {
-                    let mut tokens = 0u64;
-                    let mut missing = 0u64;
+                    let mut tokens = pending_usage.tokens;
+                    let mut missing = pending_usage.missing;
                     for p in &current.pairs {
                         tokens = tokens.saturating_add(p.usage.tokens);
                         missing = missing.saturating_add(p.usage.missing);
@@ -359,11 +453,16 @@ pub fn start(args: &[String]) -> Result<u8> {
             None => engine.insert(Engine::new(&selected)?),
         };
         current.verify(client.provider.identity())?;
-        let mut usage = Usage::default();
+        let mut usage = std::mem::take(&mut scope.pending_usage);
+        let summary_ref = scope.summary.as_ref().map(|s| crate::context::SummaryRef {
+            text: &s.excerpt,
+            upto: s.upto,
+        });
         let past = crate::context::History {
             pairs: &current.pairs,
             budget,
             compact: scope.compact,
+            summary: summary_ref,
         };
         let run = ask(
             expanded.as_deref().unwrap_or(&question),

@@ -361,6 +361,7 @@ class Session(unittest.TestCase):
         self.assertIn('History summary',content)
         self.assertIn('user words verbatim',content)
         self.assertIn(f'- Q: {words}\n',content)
+        self.assertNotIn('Objective:',content)
         self.assertNotIn('答'*400,content)
 
     def test_pair_optional_metadata(self):
@@ -428,9 +429,50 @@ class Session(unittest.TestCase):
         self.assertIn(f"bytes={len('Use local conventions')}",out)
         self.assertTrue(all('Use local conventions' not in f.read_text(encoding='utf8') for f in self.folder.glob('*.jsonl')))
 
+    def test_compact_model_summary_opt_in_and_usage(self):
+        summary_text=('Objective: continue task\nDetails:\n- alpha\nCompleted: none\n'
+                      'Active: second\nBlocked: none\nNext Move: continue\nRelevant Files: none')
+        summary_reply=mock.event(dict(content=summary_text),'stop')+mock.DONE
+        self.server.responses=[(200,mock.ANSWER)]*3+[(200,summary_reply),(200,mock.ANSWER)]
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\nnext\n/usage\n/context\n')
+        self.assertIn('Model summary ready: 1 older pairs summarized',out)
+        self.assertIn('mode=compact+model',out)
+        self.assertIn('excerpts=1',out)
+        self.assertIn('missing_requests=5',out)
+        self.assertEqual(len(self.server.requests),5)
+        summary_request=self.server.requests[3][2]
+        self.assertNotIn('tools',summary_request)
+        self.assertEqual(len(summary_request['messages']),1)
+        prompt=summary_request['messages'][0]['content']
+        self.assertIn('Earlier conversation:',prompt)
+        self.assertIn('- Q: first',prompt)
+        self.assertNotIn('second',prompt)
+        compact=self.contents(self.server.requests[4])
+        self.assertTrue(compact[0].startswith('History summary (model-generated; older pairs summarized; one model call):'))
+        self.assertIn('Objective: continue task',compact[0])
+        self.assertIn('second',compact[0])
+        self.assertIn('third',compact[2])
+        self.assertNotIn('first','\n'.join(compact))
+        self.assertEqual(len(self.log().read_bytes().splitlines()),5)
+        pairs=[json.loads(line) for line in self.log().read_bytes().splitlines()[1:]]
+        self.assertTrue(pairs[3]['compressed'])
+
+    def test_compact_model_failure_falls_back_to_local_excerpts(self):
+        long_answer=mock.event(dict(content='答'*400),'stop')+mock.DONE
+        self.server.responses=[(200,long_answer),(200,mock.ANSWER),(200,mock.ANSWER),(500,b''),(200,mock.ANSWER)]
+        out,err=self.cli(text='first\nsecond\nthird\n/compact model\nnext\n/context\n')
+        self.assertIn('Model summary failed',err)
+        self.assertIn('using local excerpts',err)
+        self.assertNotIn('mode=compact+model',out)
+        self.assertIn('mode=compact',out)
+        self.assertEqual(len(self.server.requests),5)
+        self.assertIn('History summary (local excerpts only',self.contents(self.server.requests[4])[0])
+        self.assertIn('- Q: first',self.contents(self.server.requests[4])[0])
+        self.assertNotIn('答'*400,self.contents(self.server.requests[4])[0])
+
     def test_context_no_model(self):
         del self.env['OPENAI_API_KEY']
-        out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n')
+        out,_=self.cli('--no-save', text='/context\n/compact\n/compact off\n/compact model\n')
         self.assertIn('input_limit=',out)
         self.assertFalse(self.server.requests)
 

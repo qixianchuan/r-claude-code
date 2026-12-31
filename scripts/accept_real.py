@@ -167,6 +167,17 @@ def R8_usage_is_recorded():
     return f'reported_tokens={tokens} missing_requests={missing}'
 
 
+@case
+def R9_compact_model_summary():
+    """Opt-in /compact model makes one summary call and carries the cached summary into the next request."""
+    fresh()
+    code,out,err = chat('第一问：只回复 甲\n第二问：只回复 乙\n第三问：只回复 丙\n/compact model\n第四问：只回复 丁\n/exit\n')
+    assert code==0, (code,err)
+    assert 'Model summary ready: 1 older pairs summarized' in out, out
+    assert 'mode=compact+model' in out, out
+    return 'summary_ready=true mode=compact+model'
+
+
 if __name__=='__main__':
     ap = argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('cases',nargs='*')

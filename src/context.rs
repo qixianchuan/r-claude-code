@@ -64,12 +64,81 @@ fn snippet(s: &str, tokens: usize) -> String {
 /// them to buy coverage; answers, which are compressible, still follow `cap`.
 const USER_WORDS: usize = 256;
 
+/// Opt-in model summary bounds. The prompt transcript and completed summary are
+/// estimated with the same heuristic as request budgeting.
+pub(crate) const SUMMARY_INPUT_TOKENS: usize = 4096;
+const SUMMARY_OUTPUT_TOKENS: usize = 1024;
+const SUMMARY_PAIR_TOKENS: usize = 256;
+const MODEL_SUMMARY_HEADER: &str =
+    "History summary (model-generated; older pairs summarized; one model call):\n";
+const SUMMARY_INSTRUCTION: &str = "Summarize the earlier conversation below for continuing the work. Do not invent facts or decisions. Keep the user's objective, constraints, completed work, current state, blockers, next step and relevant files. Reply with plain text using exactly these section labels:\nObjective: ...\nDetails:\n- ...\nCompleted: ...\nActive: ...\nBlocked: ...\nNext Move: ...\nRelevant Files: ...\nReply with only the summary; no markdown fences.\n\nEarlier conversation:\n";
+
+/// Build the opt-in model summary prompt from the older pairs only (the latest
+/// two full pairs stay untouched). Returns `None` when there is nothing to
+/// summarize or the budget cannot hold the instruction plus one bounded pair.
+pub fn summary_prompt(pairs: &[Pair], budget: usize) -> Option<String> {
+    let old = pairs.get(..pairs.len().checked_sub(2)?)?;
+    if old.is_empty() {
+        return None;
+    }
+    let room = budget
+        .checked_sub(estimate(SUMMARY_INSTRUCTION))?
+        .checked_sub(32)?;
+    let mut used = 0usize;
+    let mut lines: Vec<String> = Vec::new();
+    for p in old.iter().rev() {
+        let line = format!(
+            "- Q: {}\n  A: {}\n",
+            snippet(&p.question, SUMMARY_PAIR_TOKENS),
+            snippet(&p.answer, SUMMARY_PAIR_TOKENS)
+        );
+        let cost = estimate(&line);
+        if used + cost > room {
+            break;
+        }
+        used += cost;
+        lines.push(line);
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.reverse();
+    let mut prompt = String::from(SUMMARY_INSTRUCTION);
+    let omitted = old.len() - lines.len();
+    if omitted > 0 {
+        prompt.push_str(&format!(
+            "(showing the latest {} of {} older pairs; other older pairs omitted)\n",
+            lines.len(),
+            old.len()
+        ));
+    }
+    prompt.push_str(&lines.concat());
+    (estimate(&prompt) <= budget).then_some(prompt)
+}
+
+/// Validate and bound a model response before it enters the compact excerpt.
+pub fn model_excerpt(summary: &str) -> Option<String> {
+    let text = summary.trim();
+    if text.is_empty() || text.contains('\0') {
+        return None;
+    }
+    Some(format!(
+        "{MODEL_SUMMARY_HEADER}{}",
+        snippet(text, SUMMARY_OUTPUT_TOKENS)
+    ))
+}
+
 fn render_compact(pairs: &[Pair], indices: &[usize], cap: usize) -> String {
     render_compact_with_q(pairs, indices, cap, USER_WORDS)
 }
 
 fn render_compact_with_q(pairs: &[Pair], indices: &[usize], cap: usize, q_limit: usize) -> String {
-    let objective = snippet(&pairs[indices[0]].question, cap);
+    let first = &pairs[indices[0]];
+    let objective = if prefix(&first.question, q_limit).len() < first.question.len() {
+        format!("Objective: {}\n", snippet(&first.question, cap))
+    } else {
+        String::new()
+    };
     let active = snippet(&pairs[pairs.len() - 1].question, cap.min(12));
     let verbatim_note = if q_limit >= USER_WORDS {
         "; user words verbatim"
@@ -77,7 +146,7 @@ fn render_compact_with_q(pairs: &[Pair], indices: &[usize], cap: usize, q_limit:
         ""
     };
     let mut out = format!(
-        "History summary (local excerpts only; incomplete; no model call{verbatim_note}):\nObjective: {objective}\nDetails:\n"
+        "History summary (local excerpts only; incomplete; no model call{verbatim_note}):\n{objective}Details:\n"
     );
     for &index in indices {
         let p = &pairs[index];
@@ -111,11 +180,18 @@ pub struct Stats {
     pub shortened: usize,
 }
 
+#[derive(Clone, Copy)]
+pub struct SummaryRef<'a> {
+    pub text: &'a str,
+    pub upto: usize,
+}
+
 #[derive(Default, Clone, Copy)]
 pub struct History<'a> {
     pub pairs: &'a [Pair],
     pub budget: usize,
     pub compact: bool,
+    pub summary: Option<SummaryRef<'a>>,
 }
 
 struct Selection {
@@ -147,6 +223,30 @@ impl History<'_> {
         if (!self.compact && start == 0) || self.pairs.len() <= 2 || limit < 64 {
             return fallback;
         }
+        // Level 3 (opt-in): a cached model summary replaces the prefix it covered.
+        // It must fit the limit; otherwise fall through to the local template.
+        if self.compact
+            && let Some(summary) = self.summary
+            && summary.upto > 0
+            && summary.upto + 2 <= self.pairs.len()
+        {
+            let recent = self.pairs[summary.upto..]
+                .iter()
+                .map(Pair::cost)
+                .sum::<usize>();
+            let cost = recent
+                .saturating_add(estimate(SEPARATOR))
+                .saturating_add(estimate(summary.text));
+            if cost <= limit {
+                return Selection {
+                    start: summary.upto,
+                    excerpt: Some(summary.text.to_string()),
+                    count: summary.upto,
+                    cost,
+                };
+            }
+        }
+        // Level 2: local template excerpts from the older prefix.
         // Keep at least the two latest full pairs, if they fit. Never replace them with snippets.
         let split = self.pairs.len() - 2;
         let recent = self.pairs[split..].iter().map(Pair::cost).sum::<usize>();
@@ -403,8 +503,131 @@ mod tests {
         );
         assert!(!out.contains(&"答".repeat(400)), "answers still follow cap");
         assert!(
-            out.contains(&format!("Objective: {}…", prefix(q, 4))),
-            "objective stays a short digest"
+            !out.contains("Objective:"),
+            "complete Q already carries the objective; omit the duplicate local digest"
+        );
+    }
+    #[test]
+    fn local_objective_stays_only_for_a_truncated_question() {
+        let q = "贴".repeat(USER_WORDS * 2);
+        let out = render_compact(&[pair(&q, "a")], &[0], 32);
+        assert!(out.contains(&format!("Objective: {}…\n", prefix(&q, 32))));
+        let line = out.lines().find(|l| l.starts_with("- Q: ")).unwrap();
+        assert!(line.ends_with('…'));
+    }
+    #[test]
+    fn summary_prompt_is_bounded_and_skips_latest_two_pairs() {
+        let pairs = [
+            pair("old question", &"答".repeat(400)),
+            pair("second question", &"答".repeat(400)),
+            pair("latest question", "now"),
+            pair("tail question", "now"),
+        ];
+        let prompt = summary_prompt(&pairs, 2048).unwrap();
+        assert!(prompt.contains("old question"));
+        assert!(prompt.contains("second question"));
+        assert!(!prompt.contains("latest question"));
+        assert!(!prompt.contains("tail question"));
+        assert!(estimate(&prompt) <= 2048);
+        assert!(summary_prompt(&pairs[..2], 2048).is_none());
+        assert!(summary_prompt(&pairs, 1).is_none());
+    }
+    #[test]
+    fn summary_prompt_notes_omitted_older_pairs() {
+        let pairs: Vec<Pair> = (0..40)
+            .map(|i| pair(&format!("q{i}"), &"答".repeat(400)))
+            .collect();
+        let prompt = summary_prompt(&pairs, 1024).unwrap();
+        assert!(prompt.contains("older pairs omitted"));
+        assert!(estimate(&prompt) <= 1024);
+    }
+    #[test]
+    fn model_excerpt_rejects_empty_and_bounds_long_output() {
+        assert!(model_excerpt(" \n\t").is_none());
+        assert!(model_excerpt("bad\0summary").is_none());
+        let long = model_excerpt(&"x".repeat(10_000)).unwrap();
+        assert!(long.starts_with(
+            "History summary (model-generated; older pairs summarized; one model call):\n"
+        ));
+        assert!(estimate(&long) <= estimate(MODEL_SUMMARY_HEADER) + SUMMARY_OUTPUT_TOKENS + 1);
+        assert!(long.ends_with('…'));
+    }
+    #[test]
+    fn model_summary_is_used_only_when_compact_and_it_fits() {
+        let pairs: Vec<Pair> = (0..6)
+            .map(|i| pair(&format!("q{i}"), &"答".repeat(300)))
+            .collect();
+        let excerpt = model_excerpt("Objective: keep q0..q3\nDetails:\n- done").unwrap();
+        let history = History {
+            pairs: &pairs,
+            budget: 4096,
+            compact: true,
+            summary: Some(SummaryRef {
+                text: &excerpt,
+                upto: 4,
+            }),
+        };
+        let s = history.select(8192);
+        assert_eq!(s.start, 4);
+        assert_eq!(s.count, 4);
+        assert_eq!(s.excerpt.as_deref(), Some(excerpt.as_str()));
+        let auto = History {
+            pairs: &pairs,
+            budget: 4096,
+            compact: false,
+            summary: Some(SummaryRef {
+                text: &excerpt,
+                upto: 4,
+            }),
+        };
+        assert!(auto.select(8192).excerpt.is_none());
+    }
+    #[test]
+    fn oversized_model_summary_falls_back_to_local_template() {
+        let pairs: Vec<Pair> = (0..5)
+            .map(|i| pair(&format!("q{i}"), &"答".repeat(400)))
+            .collect();
+        let huge = model_excerpt(&"summary ".repeat(1000)).unwrap();
+        let history = History {
+            pairs: &pairs,
+            budget: 1024,
+            compact: true,
+            summary: Some(SummaryRef {
+                text: &huge,
+                upto: 3,
+            }),
+        };
+        let excerpt = history.select(8192).excerpt.expect("local fallback");
+        assert!(excerpt.contains("History summary (local excerpts only"));
+    }
+    #[test]
+    fn cascade_level1_prunes_tool_output_before_history_selection() {
+        let pairs = [
+            pair(&"q".repeat(200), &"答".repeat(400)),
+            pair(&"q".repeat(200), &"答".repeat(400)),
+            pair("latest", "done"),
+        ];
+        let mut body = json!({"messages":[{"role":"user","content":"ask"},{"role":"tool","tool_call_id":"a","content":"蓝".repeat(1300)}]});
+        let stats = fit(
+            &mut body,
+            History {
+                pairs: &pairs,
+                budget: 4096,
+                compact: true,
+                summary: None,
+            },
+            1024,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(stats.shortened, 1);
+        assert_eq!(stats.excerpts, 0);
+        assert!(
+            body["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .ends_with(MARK)
         );
     }
     #[test]
@@ -428,6 +651,7 @@ mod tests {
             pairs: &pairs,
             budget: 4096,
             compact: true,
+            summary: None,
         };
         let s = history.select(8192);
         let excerpt = s.excerpt.expect("compact mode must produce an excerpt");
@@ -450,6 +674,7 @@ mod tests {
             pairs: &pairs,
             budget: 150,
             compact: false,
+            summary: None,
         };
         let s = history.select(8192);
         let excerpt = s.excerpt.expect("tight overflow still compacts");

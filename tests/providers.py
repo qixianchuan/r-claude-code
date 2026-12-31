@@ -186,6 +186,20 @@ class Providers(unittest.TestCase):
         self.run_cli('-p','hi',code=2)
         self.assertFalse(self.server.requests)
 
+    def test_anthropic_compact_model_summary(self):
+        self.server.responses=[(200,TEXT)]*5
+        self.run_cli(text='first\nsecond\nthird\n/compact model\nnext\n')
+        self.assertEqual(len(self.server.requests),5)
+        path,_,body=self.server.requests[3]
+        self.assertEqual(path,'/v1/messages')
+        self.assertNotIn('tools',body)
+        self.assertEqual(body['messages'][0]['role'],'user')
+        self.assertIn('Earlier conversation:',body['messages'][0]['content'])
+        self.assertEqual(self.server.auth[3],('synthetic-only','2023-06-01'))
+        next_body=self.server.requests[4][2]
+        self.assertTrue(next_body['messages'][0]['content'].startswith('History summary (model-generated'))
+        self.assertIn('second',next_body['messages'][0]['content'])
+
 
 if __name__=='__main__':
     unittest.main()
