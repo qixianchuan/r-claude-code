@@ -70,7 +70,7 @@ impl Sandbox {
 
 /// What the sandbox may do with the root's current mandatory label.
 #[derive(Debug, PartialEq, Eq)]
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub enum Verdict {
     /// No label or Medium: lower it to Low and restore afterwards.
     Lower,
@@ -79,7 +79,7 @@ pub enum Verdict {
 }
 
 /// Classify a mandatory-label RID (S-1-16-<rid>).
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub fn classify(rid: u32) -> Verdict {
     match rid {
         4096 | 8192 => Verdict::Lower,

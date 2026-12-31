@@ -37,6 +37,7 @@
 3. **`UpdateProcThreadAttribute` FFI 声明多了参数**：真实签名 7 个参数（`lpReturnSize` 是 `PSIZE_T`），第一版按 8 个声明导致参数错位、`CreateProcessAsUserW` 启动失败；同时修正 `InitializeProcThreadAttributeList` / `DeleteProcThreadAttributeList` 所属库（`kernel32`）。
 4. **清空标签后读回失败**：描述符是 `present=1`、`sacl=NULL`，第一版把它当错误。
 5. **`cmd /C` 的重定向语义**：重定向失败会中止整行后续命令并以非零退出，所以"写 root 外 + 回显 `%errorlevel%`"的断言写法不成立；改为分两次运行（root 内 / root 外），退出码本身携带结论。
+6. **跨平台 clippy（CI 首跑失败）**：`Verdict` / `classify` 标的是 `cfg(any(windows, test))`，在 Linux / macOS 的非测试构建里无人引用——私有模块里的 `pub` 项在 bin crate 中同样受 `dead_code` 约束（只有 crate 根的 `pub` 豁免），`-D warnings` 下两平台同时失败，与 `0.3.28` 的 `9e25bef` 同一类问题。修复为 `cfg(windows)`。本地复现与验证的方法：装 `x86_64-unknown-linux-gnu` / `aarch64-apple-darwin` 两个 target 的 std，`cargo clippy --locked --target <t> --all-targets -- -D warnings`（clippy 不链接）；`ring` 的 C 构建脚本需要交叉 C 编译器，用 MinGW `gcc` 顶替（macOS 还要一个过滤 `-arch` / `-mmacosx-version-min` / `-gfull` 的可执行包装），对 `aa857b8` 复现出同样的两条错误、修复后两目标通过。
 
 ## 非阻塞观察
 
