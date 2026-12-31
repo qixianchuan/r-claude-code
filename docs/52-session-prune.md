@@ -1,5 +1,7 @@
 # 52 · 会话清理 `/sessions prune`（STORE-02 第二批）
 
+> 后续变更（`0.3.13`）：CLI `rcc sessions prune KEEP`；`0.3.18`：`rcc sessions prune KEEP --dry-run` 计数预览。交互 `/sessions prune` 行为不变，见 [54](54-sessions-prune-cli.md)、[59](59-sessions-prune-dry-run.md)。
+
 日期：2026-12-31 · 版本：`0.3.11` · 平台：Windows x86_64 MSVC（实测）
 
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **STORE-02** 剩余项“自动清理/清理策略”。此前会话只自动写入、无清理入口；本批新增显式 REPL 命令 `/sessions prune KEEP`，手动清理当前目录最旧会话。**不引入自动过期/自动删除。**

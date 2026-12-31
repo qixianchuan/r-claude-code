@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 清理 dry-run · 0.3.18
+
+基线 `d4351059`（`0.3.17`）。STORE-02 第五批：`rcc sessions prune KEEP --dry-run` 预览旧会话清理。`session::prune_dry_run` 与 `prune` 共用 `prune_mode(keep, current, dry_run)`，同样 `try_lock` 跳过忙碌会话，只输出 `Would remove N sessions (kept K, skipped S busy)`，不删除 `.jsonl`；交互 `/sessions prune` 与默认真实删除不变。
+
+| 专题 | 结论 |
+|---|---|
+|[61 `sessions prune --dry-run` 复核](61-sessions-prune-dry-run.md)|Rust 119（108 单测 + 11 离线集成）+ Python 216 = 335 测试通过（Debug/Release），LLVM 行覆盖 92.57%（8302/8968）；新增 Python dry-run 测试覆盖不删文件、忙碌跳过同口径、释放后清理与非法 flag；无新依赖、无权限面变化；预览为当时快照、dry-run 仍触碰锁文件列为边界|
+
 ## 规则命中来源审计 · 0.3.17
 
 基线 `b79e6b06`（`0.3.16`）。PERM-03 第三批：`TargetRule` 增加 `RuleSource`（`cli`/`project`/`user`），`Policy::explain_call` 返回决策与命中的最高优先级规则；`--rules-audit` 预检记录新增 `rule_source`（规则来源 / `base` / `repeated_denial`）与 `rule_match`（pattern 或 `null`）；决策行为与结果审计不变。
