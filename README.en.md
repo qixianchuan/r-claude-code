@@ -1,0 +1,141 @@
+<p align="center">
+  <img src="assets/banner.svg" alt="rClaudeCode" width="100%" />
+</p>
+
+<div align="center">
+
+### 🦀 rClaudeCode (`rcc`) — a terminal AI coding assistant written in pure Rust
+
+> Independently implemented in Rust, using [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) behavior and regression cases as a reference: run the **"model → tools → results"** loop inside a local repository — read code, search, edit one file precisely, or run one foreground command after confirmation, with request budgets, approvals and checkpoints.
+
+![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
+![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-338%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.56%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.24-f59e0b?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
+
+[简体中文](README.md) · [Quick Start](#-quick-start) · [Features](#-features) · [Numbers](#-numbers) · [Docs](#-documentation) · [License](#-license)
+
+</div>
+
+## ⚡ Quick Start
+
+Prerequisites: **Rust stable** (2024 edition; `rustfmt` and `clippy` for checks) and **Python 3.12+** only if you want to run the regression/packaging scripts. The first build needs network access for the dependencies pinned in `Cargo.lock`.
+
+```bash
+# 1. Build and run the offline demo (no API key required; expected output: 蓝色)
+cargo build --locked --release
+./target/release/rcc demo                 # Windows: .\target\release\rcc.exe demo
+
+# 2. Configure a provider key (OpenAI or Anthropic)
+export OPENAI_API_KEY=sk-xxx
+export OPENAI_MODEL=gpt-4o-mini
+export RCC_PROVIDER=openai                # or anthropic
+
+# 3. Start an interactive session
+./target/release/rcc chat
+```
+
+### Common commands
+
+```bash
+# Offline demo and local search (no network, no API key)
+./target/release/rcc demo
+./target/release/rcc glob '**/*.rs' --root .
+./target/release/rcc grep '^pub trait Tool' --root src
+
+# One-shot prompt
+./target/release/rcc -p "Explain Rust ownership"
+./target/release/rcc -p "Read Cargo.toml and list its dependencies" --root . --allow-read Cargo.toml
+
+# Interactive chat with a read-only project snapshot
+./target/release/rcc chat --root src --share-project --history-budget 4096
+
+# Shell: confirm with a six-digit code, then run one foreground command in root (no sandbox)
+./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell
+
+# Sessions: list, resume, or prune old sessions for the current directory
+./target/release/rcc sessions
+./target/release/rcc sessions prune 5
+./target/release/rcc --resume
+
+# MCP offline demo
+./target/release/rcc mcp status
+./target/release/rcc mcp list
+```
+
+### Build and verify from source
+
+```bash
+git clone https://github.com/qixianchuan/r-claude-code.git
+cd r-claude-code
+cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
+cargo test --locked              # 108 Rust unit tests + 11 offline integration tests
+```
+
+`rcc --version` prints `rcc 0.3.24`; `rcc demo` prints `蓝色`.
+
+To run the full regression gate:
+
+```bash
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (219 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.56%)
+```
+
+## 🧭 Features
+
+| Area | What it does |
+|---|---|
+| 🤖 **Agent loop** | Up to 8 rounds of model → batch validation → tools → results; up to 4 read-only tools in parallel with results restored in order; cooperative cancellation via Ctrl+C / ESC; exit codes 0/2/3/4/5/130 |
+| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup |
+| 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
+| 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste), streaming preview, JSONL sessions and `--resume`, plus `--plain` fallback |
+| 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
+| 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel |
+| 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
+| 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
+| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering; `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
+| ✅ **Quality** | 338 tests (Rust 119 + Python 219) · 92.56% LLVM line coverage · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+
+## 📊 Numbers
+
+| Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
+|---|---|---|---|---|---|
+| `0.3.24` | `338` (Rust 119 + Python 219) | `8` / `17` | `2` | `92.56%` (8418/9095) | `10.22 MB` |
+
+## 🔐 Security model (short version)
+
+- The default mode grants **no file or command access**. Choose explicitly: `--allow-read`, `--share-project`, `--allow-edit`, or `--allow-shell` (some combinations are mutually exclusive).
+- Edits and Shell commands require a **six-digit confirmation** unless an explicit `--rules` allow rule matches; destructive calls are never silently enabled by project/user rules beyond the CLI baseline.
+- `--rules` / `--trust-rules` / `~/.rcc/rules.json` combine as **Deny > Ask > Allow**; CLI authorization is a hard floor.
+- `--rules-audit FILE` writes bounded precheck/result JSONL records; precheck write failures fail closed. Audit appends hold an exclusive `<FILE>.lock` sidecar and can rotate to `<FILE>.1` when `RCC_AUDIT_ROTATE_BYTES` is set.
+- Shell v0 has **no OS sandbox** and runs with your user account; Hooks and MCP servers also execute with your user privileges. Only enable them for trusted inputs.
+
+## 📚 Documentation
+
+The detailed design, acceptance and review documents are currently **Chinese-first**; this English README is the English entry point for the project. Key starting points:
+
+- [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) — open items and known boundaries
+- [docs/41-roadmap.md](docs/41-roadmap.md) — roadmap and version strategy
+- [docs/19-source-guide.md](docs/19-source-guide.md) — source guide
+- [docs/review/00-index.md](docs/review/00-index.md) — review index
+- [docs/03-acceptance.md](docs/03-acceptance.md) — acceptance cases
+- [README.md](README.md) — full Chinese documentation
+
+## 🧱 Known boundaries
+
+- **Platform**: tested on Windows x86_64 MSVC; Linux/macOS are not yet verified in this repository.
+- **Shell**: foreground single-command execution only, no sandbox, no background sessions.
+- **Model verification**: offline loopback tests cover both protocols; the most recent real-model acceptance run recorded 8/8 on the OpenAI-compatible protocol at `0.3.2`. Real Anthropic acceptance is not yet verified.
+- **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
+
+## 📄 License
+
+Licensed under **MIT OR Apache-2.0**, at your option. You must retain the copyright and license notices.
+
+- [LICENSE-MIT](LICENSE-MIT)
+- [LICENSE-APACHE](LICENSE-APACHE)
+
+Copyright (c) 2026 qixianchuan.
