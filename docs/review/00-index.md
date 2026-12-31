@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell 沙箱第一批 · 0.3.28
+
+基线 `bbb4d72b`（`0.3.27`）。SH-01 第一批：新增 opt-in `--sandbox`（仅搭配 `--allow-shell`），Windows Job Object（512 MiB/32 进程/kill-on-close、`CREATE_SUSPENDED` + `NtResumeProcess`），Linux Landlock 写隔离（root 外写入拒绝），macOS 及其他平台拒绝；未启用时默认 Shell 行为不变。
+
+| 专题 | 结论 |
+|---|---|
+|[71 Shell 沙箱第一批复核](71-shell-sandbox.md)|Windows 本地验证通过（Job 内存 640 MiB 触发 MemoryError、超时清理进程树、预览/结果 `sandbox: job-object`）；Linux Landlock 写阻止与 macOS 拒绝由 GitHub Actions 验证；Rust 121 + Python 224 = 345、覆盖率 8598/9301 = 92.44%、release 10,706,944 字节；SH-01 仍剩 AppContainer/网络/读隔离/macOS 等|
+
 ## REL-01 真实模型验收重跑 · 0.3.27
 
 基线 `7ebbb9e9`（`0.3.26`）。REL-01 真实模型验收：用 HyperAI OpenAI 兼容 key 对当前 release 二进制运行 `scripts/accept_real.py` 全量 `R1`–`R11`，`R9`/`R10`/`R11` 首次真实通过；产品源码零改动，仅版本号 `0.3.26` → `0.3.27` 与文档同步。

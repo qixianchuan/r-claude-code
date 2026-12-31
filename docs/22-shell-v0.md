@@ -52,10 +52,10 @@
 
 ## 已知边界（SH-01）
 
-- **无沙箱**：命令以当前用户权限、在授权 root 为工作目录下运行，但可读写该用户可访问的任意路径和网络；`--root` 不是文件系统隔离。
+- **默认无沙箱**：命令以当前用户权限、在授权 root 为工作目录下运行，但可读写该用户可访问的任意路径和网络；`0.3.28` 起可选 `--sandbox` 启用第一批 OS 隔离（Windows Job Object 资源/进程限制；Linux Landlock 写隔离），详见 [69 · Shell 沙箱](69-shell-sandbox.md)。
 - **只支持单条前台命令**：每轮一次审批、一次执行；不流式显示中间输出，不后台运行、不保留会话、不交互输入（stdin=null）。
 - **不能与文件工具组合**：`--allow-shell` 与 `--allow-read`/`--share-project`/`--allow-edit` 互斥；模型只能看到 Shell 工具。
 - **输出捕获有界但排空不设总量上限**：持续到 EOF 的读取保证子进程不被管道写满阻塞，内存只保留每流 32 KiB；超大输出会消耗读取时间，受超时/取消约束。
 - **非零退出不映射为 `Failed`**：统一以 `exit_code: N` 的 `Outcome::Content` 返回，由模型/调用方阅读退出码；Anthropic 编码下 `is_error=false`。
 - **取消/超时后的副作用不可回滚**：进程树被强制结束，但命令已做的文件或外部修改不会恢复。
-- Unix 分支（`/bin/sh -c`、`process_group(0)`、`kill -KILL -<pid>`）按平台条件编译实现，尚未在 Linux/macOS 实测。
+- Unix 分支（`/bin/sh -c`、`process_group(0)`、`kill -KILL -<pid>`）0.3.26 起在 GitHub Actions Linux/macOS `verify.py` 实测；0.3.28 起 Linux 还测试 Landlock 写隔离。

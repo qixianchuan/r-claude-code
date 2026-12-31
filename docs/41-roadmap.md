@@ -1,6 +1,6 @@
 # 41 · 路线图：L8–L12 与版本策略
 
-日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11`、第三批 `0.3.13`、第四批 `0.3.16`、第五批 `0.3.18` 与第六批 `0.3.19`；MCP-02 第一批 `0.3.12`、第二批 `0.3.22` 与第三批 `0.3.23`；PERM-03 第一批 `0.3.14`、第二批 `0.3.15`、第三批 `0.3.17`、第四批 `0.3.20`、第五批 `0.3.21` 与第六批 `0.3.25`；HOOK-02 第三批 `0.3.24`；REL-01 跨平台验证基座 `0.3.26`；REL-01 真实模型验收重跑 `0.3.27`）· 版本：`0.3.27` · 平台：Windows x86_64 MSVC（本地实测）+ GitHub Actions Linux/macOS（CI 实测）
+日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11`、第三批 `0.3.13`、第四批 `0.3.16`、第五批 `0.3.18` 与第六批 `0.3.19`；MCP-02 第一批 `0.3.12`、第二批 `0.3.22` 与第三批 `0.3.23`；PERM-03 第一批 `0.3.14`、第二批 `0.3.15`、第三批 `0.3.17`、第四批 `0.3.20`、第五批 `0.3.21` 与第六批 `0.3.25`；HOOK-02 第三批 `0.3.24`；REL-01 跨平台验证基座 `0.3.26`；REL-01 真实模型验收重跑 `0.3.27`；SH-01 Shell 沙箱第一批 `0.3.28`）· 版本：`0.3.28` · 平台：Windows x86_64 MSVC（本地实测）+ GitHub Actions Linux/macOS（CI 实测）
 
 [21](21-harness-5-rounds.md) 的 L1–L7 在 `0.2.7` 全部落地后，项目进入缺口驱动：`0.2.8`–`0.2.18` 十一个版本全部来自 [OPEN-ITEMS](OPEN-ITEMS.md) 的边界，没有一条新的批次路线。本文补上这一层，并回答 [02 · 实施计划](02-plan.md) 最后一节留下的三个问题。执行纪律不变：进入实现前先写设计 / 改前 review，每批一个版本，未结边界转 OPEN-ITEMS。
 
@@ -10,7 +10,7 @@
 
 **下一批做什么。** L8–L12，见下表。排序依据是 [40](40-rust-advantage.md) 的判断：rcc 的 Agent Loop 已符合"把复杂度交给模型和上下文"的核心下注（错误是普通观察、模型决定停止），保守的只是循环外围的上下文准备；Rust 的性能优势留作第二优先。
 
-**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)），`0.3.16` 落地 `/export` 流式写出（见 [57](57-export-streaming.md)），`0.3.17` 落地规则命中来源审计（见 [58](58-rule-source-audit.md)），`0.3.18` 落地 `sessions prune --dry-run`（见 [59](59-sessions-prune-dry-run.md)），`0.3.19` 落地交互 `/sessions prune --dry-run`（见 [60](60-interactive-prune-dry-run.md)），`0.3.20` 落地审计侧车锁与单备份轮转（见 [61](61-audit-rotation.md)），`0.3.21` 落地审批方式细分（见 [62](62-approval-audit.md)），`0.3.22` 落地 MCP stderr 前尾保留（见 [63](63-mcp-stderr-head-tail.md)），`0.3.23` 落地 MCP stderr 超时/取消诊断（见 [64](64-mcp-stderr-timeout.md)），`0.3.24` 落地 Hook payload 截断标记（见 [65](65-hooks-truncation-marker.md)），`0.3.25` 落地 Read deny 过滤搜索（见 [66](66-read-deny-filter-search.md)），`0.3.26` 落地 GitHub Actions Linux/macOS 验证基座（见 [67](67-github-actions-matrix.md)），`0.3.27` 完成 OpenAI 兼容协议真实模型验收重跑 R1–R11（11/11，含 R9/R10/R11，见 [68](68-real-acceptance-rerun.md)）；真实模型 11/11 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
+**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)），`0.3.16` 落地 `/export` 流式写出（见 [57](57-export-streaming.md)），`0.3.17` 落地规则命中来源审计（见 [58](58-rule-source-audit.md)），`0.3.18` 落地 `sessions prune --dry-run`（见 [59](59-sessions-prune-dry-run.md)），`0.3.19` 落地交互 `/sessions prune --dry-run`（见 [60](60-interactive-prune-dry-run.md)），`0.3.20` 落地审计侧车锁与单备份轮转（见 [61](61-audit-rotation.md)），`0.3.21` 落地审批方式细分（见 [62](62-approval-audit.md)），`0.3.22` 落地 MCP stderr 前尾保留（见 [63](63-mcp-stderr-head-tail.md)），`0.3.23` 落地 MCP stderr 超时/取消诊断（见 [64](64-mcp-stderr-timeout.md)），`0.3.24` 落地 Hook payload 截断标记（见 [65](65-hooks-truncation-marker.md)），`0.3.25` 落地 Read deny 过滤搜索（见 [66](66-read-deny-filter-search.md)），`0.3.26` 落地 GitHub Actions Linux/macOS 验证基座（见 [67](67-github-actions-matrix.md)），`0.3.27` 完成 OpenAI 兼容协议真实模型验收重跑 R1–R11（11/11，含 R9/R10/R11，见 [68](68-real-acceptance-rerun.md)）；真实模型 11/11 通过证明协议栈在真实供应商上可用；`0.3.28` 落地 SH-01 Shell 沙箱第一批（Windows Job Object / Linux Landlock 写隔离，见 [69](69-shell-sandbox.md)）。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
 
 ## 二、L8–L12 批次表
 
@@ -65,19 +65,22 @@ REL-01 跨平台验证基座 `0.3.26`：新增 `.github/workflows/ci.yml` 在 `u
 
 REL-01 真实模型验收重跑 `0.3.27`：用 HyperAI OpenAI 兼容 key 运行 `scripts/accept_real.py` 全量 **R1–R11**，**11/11 passed**；其中 R9/R10/R11 首次真实通过（`summary_ready=true`、`summary_merged=true`、`summary_refreshed=true summary_used=true`）；产品源码零改动，见 [68 · REL-01 真实模型验收重跑](68-real-acceptance-rerun.md) 与 [70 · 复核](review/70-real-acceptance-rerun.md)。
 
+SH-01 第一批 `0.3.28`：Shell 新增 opt-in `--sandbox`（必须搭配 `--allow-shell`）；Windows Job Object（512 MiB 作业内存 / 32 进程 / kill-on-close，CREATE_SUSPENDED + AssignProcessToJobObject + NtResumeProcess），Linux Landlock 写隔离（root 外写入 EACCES），macOS 及其他平台在 Registry 阶段拒绝；测试 345（Rust 110 + 11 集成 + Python 224）、覆盖率 92.44%、Release 10,706,944 字节；见 [69 · Shell 沙箱](69-shell-sandbox.md) 与 [71 · 复核](review/71-shell-sandbox.md)。
+
 REL-01 进展（2026-12-31）：Moonshot 模型列表可用（`kimi-k2.6` 等），但账户余额为 0，`accept_real.py` 的 `R1` 通过、`R2` 返回 `HTTP 429: rate limit or quota reached`；外部 HyperAI 新 key 探测 OpenAI `/v1/models`、`/v1/chat/completions`、`/v1/responses` 可用，但 `/v1/messages` 返回 403；`0.3.27` 用该 key 全量 R1–R11 **11/11 passed**（含 R9/R10/R11 首次通过）。`0.3.26` 已通过 GitHub Actions Linux/macOS `verify.py`（含 Ubuntu coverage 92.55%），Gitee CI 结果仍未核对；Anthropic 真实验收仍被外部余额阻塞。0.4.0 触发条件未变。
 
 穿插（不占批次号）：
 
 - **REL-01 剩余**：Moonshot 充值或另找 Anthropic key 后补 Anthropic 协议 8 例；Gitee CI 结果核对。（OpenAI 真实 R1–R11 已由 `0.3.27` 通过；Linux / macOS 已由 `0.3.26` GitHub Actions `verify.py` 覆盖。）
 - **REL-02**：许可证已由项目所有者确定为 MIT OR Apache-2.0（`LICENSE-MIT` / `LICENSE-APACHE`）；剩余第三方声明、签名与发行附件。
+- **SH-01（部分落地）**：`0.3.28` 完成 Shell 沙箱第一批（`--sandbox`：Windows Job Object / Linux Landlock 写隔离，见 [69](69-shell-sandbox.md)）；仍缺 Windows AppContainer/文件写隔离、Linux seccomp/网络限制、读隔离、macOS 沙箱、后台/流式/会话命令、输出总量预算与文件授权组合。
 - **FS-01（P1）**：同一状态目录的 RCC 写入增加提交锁，需断电/强杀恢复测试。`0.3.9` 已落地检查点 staging 原子发布、提交锁内遗留 staging 清理、强杀锁释放/只读目标回归（见 [50](50-state-checkpoint-durability.md)）；剩余外部非协作竞态、真实断电与 Windows 目录项持久性。
 
 ## 三、版本策略
 
 | 版本 | 触发条件 |
 |---|---|
-| `0.3.x` | L8–L12 与后续补丁，每批一个 patch（`0.3.26` 起含 GitHub Actions 跨平台验证） |
+| `0.3.x` | L8–L12 与后续补丁，每批一个 patch（`0.3.26` 起含 GitHub Actions 跨平台验证；`0.3.28` 起含 SH-01 Shell 沙箱） |
 | `0.4.0` | REL-01 全部关闭（第二协议 + Linux/macOS + CI），**或** Shell 沙箱落地使 M4 完成——哪个先到用哪个 |
 | `1.0.0` | REL-02 关闭（许可 + 签名）且 P1/P2 全部清零 |
 
