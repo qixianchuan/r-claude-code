@@ -31,6 +31,7 @@ const MAX_TOTAL_HOOKS: usize = 32;
 const MAX_PAYLOAD_CHARS: usize = 1024;
 const MAX_STDIN_PAYLOAD_CHARS: usize = 3800;
 const MAX_STDIN_PAYLOAD_BYTES: usize = 16 * 1024;
+const TRUNCATED_SUFFIX: &str = "…[truncated]";
 const MAX_REASON_CHARS: usize = 300;
 const TOOL_NAMES: [&str; 9] = [
     "Read", "Glob", "Grep", "Edit", "Write", "Shell", "Subagent", "Skill", "Mcp",
@@ -467,15 +468,17 @@ fn status_reason(output: &shell::Output) -> String {
 }
 
 fn clamp(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (i, ch) in text.chars().enumerate() {
-        if i >= max_chars {
-            break;
-        }
-        if ch == '\0' {
-            continue;
-        }
-        out.push(ch);
+    let chars: Vec<char> = text.chars().filter(|&ch| ch != '\0').collect();
+    if chars.len() <= max_chars {
+        return chars.into_iter().collect();
+    }
+    let suffix_chars = TRUNCATED_SUFFIX.chars().count();
+    let keep = max_chars.saturating_sub(suffix_chars);
+    let mut out: String = chars.into_iter().take(keep).collect();
+    if max_chars >= suffix_chars {
+        out.push_str(TRUNCATED_SUFFIX);
+    } else {
+        out = TRUNCATED_SUFFIX.chars().take(max_chars).collect();
     }
     out
 }
@@ -552,6 +555,12 @@ mod tests {
         let env_json: serde_json::Value = serde_json::from_str(&env).unwrap();
         let stdin_json: serde_json::Value = serde_json::from_str(&stdin).unwrap();
         assert_eq!(env_json["input"].as_str().unwrap().chars().count(), 1024);
+        assert!(
+            env_json["input"]
+                .as_str()
+                .unwrap()
+                .ends_with(TRUNCATED_SUFFIX)
+        );
         assert_eq!(stdin_json["input"].as_str().unwrap(), text);
         assert_eq!(stdin_json["tool"], "Subagent");
 
@@ -559,7 +568,9 @@ mod tests {
         let (_, stdin) = pre_payloads("Shell", &huge);
         assert!(stdin.len() <= MAX_STDIN_PAYLOAD_BYTES);
         let parsed: serde_json::Value = serde_json::from_str(&stdin).unwrap();
-        assert_eq!(parsed["input"].as_str().unwrap().chars().count(), 3800);
+        let clipped = parsed["input"].as_str().unwrap();
+        assert!(clipped.chars().count() <= 3800);
+        assert!(clipped.ends_with(TRUNCATED_SUFFIX));
     }
 
     #[test]
