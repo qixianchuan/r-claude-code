@@ -21,6 +21,8 @@ pub const MAX_ARGS_BYTES: usize = 16 * 1024;
 pub const MAX_RESULT_BYTES: usize = 16 * 1024;
 const MAX_TOOL_SCHEMA_BYTES: usize = 16 * 1024;
 const MAX_STDERR_BYTES: usize = 2048;
+const MAX_STDERR_HEAD: usize = 1024;
+const MAX_STDERR_TAIL: usize = MAX_STDERR_BYTES - MAX_STDERR_HEAD;
 const MAX_STDERR_TEXT: usize = 512;
 const TRUNCATED_NOTICE: &str = "\n[mcp result truncated to 16 KiB]";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -366,36 +368,62 @@ async fn spawn_stdio(
     Ok((child, stdout, stdin, stderr))
 }
 
-async fn capture_stderr(mut stderr: tokio::process::ChildStderr) -> Vec<u8> {
-    let mut tail = VecDeque::with_capacity(MAX_STDERR_BYTES);
+#[derive(Default)]
+struct StderrCapture {
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
+    truncated: bool,
+}
+
+impl StderrCapture {
+    fn push(&mut self, byte: u8) {
+        if self.head.len() < MAX_STDERR_HEAD {
+            self.head.push(byte);
+        } else {
+            if self.tail.len() == MAX_STDERR_TAIL {
+                self.tail.pop_front();
+                self.truncated = true;
+            }
+            self.tail.push_back(byte);
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        self.head
+            .iter()
+            .copied()
+            .chain(self.tail.iter().copied())
+            .collect()
+    }
+}
+
+async fn capture_stderr(mut stderr: tokio::process::ChildStderr) -> StderrCapture {
+    let mut capture = StderrCapture::default();
     let mut chunk = [0u8; 512];
     loop {
         match stderr.read(&mut chunk).await {
             Ok(0) | Err(_) => break,
             Ok(n) => {
                 for &byte in &chunk[..n] {
-                    if tail.len() == MAX_STDERR_BYTES {
-                        tail.pop_front();
-                    }
-                    tail.push_back(byte);
+                    capture.push(byte);
                 }
             }
         }
     }
-    tail.into_iter().collect()
+    capture
 }
 
-async fn collect_stderr(mut task: tokio::task::JoinHandle<Vec<u8>>) -> Vec<u8> {
+async fn collect_stderr(mut task: tokio::task::JoinHandle<StderrCapture>) -> StderrCapture {
     match tokio::time::timeout(Duration::from_millis(300), &mut task).await {
-        Ok(Ok(bytes)) => bytes,
+        Ok(Ok(capture)) => capture,
         _ => {
             task.abort();
-            Vec::new()
+            StderrCapture::default()
         }
     }
 }
 
-fn stderr_text(bytes: &[u8]) -> String {
+fn clean_stderr(bytes: &[u8]) -> String {
     let lossy = String::from_utf8_lossy(bytes);
     let mut clean = String::new();
     let mut space = false;
@@ -410,20 +438,46 @@ fn stderr_text(bytes: &[u8]) -> String {
             space = false;
         }
     }
-    let trimmed = clean.trim();
-    let tail: String = trimmed
+    clean.trim().to_string()
+}
+
+fn stderr_text(capture: &StderrCapture) -> String {
+    if !capture.truncated {
+        let clean = clean_stderr(&capture.bytes());
+        let tail: String = clean
+            .chars()
+            .rev()
+            .take(MAX_STDERR_TEXT)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        return tail.trim_start().to_string();
+    }
+    let head = clean_stderr(&capture.head);
+    let tail = clean_stderr(&capture.tail.iter().copied().collect::<Vec<u8>>());
+    let head_part: String = head.chars().take(MAX_STDERR_TEXT / 2).collect();
+    let tail_part: String = tail
         .chars()
         .rev()
-        .take(MAX_STDERR_TEXT)
+        .take(MAX_STDERR_TEXT - MAX_STDERR_TEXT / 2 - 3)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
         .collect();
-    tail.trim_start().to_string()
+    let head_part = head_part.trim_end();
+    let tail_part = tail_part.trim_start();
+    if head_part.is_empty() {
+        tail_part.to_string()
+    } else if tail_part.is_empty() {
+        head_part.to_string()
+    } else {
+        format!("{head_part} ... {tail_part}")
+    }
 }
 
-fn report_stderr(bytes: &[u8]) {
-    let text = stderr_text(bytes);
+fn report_stderr(capture: &StderrCapture) {
+    let text = stderr_text(capture);
     if !text.is_empty() {
         eprintln!("MCP stderr: {text}");
     }
@@ -431,8 +485,8 @@ fn report_stderr(bytes: &[u8]) {
 
 async fn finish_stdio(
     child: &mut tokio::process::Child,
-    stderr: tokio::task::JoinHandle<Vec<u8>>,
-) -> Vec<u8> {
+    stderr: tokio::task::JoinHandle<StderrCapture>,
+) -> StderrCapture {
     finish_child(child).await;
     collect_stderr(stderr).await
 }

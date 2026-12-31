@@ -20,7 +20,7 @@ import time
 LOG = sys.argv[1]
 MODE = sys.argv[2] if len(sys.argv) > 2 else "discover"
 if MODE == "fail_stdio":
-    sys.stderr.write("x" * 5000 + "\nserver-tail-marker\n")
+    sys.stderr.write("server-head-marker\n" + "x" * 5000 + "\nserver-tail-marker\n")
     sys.stderr.flush()
     raise SystemExit(2)
 if MODE == "noisy":
@@ -242,7 +242,9 @@ class McpStdio(unittest.TestCase):
         out,err = self.mcp_cli('--config', cfg, 'status', code=3)
         self.assertEqual(out.strip(), '')
         self.assertIn('MCP stderr:', err)
+        self.assertIn('server-head-marker', err)
         self.assertIn('server-tail-marker', err)
+        self.assertIn('...', err)
         self.assertNotIn('x' * 600, err)
         cfg = self.config(script_mode='noisy')
         out,err = self.mcp_cli('--config', cfg, 'list')
