@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 模型摘要刷新与可见性 · 0.3.8
+
+基线 `cfae0e3`（`0.3.7`）。`/compact model refresh` 显式丢弃旧摘要并按当前旧前缀重新生成（`fresh_summary` 复用首次摘要 prompt 与预算，不带 `Previous summary`、无工具）；无旧 pair 不调用；失败（HTTP/超时/无 key/空或无效响应/协议错/prompt 放不下）时若已有摘要保留旧摘要，否则回退本地模板；`/context` 在摘要存在时追加 `summary_pairs/summary_tokens/summary_used`，由 `Selection.model`/`Stats.summary` 同源给出本次是否实际选中模型摘要；默认 `/context` 与 `/compact model` 行为不变；`accept_real.py` 新增 R11（未实跑）。
+
+| 专题 | 结论 |
+|---|---|
+|[51 模型摘要刷新复核](51-model-summary-refresh.md)|Rust 118（107 单测 + 11 离线集成）+ Python 205（+2 = session 41）= 323 测试通过，LLVM 行覆盖 92.59%（8007/8648）；`refresh` 成功替换下一请求生效、HTTP 500 保留旧摘要、无旧 pair/无 key 不请求、`/context` 摘要字段与默认输出兼容、`Selection.model`/`Stats.summary` 均有断言；默认路径与 `0.3.7` 全部回归通过；真实模型本机无 key 未重跑，刷新为“重做”语义、失败保留旧摘要与 `summary_tokens` 本地估算列为非阻塞观察|
+
 ## 模型摘要增量合并 · 0.3.7
 
 基线 `010b3ef`（`0.3.6`）。`/compact model` 已有摘要且 `old_count > upto` 时做增量合并：`Previous summary:` 带上一份摘要正文（最多 `min(1024, budget/3)` token），`Newer conversation to merge:` 只带 `pairs[upto..old_count]` 新增旧 pair，合并为七字段新摘要并推进 `upto`；无新 pair 时不调用模型并提示已覆盖；合并失败保留旧摘要；首次生成/失败回退本地模板、用量待记和 OpenAI/Anthropic 路径保持；`Provider::summarize` 改为接收 prompt；`accept_real.py` 新增 R10（未实跑）。

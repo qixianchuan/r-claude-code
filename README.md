@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-321%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.62%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.7-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-323%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.59%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.8-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -48,17 +48,17 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🧩 **工具与文件** | 8 个工具（`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`，及可选 `Subagent`、`Skill`）· `.gitignore` 过滤快照（并行扫描）· 修改先预览 → 六位确认码 → 检查点 → `restore` · Shell 经确认后前台执行，超时/取消清理进程树 · `--rules FILE` 参数级 allow/deny 与 Glob/Grep 实际文件路径过滤 |
 | 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
 | 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
-| 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 三级级联压缩：旧工具输出截短 → 结构化本地摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`，长 Q 截断时保留短 `Objective`）→ opt-in `/compact model` 模型摘要（无工具一次调用，支持增量合并旧摘要，失败自动回退/保留旧摘要）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
+| 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 三级级联压缩：旧工具输出截短 → 结构化本地摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`，长 Q 截断时保留短 `Objective`）→ opt-in `/compact model` 模型摘要（无工具一次调用，支持增量合并与显式刷新，失败自动回退/保留旧摘要；`/context` 显示 `summary_pairs/summary_tokens/summary_used`）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 5 s 超时 · 每流 32 KiB |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 321 项测试（Rust 107 单测 + 11 离线集成 + 203 Python）· LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 323 项测试（Rust 107 单测 + 11 离线集成 + 205 Python）· LLVM 行覆盖 92.59% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| `0.3.7` | `321` | `8` / `16` | `2` | `92.62%` | `10.15 MB` |
+| `0.3.8` | `323` | `8` / `16` | `2` | `92.59%` | `10.14 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 118 + Python 203） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 118 + Python 205） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -72,7 +72,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.7` · 321 项测试（Rust 107 单测 + 11 离线集成 + 203 Python）· LLVM 行覆盖 92.62%（7953/8587）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`/`0.3.4`/`0.3.5`/`0.3.6`/`0.3.7` 未重跑）。
+> **项目状态**：`0.3.8` · 323 项测试（Rust 107 单测 + 11 离线集成 + 205 Python）· LLVM 行覆盖 92.59%（8007/8648）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`/`0.3.4`/`0.3.5`/`0.3.6`/`0.3.7`/`0.3.8` 未重跑）。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -83,13 +83,13 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **斜杠命令** | 16 条：`/help` `/history` `/usage` `/sessions` `/resume` `/save` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill` |
 | **文件与搜索** | 8 个工具（`Read` `Glob` `Grep` `Edit` `Write` `Shell`，及可选 `Subagent`、`Skill`）· `.gitignore` 过滤快照（`WalkBuilder::build_parallel()` 并行扫描，同 corpus 实测 4.13–4.55×）· 只读工具与 `Skill` 4 路并行 · 写操作 / Shell / Subagent 单调用轮 |
 | **模型协议** | OpenAI Chat Completions · Anthropic Messages · 双协议 SSE 严格校验 · `RCC_PROVIDER` / `/model` 切换（成功会新开会话并清权限） |
-| **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 旧工具输出截短 · 结构化本地历史摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`）· 显式 `/compact model` opt-in 模型摘要（无工具一次调用，支持增量合并、失败保留旧摘要/回退本地模板）· `/context` 预算百分比与 60%/80% 提示 · `--history-budget` · `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
+| **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 旧工具输出截短 · 结构化本地历史摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`）· 显式 `/compact model` opt-in 模型摘要（无工具一次调用，支持增量合并与 `/compact model refresh` 显式刷新，失败保留旧摘要/回退本地模板；`/context` 显示 `summary_pairs/summary_tokens/summary_used`）· `/context` 预算百分比与 60%/80% 提示 · `--history-budget` · `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
 | **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · `--allow-shell` 单条前台命令（需 `--root`，与文件模式互斥）· 六位确认码 · Allow/Ask/Deny 判定内核（deny > ask > allow，默认拒绝；同工具同目标连续 3 次拒绝后直接拒绝并提示停止重试）· `--rules FILE` 参数级 glob 规则（Deny 优先、不越过 CLI 授权下限；Glob/Grep 按实际候选路径过滤）· `--trust-rules DIR` 显式信任项目 `.rcc/rules.json` · 用户级 `~/.rcc/rules.json` 自动加载 · `--rules-audit FILE` 权限审计 JSONL（写失败闭合）· 提交锁 · 检查点与 `restore` |
 | **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（模型可见名字 + 描述索引，`Skill` 工具按调用展开正文；保留显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 321 项测试 · LLVM 行覆盖 92.62% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）与摘要增量合并（50 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 323 项测试 · LLVM 行覆盖 92.59% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）与摘要刷新（51 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -279,9 +279,9 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `/clear` | 从空白对话开始并清除文件权限与 `--root`（因此后续不再自动注入 `RCC.md`），保留原日志 |
 | `/save` | 会话因存储失败降级为内存后，重试写回磁盘：首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级继续交互；不改变退出码。非降级会话或 `--no-save` 只打印提示 |
 | `/doctor` | 离线检查本地目录、环境变量与 `RCC.md` 状态（`rcc_md=loaded source=... bytes=...` / `disabled` / `absent` / `invalid: ...`） |
-| `/context` | 离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算、预算百分比 `context_percent` 与 60%/80% 提示 `context_hint` |
+| `/context` | 离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算、预算百分比 `context_percent` 与 60%/80% 提示 `context_hint`；启用模型摘要时追加 `summary_pairs`（覆盖旧 pair 数）、`summary_tokens`（摘要估算 token）与 `summary_used`（本次预览是否实际选中模型摘要） |
 | `/compact`、`/compact off` | 尝试把早期问答压成固定结构本地模板（Details / Completed / Active / Blocked / Next Move / Relevant Files；第一条 `Q` 完整时省略重复的 `Objective`，长 `Q` 被截断时保留短 `Objective`），或回到自动模式；不调用模型，不修改日志；Details 段的用户原话优先逐字保留（≤256 估算 token），答案仍按预算截断；极小预算放不下时回退旧 cap 摘录 |
-| `/compact model` | 显式 opt-in 模型摘要：对最近两对之前的旧前缀发起一次**不带工具**的模型请求，生成七字段纯文本摘要并缓存到当前会话（`/context` 显示 `mode=compact+model`）；已有摘要且又有新 pair 进入旧前缀时做增量合并（`Previous summary` + 新增旧 pair），成功后推进覆盖范围并打印 `Model summary updated`；连续无新 pair 时不重复调模型；首次失败、无 key、空/无效响应、超时或 Ctrl+C 回退本地模板模式并继续交互，合并失败则保留上一份摘要；摘要用量记入下一次 Pair 的 `Usage`；`/clear`、`/model`、`/resume`、`/compact`、`/compact off` 清除缓存；不修改 JSONL |
+| `/compact model` | 显式 opt-in 模型摘要：对最近两对之前的旧前缀发起一次**不带工具**的模型请求，生成七字段纯文本摘要并缓存到当前会话（`/context` 显示 `mode=compact+model`）；已有摘要且又有新 pair 进入旧前缀时做增量合并（`Previous summary` + 新增旧 pair），成功后推进覆盖范围并打印 `Model summary updated`；连续无新 pair 时不重复调模型；首次失败、无 key、空/无效响应、超时或 Ctrl+C 回退本地模板模式并继续交互，合并失败则保留上一份摘要；`/compact model refresh` 显式重新生成摘要（不带 `Previous summary`，成功打印 `Model summary refreshed`，失败保留旧摘要/首次失败回退本地模板，无旧 pair 时不调用）；摘要用量记入下一次 Pair 的 `Usage`；`/clear`、`/model`、`/resume`、`/compact`、`/compact off` 清除缓存；不修改 JSONL |
 | `/model`、`/models` | 查看当前模型、列出两个协议的本地默认配置；`/model 协议[:模型ID]` 切换 |
 | `/mcp [status \| list \| schema openai\|anthropic \| call SERVER.TOOL TEXT]` | 本地 MCP 演示；不发给模型，不写聊天历史；管道模式下该命令状态参与最终退出码 |
 | `/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]` | 离线列举或预览；单数命令把技能正文发给模型 |
@@ -406,7 +406,7 @@ $env:ANTHROPIC_MODEL=Read-Host '输入可用的 Anthropic 模型 ID'
 - 普通聊天/只读模式的系统消息包含技能索引（内置 + 用户技能，项目技能仅 `--trust-skills DIR` 时出现；最多 4 KiB，单条描述展示最多 512 字节，超限标 `[skill index truncated: shown/total entries]`）；正文不预注入，由 `Skill` 工具按调用加载。技能索引与 `Skill` schema 计入固定上下文估算。
 - 编辑模式需要完整文件：请求带 `Edit` 工具时不做 tool 输出去截短，超限直接返回 `ContextFull`，请缩小输入或换更大窗口的模型；编辑/Shell 模式下不注入技能索引，也不提供 `Skill` 工具。
 - **级别 2 · 本地模板摘录**：历史较长时自动尝试保留最近两对完整问答和最多 16 对更早问答的结构化本地摘录（`Details` / `Completed` / `Active` / `Blocked` / `Next Move` / `Relevant Files`，总预算最多 1024 token；本地无信号字段如实标 `not inferred` / `not tracked locally`）；第一条 `Q` 完整逐字时省略重复的 `Objective`，长粘贴导致 `Q` 被截断时保留短 `Objective`；每段截取上限按剩余预算在 32/16/8/4 token 间自适应。`/compact` 可提前启用，空间太小或没有收益时回退到最近完整问答；摘录会遗漏细节，`/history` 与原 JSONL 不变。`/compact off` 恢复自动策略；`/clear`、恢复会话也会重置。
-- **级别 3 · opt-in 模型摘要**：显式输入 `/compact model` 才对旧前缀发起一次无工具模型请求（输入预算上限 4096 估算 token，按最新旧对装入并在省略旧对时注明；输出截到 1024 估算 token，要求 `finish_reason=stop` 纯文本）；成功后摘要缓存于 `Scope`，能放进预算时优先使用，放不下或过期回退级别 2 本地模板；首次失败/无 key/超时/Ctrl+C 回退本地模板并打印提示。再次 `/compact model` 时若已有摘要且出现新的旧 pair，则把上一份摘要正文与新增旧 pair 交给模型**增量合并**（`Model summary updated: ...`），成功推进 `upto`，失败保留旧摘要（`keeping previous model summary`），没有新旧 pair 时提示已覆盖且不调用模型。`/context` 在摘要生效时显示 `mode=compact+model`。详见 [47 · 级联压缩](docs/47-cascade-compaction.md) 与 [48 · 模型摘要增量合并](docs/48-model-summary-merge.md)。
+- **级别 3 · opt-in 模型摘要**：显式输入 `/compact model` 才对旧前缀发起一次无工具模型请求（输入预算上限 4096 估算 token，按最新旧对装入并在省略旧对时注明；输出截到 1024 估算 token，要求 `finish_reason=stop` 纯文本）；成功后摘要缓存于 `Scope`，能放进预算时优先使用，放不下或过期回退级别 2 本地模板；首次失败/无 key/超时/Ctrl+C 回退本地模板并打印提示。再次 `/compact model` 时若已有摘要且出现新的旧 pair，则把上一份摘要正文与新增旧 pair 交给模型**增量合并**（`Model summary updated: ...`），成功推进 `upto`，失败保留旧摘要（`keeping previous model summary`），没有新旧 pair 时提示已覆盖且不调用模型；`/compact model refresh` 可显式丢弃旧摘要并按当前旧前缀重新生成（`Model summary refreshed: ...`，失败保留旧摘要/首次失败回退本地模板，无旧 pair 时不调用）。`/context` 在摘要生效时显示 `mode=compact+model`，并追加 `summary_pairs={upto} summary_tokens={estimate} summary_used={bool}`；无摘要时输出保持旧格式。详见 [47 · 级联压缩](docs/47-cascade-compaction.md)、[48 · 模型摘要增量合并](docs/48-model-summary-merge.md) 与 [49 · 模型摘要刷新与可见性](docs/49-model-summary-refresh.md)。
 - `/context` 的历史预估尚未扣除下一条未知问题与工具；`last_request_estimate` 只在当前进程内记录，恢复前的估算不持久化。`context_percent` 优先按 `last_request_estimate` / `input_limit` 向上取整计算，无成功请求时回退历史估算；`60%–79%` 提示 `consider /compact`，`>=80%` 提示压缩或减少输入，仅提示不自动执行。
 
 ```powershell
@@ -695,6 +695,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - [docs/46-search-parallel.md](docs/46-search-parallel.md) — L11：`WalkBuilder::build_parallel()` 并行扫描、分层 `.gitignore` 规则缓存、确定性排序、取消映射 `WalkState::Quit`、原子计数/预算与搜索/文件常量描述守卫
 - [docs/47-cascade-compaction.md](docs/47-cascade-compaction.md) — L12：三级级联压缩（旧工具输出截短 → 本地模板摘录 → 显式 `/compact model` opt-in 模型摘要）、`Objective` 去留、输入/输出边界、失败回退与用量待记
 - [docs/48-model-summary-merge.md](docs/48-model-summary-merge.md) — CTX-01 续：`/compact model` 已有摘要的增量合并（`Previous summary` + 新增旧 pair）、无新 pair 不调用、合并失败保留旧摘要、prompt 预算与 R10 真实用例（未实跑）
+- [docs/49-model-summary-refresh.md](docs/49-model-summary-refresh.md) — CTX-01 续：`/compact model refresh` 显式刷新（失败保留旧摘要/无旧 pair 不调用）、`/context` 的 `summary_pairs/summary_tokens/summary_used` 可观测字段与 R11 真实用例（未实跑）
 - [docs/24-context-hints-template.md](docs/24-context-hints-template.md) — L3：`/context` 百分比预警与结构化本地压缩模板
 - [docs/25-session-metadata.md](docs/25-session-metadata.md) — L4/STORE-01：Pair 可选元数据（tools / result_summary / compressed）与清理策略
 - [docs/26-hooks-v0.md](docs/26-hooks-v0.md) — L5：Hooks v0（PreToolUse / PostToolUse / Stop、显式信任、5 s / 32 KiB、fail-closed 与 meta 重试）
@@ -736,12 +737,14 @@ Skills 模型可发现（`0.3.4`）：[47 Skills 模型可发现复核](docs/rev
 搜索并行化（`0.3.5`）：[48 搜索并行化复核](docs/review/48-search-parallel.md) — `WalkBuilder::build_parallel()` + 自定义过滤/`.gitignore` 规则缓存、深度/预算/原子计数、排序与取消 `WalkState::Quit`、三组 corpus 直调扫描 4.13–4.55×、五条 CLI 命令与 `0.3.4` 逐字节一致的改前 / 改后复核。
 级联压缩（`0.3.6`）：[49 级联压缩复核](docs/review/49-cascade-compaction.md) — 三级级联边界、`/compact model` 无工具摘要与失败回退、`Objective` 完整 Q 时省略、OpenAI/Anthropic 回环、摘要用量待记与 `accept_real.py` R9（本机无 key 未实跑）的改前 / 改后复核。
 摘要增量合并（`0.3.7`）：[50 模型摘要增量合并复核](docs/review/50-model-summary-merge.md) — 已有摘要的增量合并 prompt、无新 pair 不调用、合并失败保留旧摘要、`Provider::summarize(prompt)` 收窄、OpenAI 回环与 `accept_real.py` R10（本机无 key 未实跑）的改前 / 改后复核。
+摘要刷新与可见性（`0.3.8`）：[51 模型摘要刷新复核](docs/review/51-model-summary-refresh.md) — `/compact model refresh` 显式绕过已覆盖分支、失败保留旧摘要/首次失败回退本地模板、`/context` 摘要覆盖字段与默认输出兼容、`Selection.model`/`Stats.summary`、OpenAI 回环与 `accept_real.py` R11（本机无 key 未实跑）的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.3.7（当前）**: CTX-01 续：`/compact model` 支持对已有摘要增量合并（上一摘要正文 + `upto..old_count` 新增旧 pair，`Previous summary:` 有界 prompt），成功推进 `upto`；无新 pair 时提示已覆盖且不发请求；合并失败保留上一份摘要（`keeping previous model summary`）；首次失败/无 key/Anthropic 路径与 `0.3.6` 一致；`accept_real.py` 新增 `R10_compact_model_summary_merge`（本机无 key 未实跑）；见 [48](docs/48-model-summary-merge.md)
+- **0.3.8（当前）**: CTX-01 续：`/compact model refresh` 显式刷新摘要（不带 `Previous summary` 重新生成，成功 `Model summary refreshed`，失败保留旧摘要/首次失败回退本地模板，无旧 pair 不调用模型）；`/context` 在摘要存在时追加 `summary_pairs/summary_tokens/summary_used`，由 `Selection.model`/`Stats.summary` 同源给出本次是否实际选中模型摘要；默认 `/context` 与 `/compact model` 行为不变；`accept_real.py` 新增 `R11_compact_model_summary_refresh`（本机无 key 未实跑）；见 [49](docs/49-model-summary-refresh.md)
+- **0.3.7**: CTX-01 续：`/compact model` 支持对已有摘要增量合并（上一摘要正文 + `upto..old_count` 新增旧 pair，`Previous summary:` 有界 prompt），成功推进 `upto`；无新 pair 时提示已覆盖且不发请求；合并失败保留上一份摘要（`keeping previous model summary`）；首次失败/无 key/Anthropic 路径与 `0.3.6` 一致；`accept_real.py` 新增 `R10_compact_model_summary_merge`（本机无 key 未实跑）；见 [48](docs/48-model-summary-merge.md)
 - **0.3.6**: L12 级联压缩：旧工具输出截短 → 本地模板摘录（完整 Q 时省略重复 `Objective`，长 Q 截断仍保留短 `Objective`）→ 显式 `/compact model` opt-in 模型摘要（单次无工具请求，输入/输出有界，缓存于 `Scope`，失败/无 key/超时/Ctrl+C 回退本地模板；摘要用量并入下一 Pair）；OpenAI/Anthropic 回环覆盖，真实模型未重跑；见 [47](docs/47-cascade-compaction.md)
 - **0.3.5**: L11 搜索并行化：`files::project_until` 改用 `ignore::WalkBuilder::build_parallel()` + 自定义安全过滤/分层 `.gitignore` 规则缓存，保留预算/深度/编码语义；`Files` 按 key 排序，取消映射 `WalkState::Quit`，`seen`/`bytes`/`count` 原子；`search.rs` 的 200/100/200/32000 与 `files::LIMIT` 提常量纳入工具描述守卫；同 corpus 直调扫描三组 4.13–4.55×，五条 CLI 命令输出与 `0.3.4` 逐字节一致；见 [46](docs/46-search-parallel.md)
 - **0.3.4**: L10 Skills 模型可发现：系统提示注入「名字 + 描述」索引（内置 + 用户，项目仅 `--trust-skills DIR`；未信任目录不出现）；新增 `Skill` 工具按名展开正文（按调用加载，不再预注入；结果 ≤32 KiB 并受上下文预算截短）；`/skills` 与 `/skill` 行为不变；编辑/Shell 下模型技能关闭，子代理不开放 `Skill`（同 MCP）；见 [45](docs/45-skills-discoverable.md)
@@ -753,8 +756,8 @@ Skills 模型可发现（`0.3.4`）：[47 Skills 模型可发现复核](docs/rev
 - **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）
-- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8–L12 已全部落地；穿插 REL-01 剩余（真实模型重跑含 R9/R10 / Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）→ `0.3.8` 模型摘要刷新与可见性（CTX-01 续）
+- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8–L12 已全部落地；穿插 REL-01 剩余（真实模型重跑含 R9/R10/R11 / Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
 
 ---
 
