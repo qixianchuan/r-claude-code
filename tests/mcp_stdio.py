@@ -23,7 +23,7 @@ if MODE == "fail_stdio":
     sys.stderr.write("server-head-marker\n" + "x" * 5000 + "\nserver-tail-marker\n")
     sys.stderr.flush()
     raise SystemExit(2)
-if MODE == "noisy":
+if MODE in ("noisy", "noisy_slow"):
     sys.stderr.write("noisy warning\n")
     sys.stderr.flush()
 LOCK = threading.Lock()
@@ -372,7 +372,7 @@ class McpStdio(unittest.TestCase):
         self.assertEqual(results[1], 'boom')
 
     def test_agent_mcp_timeout_delivers_cancel_notification(self):
-        cfg = self.config(timeout=250)
+        cfg = self.config(timeout=250, script_mode='noisy_slow')
         self.server.responses = [
             (200, call_event('mcp__demo__slow', {})),
             (200, answer('timeout handled')),
@@ -382,6 +382,8 @@ class McpStdio(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIsNotNone(token, err)
         self.assertEqual(out, 'timeout handled\n')
+        self.assertIn('MCP stderr:', err)
+        self.assertIn('noisy warning', err)
         last = self.server.requests[-1][2]
         results = [m['content'] for m in last['messages'] if m['role'] == 'tool']
         self.assertEqual(results, ['MCP request timed out'])

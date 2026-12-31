@@ -549,7 +549,10 @@ async fn perform_stdio(
     }
     .await;
     let stderr = finish_stdio(&mut child, stderr).await;
-    if matches!(&outcome, Err(Error::Protocol)) {
+    if matches!(
+        &outcome,
+        Err(Error::Protocol | Error::Timeout | Error::Cancelled)
+    ) {
         report_stderr(&stderr);
     }
     outcome
@@ -723,7 +726,10 @@ async fn list_stdio(server: &Server, timeout: u64) -> Result<Vec<Tool>> {
     }
     .await;
     let stderr = finish_stdio(&mut child, stderr).await;
-    if matches!(&outcome, Err(Error::Protocol)) {
+    if matches!(
+        &outcome,
+        Err(Error::Protocol | Error::Timeout | Error::Cancelled)
+    ) {
         report_stderr(&stderr);
     }
     outcome
@@ -813,7 +819,10 @@ async fn call_stdio(
     }
     .await;
     let stderr = finish_stdio(&mut child, stderr).await;
-    if matches!(&outcome, Err(CallFailure::Failed(_))) {
+    if matches!(
+        &outcome,
+        Err(CallFailure::Failed(_) | CallFailure::Timeout | CallFailure::Cancelled)
+    ) {
         report_stderr(&stderr);
     }
     outcome
