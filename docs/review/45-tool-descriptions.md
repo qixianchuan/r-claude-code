@@ -22,13 +22,13 @@
   - `descriptions_are_capability_oriented_and_bounded`（870）：每条以句号结尾且 ≤512 B、七条合计 ≤3200 B；`only tool call in the turn` 恰好出现在 `Edit` / `Write` / `Shell` / `Subagent` 四条里、三条只读工具里没有；`SHELL` / `SUBAGENT` / 超时文案里的数字跟随 `shell::MAX_STREAM_BYTES`、`subagent::BUDGET`、`subagent::SUMMARY_LIMIT` 与三个超时常量。
   - `every_offered_tool_and_parameter_carries_a_description`（905）：用六组真实 CLI 参数构造 `Registry`（空、`--share-project`、`--allow-read` + `--allow-subagent`、`--allow-edit` 已有文件、`--allow-edit` 新文件、`--allow-shell`），遍历 `schemas()` 断言 `additionalProperties = false`、每个参数都有非空 `description`，并把这六种模式下看到的七个工具描述与常量逐一相等——文案改了而 `schemas()` 没跟上会在这里红。
 - `tests/edit.py::test_agent_edit_requires_fresh_read_after_apply`（276）：`Read` → `Edit`（`Applied`）→ 未重新 `Read` 再 `Edit` → `Read the authorized file first`；磁盘只应用第一次，确认码只出现一次。文案新公开的行为从此有测试。
-- **验证**：`cargo fmt`、`cargo clippy --offline --locked --all-targets -- -D warnings` 通过；`python scripts/verify.py` Rust 单测 88（+2）+ 离线集成 11，Python Debug/Release 各 193（+1），合计 **292**；`python scripts/coverage.py` 门限通过（**7003/7572 = 92.49%**，`0.3.1` 为 92.41%）；Release `rcc 0.3.2` 10,346,496 字节（9.87 MB）。
+- **验证**：`cargo fmt`、`cargo clippy --offline --locked --all-targets -- -D warnings` 通过；`python scripts/verify.py` Rust 单测 88（+2）+ 离线集成 11，Python Debug/Release 各 193（+1），合计 **292**；`python scripts/coverage.py` 门限通过（**7003/7572 = 92.49%**，`0.3.1` 为 92.41%）；Release `rcc 0.3.2` 10,352,640 字节（9.87 MB）。
 - **尺寸实测**：顶层描述 2844 B（原 542 B），参数说明 940 B；按授权模式折合每个请求 +97（只建新文件）到 +626（只读 + `Subagent`）估算 token，改前风险 1 的估算已按此更正。
 - **真实模型验收（提交前实跑）**：`python scripts/accept_real.py --env-file <临时文件>` 对 HyperAI（`gpt-6-astra`，OpenAI Chat Completions 兼容中转）**8/8 通过**——`doctor` 离线解析；`-p` 纯文本回 `蓝色`；`--allow-read` 单工具 4.7 s 回 `蓝色`；双工具 7.5 s 严格输出 `a=蓝色,b=红色`，与 `0.3.0` 基线逐字相同，即 R4 格式遵循不低于改前；`chat` 两问落盘 3 行、`--resume` 回忆 `甲乙`；错 key → `HTTP 401` 退出码 5 且诊断不含 key；不可达端点 → `RequestFailed` 退出码 5；`/usage` 记 `reported_tokens=4100 missing_requests=0`。key 从本机 `~/.codex/config.toml` 读入临时 env 文件，跑完即删；没有运行所有者的 Sub2API `.bat`。
 
 ## 非阻塞观察
 
-1. **Release 二进制多 62 KB**（10,284,544 → 10,346,496），远超字符串本身的约 4 KB。多出来的应是 `format!` 与 `serde_json::Value` 下标赋值的代码生成，没有逐项归因；0.6%，不值得为此改结构。
+1. **Release 二进制多约 68 KB**（10,284,544 → 10,352,640），远超字符串本身的约 4 KB。多出来的应是 `format!` 与 `serde_json::Value` 下标赋值的代码生成，没有逐项归因；约 0.7%，不值得为此改结构。
 2. **数字同步只覆盖有名字的常量**。`search.rs` 的 200 / 100 / 200 / 32000 与 `files.rs` 的 `LIMIT` 是内联字面量或私有常量，文案靠 [43](../43-tool-descriptions.md) 的核对表同步。L11 重写搜索时顺手提成常量并纳入 `descriptions_are_capability_oriented_and_bounded`。
 3. **`Read` 的描述在只读模式也提到 `Edit`**（`Edit requires a Read of its target`，约 45 B）。按授权模式拼文案会让 `READ` 不再是 `&'static str`，收益小，暂不做。
 4. **真实模型只验了 8 例**。它证明新文案下协议仍通、R4 的两次 `Read` + 严格格式不变，证明不了"模型因此少走弯路"——那需要更长的真实任务与改前 / 改后对照，当前没有。R3 / R4 的耗时（4.7 s / 7.5 s，`0.3.0` 为 11.5 s / 23.3 s）含网络波动，不归因于文案。

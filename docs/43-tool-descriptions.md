@@ -62,7 +62,7 @@
 
 ## 测试与验收
 
-- Rust 单测 +2（88），Python +1（193）；全量 `scripts/verify.py` Debug/Release 通过，合计 **292**；`scripts/coverage.py` 门限通过（**7003/7572 = 92.49%**）；Release `rcc 0.3.2` 10,346,496 字节（9.87 MB）。
+- Rust 单测 +2（88），Python +1（193）；全量 `scripts/verify.py` Debug/Release 通过，合计 **292**；`scripts/coverage.py` 门限通过（**7003/7572 = 92.49%**）；Release `rcc 0.3.2` 10,352,640 字节（9.87 MB）。
 - 真实模型：`scripts/accept_real.py` 对 HyperAI（`gpt-6-astra`）**8/8 通过**；R4（两次 `Read` 后严格按 `a=颜色,b=颜色` 格式回答）实际回复 `a=蓝色,b=红色`，与 `0.3.0` 基线逐字相同，格式遵循不低于改前。R3 4.7 s、R4 7.5 s（`0.3.0` 为 11.5 s / 23.3 s，含网络波动，不归因于文案）。
 
 ## 已知边界
