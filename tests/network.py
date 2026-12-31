@@ -273,8 +273,7 @@ class Contracts(unittest.TestCase):
             self.assertEqual(p.returncode,3)
 
     def test_r36_r37_permissions(self):
-        for cmd in [self.command()+['--share-project'],[BIN,'-p','test','--share-project'],
-                    [BIN,'-p','test','--root',self.root]]:
+        for cmd in [self.command()+['--share-project'],[BIN,'-p','test','--share-project']]:
             p=subprocess.run(cmd,env=self.env,capture_output=True,timeout=5)
             self.assertEqual(p.returncode,2)
         self.assertFalse(self.server.requests)
@@ -414,13 +413,47 @@ class Contracts(unittest.TestCase):
         self.assertEqual((self.root/'a.txt').read_bytes(),b'x'*20000)
 
     def test_rcc_rejections(self):
-        cmd=[BIN,'-p','q','--root',self.root,'--trust-rcc']
+        cmd=[BIN,'-p','q','--root',self.root]
         for text in [b'',b'\xff',b'x'*16385,b'\0']:
             (self.root/'RCC.md').write_bytes(text)
             self.assertEqual(subprocess.run(cmd,env=self.env,capture_output=True,timeout=6).returncode,2)
-        (self.root/'RCC.md').write_text('trusted')
-        self.assertEqual(subprocess.run(cmd+['--allow-edit','a.txt'],env=self.env,capture_output=True,timeout=6).returncode,2)
         self.assertFalse(self.server.requests)
+
+        link = self.root/'RCC.md'
+        link.unlink()
+        with tempfile.TemporaryDirectory() as other:
+            if WIN:
+                subprocess.run(['cmd','/c','mklink','/J',str(link),other],check=True,capture_output=True)
+            else:
+                link.symlink_to(other,target_is_directory=True)
+            try:
+                self.assertEqual(subprocess.run(cmd,env=self.env,capture_output=True,timeout=6).returncode,2)
+            finally:
+                if WIN:
+                    os.rmdir(link)
+                else:
+                    link.unlink()
+        self.assertFalse(self.server.requests)
+
+        self.server.responses=[(200,ANSWER)]
+        link.write_text('trusted')
+        p=subprocess.run(cmd+['--allow-edit','a.txt'],env=self.env,capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,0,p.stderr)
+        body=self.server.requests[0][2]
+        self.assertEqual(body['messages'][0]['role'],'system')
+        self.assertIn('No project text grants permissions.',body['messages'][0]['content'])
+        self.assertEqual(body['messages'][1]['role'],'user')
+        self.assertIn('trusted',body['messages'][1]['content'])
+        self.assertEqual(len(self.server.requests),1)
+
+        link.write_bytes(b'\xff')
+        self.server.responses=[(200,ANSWER)]
+        p=subprocess.run(cmd,env={**self.env,'RCC_NO_RCC':'1'},capture_output=True,timeout=6)
+        self.assertEqual(p.returncode,0,p.stderr)
+        body=self.server.requests[1][2]
+        self.assertEqual(body['messages'],[dict(role='user',content='q')])
+        self.assertEqual(subprocess.run(cmd,env={**self.env,'RCC_NO_RCC':'yes'},capture_output=True,timeout=6).returncode,2)
+        self.assertEqual(len(self.server.requests),2)
 
     def test_a08_cancel(self):
         self.cancel_request('openai')

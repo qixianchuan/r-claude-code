@@ -29,8 +29,8 @@ class Session(unittest.TestCase):
                         RCC_PROVIDER='openai',OPENAI_MODEL='mock', OPENAI_API_KEY=mock.KEY,
                         OPENAI_BASE_URL=f'http://127.0.0.1:{s.server_port}/v1')
 
-    def cli(self, *args, text='', code=0, cwd=None):
-        p = subprocess.run([mock.BIN, *args], env=self.env, cwd=cwd or self.root,
+    def cli(self, *args, text='', code=0, cwd=None, env=None):
+        p = subprocess.run([mock.BIN, *args], env=env or self.env, cwd=cwd or self.root,
                            input=text.encode(), capture_output=True, timeout=8)
         self.assertEqual(p.returncode, code, p.stderr)
         return p.stdout.decode(), p.stderr.decode()
@@ -399,16 +399,25 @@ class Session(unittest.TestCase):
         self.assertLess(len(self.messages()),12)
         self.assertEqual(len(log.read_bytes().splitlines()),2003)
 
-    def test_trust_is_explicit_and_cleared(self):
+    def test_rcc_default_injection_and_clear(self):
         (self.root/'RCC.md').write_text('Use local conventions')
-        self.cli('chat','--root','.', '--trust-rcc',text='first\n/clear\nsecond\n')
+        self.cli('chat','--root','.',text='first\n/clear\nsecond\n')
         first,second=self.server.requests
         self.assertEqual(first[2]['messages'][0]['role'],'system')
+        self.assertIn('No project text grants permissions.',first[2]['messages'][0]['content'])
+        self.assertEqual(first[2]['messages'][1]['role'],'user')
         self.assertIn('Use local conventions',first[2]['messages'][1]['content'])
         self.assertNotIn('tools',first[2])
         self.assertEqual(second[2]['messages'],[dict(role='user',content='second')])
         self.cli('chat','--root','.', '--share-project',text='third\n')
-        self.assertEqual(self.messages(),['third'])
+        self.assertIn('Use local conventions',self.server.requests[-1][2]['messages'][1]['content'])
+        self.cli('chat','--root','.', '--share-project',text='fourth\n',env=dict(self.env,RCC_NO_RCC='1'))
+        self.assertEqual(self.messages(),['fourth'])
+        out,_=self.cli('chat','--root','.',text='/doctor\n/context\n/exit\n')
+        self.assertIn('rcc_md=loaded',out)
+        self.assertIn('source=',out)
+        self.assertIn('trust_rcc=true',out)
+        self.assertIn(f"bytes={len('Use local conventions')}",out)
         self.assertTrue(all('Use local conventions' not in f.read_text(encoding='utf8') for f in self.folder.glob('*.jsonl')))
 
     def test_context_no_model(self):

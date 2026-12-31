@@ -272,17 +272,20 @@ pub fn start(args: &[String]) -> Result<u8> {
                     let basis = if last > 0 { last } else { preview.input };
                     let percent = crate::context::budget_percent(basis, limit);
                     let hint = crate::context::budget_hint(percent);
+                    let rcc_loaded = matches!(
+                        crate::permissions::rcc_state(options),
+                        crate::permissions::RccStatus::Loaded { .. }
+                    );
                     println!(
-                        "window={window} input_limit={limit} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={}",
+                        "window={window} input_limit={limit} history_budget={budget} mode={} history_estimate={} complete_pairs={} excerpts={} last_request_estimate={last} context_percent={percent}% context_hint={hint} trust_rcc={rcc_loaded}",
                         if *compact { "compact" } else { "auto" },
                         preview.input,
                         preview.kept,
                         preview.excerpts,
-                        options.iter().any(|s| s == "--trust-rcc")
                     );
                 }
                 ["/doctor"] => {
-                    crate::config::doctor(Ok(&selected));
+                    crate::config::doctor(Ok(&selected), crate::permissions::rcc_state(options));
                 }
                 ["/history"] => {
                     for (i, p) in current.pairs.iter().enumerate() {

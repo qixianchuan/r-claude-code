@@ -448,6 +448,102 @@ impl DenialTracker {
     }
 }
 
+pub const MAX_RCC_BYTES: usize = 16 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RccStatus {
+    Disabled,
+    Absent,
+    Loaded { path: PathBuf, bytes: usize },
+    Invalid(&'static str),
+}
+
+#[derive(Clone, Debug)]
+pub struct RccDocument {
+    pub path: PathBuf,
+    pub bytes: usize,
+    pub text: String,
+}
+
+enum RccLoad {
+    Disabled,
+    Absent,
+    Loaded(RccDocument),
+}
+
+fn load_rcc(root: Option<&Path>, explicit: bool) -> Result<RccLoad, &'static str> {
+    if explicit && root.is_none() {
+        return Err(USAGE);
+    }
+    let disabled = match std::env::var("RCC_NO_RCC").as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("0") => false,
+        Ok("1") => true,
+        _ => return Err("RCC_NO_RCC must be 0 or 1"),
+    };
+    if disabled {
+        return Ok(RccLoad::Disabled);
+    }
+    let Some(root) = root else {
+        return Ok(RccLoad::Absent);
+    };
+    if !root.is_dir() {
+        return Err(if explicit {
+            "Cannot load trusted RCC.md"
+        } else {
+            "Invalid root directory"
+        });
+    }
+    let path = root.join("RCC.md");
+    let meta = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            if explicit {
+                return Err("Cannot load trusted RCC.md");
+            }
+            return Ok(RccLoad::Absent);
+        }
+        Err(_) => return Err("Cannot load RCC.md"),
+    };
+    if files::linked(&meta) || !meta.is_file() {
+        return Err("RCC.md must be a regular file");
+    }
+    if meta.len() > MAX_RCC_BYTES as u64 {
+        return Err("RCC.md must be 1..16384 bytes of text");
+    }
+    let mut files = files::snapshot(root, vec!["RCC.md".into()])
+        .ok_or("RCC.md must be 1..16384 bytes of UTF-8 text")?;
+    let text = files
+        .remove("RCC.md")
+        .filter(|s| s.len() <= MAX_RCC_BYTES && !s.trim().is_empty())
+        .ok_or("RCC.md must be 1..16384 bytes of text")?;
+    let path = root
+        .canonicalize()
+        .map_err(|_| "Cannot load RCC.md")?
+        .join("RCC.md");
+    Ok(RccLoad::Loaded(RccDocument {
+        path,
+        bytes: text.len(),
+        text,
+    }))
+}
+
+pub fn rcc_state(options: &[String]) -> RccStatus {
+    let root = options
+        .windows(2)
+        .find(|pair| pair[0] == "--root")
+        .map(|pair| Path::new(pair[1].as_str()));
+    let explicit = options.iter().any(|s| s == "--trust-rcc");
+    match load_rcc(root, explicit) {
+        Ok(RccLoad::Disabled) => RccStatus::Disabled,
+        Ok(RccLoad::Absent) => RccStatus::Absent,
+        Ok(RccLoad::Loaded(doc)) => RccStatus::Loaded {
+            path: doc.path,
+            bytes: doc.bytes,
+        },
+        Err(message) => RccStatus::Invalid(message),
+    }
+}
+
 pub fn registry(
     options: &[String],
     cancelled: &dyn Fn() -> bool,
@@ -505,19 +601,9 @@ pub fn registry(
     } else {
         None
     };
-    let instructions = if trust {
-        if editable.is_some() {
-            return Err("--trust-rcc cannot be combined with --allow-edit");
-        }
-        let mut files = files::snapshot(root.ok_or(USAGE)?, vec!["RCC.md".into()])
-            .ok_or("Cannot load trusted RCC.md")?;
-        let text = files
-            .remove("RCC.md")
-            .filter(|s| s.len() <= 16384 && !s.trim().is_empty())
-            .ok_or("RCC.md must be 1..16384 bytes of text")?;
-        Some(text)
-    } else {
-        None
+    let instructions = match load_rcc(root, trust)? {
+        RccLoad::Loaded(doc) => Some(doc.text),
+        RccLoad::Disabled | RccLoad::Absent => None,
     };
     let mut target = None;
     let has_names = !names.is_empty();
@@ -536,7 +622,7 @@ pub fn registry(
             files::snapshot(dir, names).ok_or("Read authorization rejected")?
         }
         (None, false, None, true) => files::Files::new(),
-        (Some(_), false, None, true) if trust || shell => files::Files::new(),
+        (Some(_), false, None, true) => files::Files::new(),
         _ => return Err(USAGE),
     };
     let hooks = match hooks_dir {
@@ -744,6 +830,64 @@ mod tests {
         assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
         assert_eq!(reg.decision(Kind::Read), Decision::Deny);
         assert_eq!(reg.instructions.as_deref(), Some("project note"));
+    }
+
+    #[test]
+    fn rcc_auto_loads_with_root_and_combines_with_edit() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("RCC.md"), "project note").unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let flags = |parts: &[&str]| -> Vec<String> {
+            parts
+                .iter()
+                .map(|s| {
+                    if *s == "ROOT" {
+                        root.clone()
+                    } else {
+                        s.to_string()
+                    }
+                })
+                .collect()
+        };
+
+        let reg = registry(&flags(&["--root", "ROOT"]), &|| false).unwrap();
+        assert_eq!(reg.instructions.as_deref(), Some("project note"));
+        assert_eq!(reg.decision(Kind::Read), Decision::Deny);
+
+        let reg = registry(
+            &flags(&["--root", "ROOT", "--allow-edit", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(reg.instructions.as_deref(), Some("project note"));
+        assert_eq!(reg.decision(Kind::Edit), Decision::Ask);
+        let legacy = registry(
+            &flags(&["--root", "ROOT", "--trust-rcc", "--allow-edit", "a.txt"]),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(legacy.instructions.as_deref(), Some("project note"));
+        assert_eq!(legacy.decision(Kind::Edit), Decision::Ask);
+        assert!(matches!(
+            rcc_state(&flags(&["--root", "ROOT"])),
+            RccStatus::Loaded { bytes, .. } if bytes == "project note".len()
+        ));
+
+        let missing = tempfile::tempdir().unwrap();
+        let missing_root = missing.path().to_str().unwrap().to_string();
+        let reg = registry(&["--root".into(), missing_root], &|| false).unwrap();
+        assert_eq!(reg.instructions, None);
+        assert_eq!(reg.decision(Kind::Read), Decision::Deny);
+
+        let invalid = tempfile::tempdir().unwrap();
+        std::fs::create_dir(invalid.path().join("RCC.md")).unwrap();
+        let invalid_root = invalid.path().to_str().unwrap().to_string();
+        assert_eq!(
+            registry(&["--root".into(), invalid_root], &|| false).err(),
+            Some("RCC.md must be a regular file")
+        );
     }
 
     #[test]

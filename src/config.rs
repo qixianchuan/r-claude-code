@@ -183,7 +183,10 @@ impl Config {
     }
 }
 
-pub fn doctor(selection: Result<&Selection, &'static str>) -> bool {
+pub fn doctor(
+    selection: Result<&Selection, &'static str>,
+    rcc: crate::permissions::RccStatus,
+) -> bool {
     println!(
         "rcc {} {}-{} | offline checks",
         env!("CARGO_PKG_VERSION"),
@@ -199,7 +202,7 @@ pub fn doctor(selection: Result<&Selection, &'static str>) -> bool {
     .map(std::path::PathBuf::from)
     .is_some_and(|p| p.is_absolute() && p.is_dir());
     println!("working_directory={cwd} storage_parent={home}");
-    match selection.and_then(Config::load) {
+    let ok = match selection.and_then(Config::load) {
         Ok(c) => {
             println!(
                 "configuration=ok provider={} transport={} include_usage={} network=untested",
@@ -213,7 +216,17 @@ pub fn doctor(selection: Result<&Selection, &'static str>) -> bool {
             println!("configuration=invalid: {msg}");
             false
         }
+    };
+    let rcc_ok = !matches!(&rcc, crate::permissions::RccStatus::Invalid(_));
+    match rcc {
+        crate::permissions::RccStatus::Loaded { path, bytes } => {
+            println!("rcc_md=loaded source={} bytes={bytes}", path.display());
+        }
+        crate::permissions::RccStatus::Disabled => println!("rcc_md=disabled"),
+        crate::permissions::RccStatus::Absent => println!("rcc_md=absent"),
+        crate::permissions::RccStatus::Invalid(message) => println!("rcc_md=invalid: {message}"),
     }
+    ok && rcc_ok
 }
 
 #[cfg(test)]

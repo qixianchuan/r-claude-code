@@ -441,7 +441,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]    (enable project skills/hooks or rules for this chat)
        rcc -p PROMPT [--trace-tools] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
---trust-rcc sends the root RCC.md as project preferences for this session.
+--root DIR auto-sends DIR/RCC.md as project preferences when present (1..16384 bytes UTF-8 regular file); set RCC_NO_RCC=1 to disable. --trust-rcc is accepted as a compatibility flag. RCC.md does not grant tool permissions and may be combined with --allow-edit.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 caps one hook chain; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
@@ -523,7 +523,10 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         [cmd] if cmd == "doctor" => {
-            return if config::doctor(config::Selection::default_env().as_ref().map_err(|e| *e)) {
+            return if config::doctor(
+                config::Selection::default_env().as_ref().map_err(|e| *e),
+                permissions::rcc_state(&[]),
+            ) {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(2)
