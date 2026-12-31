@@ -16,7 +16,7 @@
 | `--allow-edit FILE`（文件已存在） | `Read` → Allow、`Edit` → Ask；`Write` 无规则（Deny） |
 | `--allow-edit FILE`（文件不存在） | `Write` → Ask；`Read` / `Edit` 无规则（Deny） |
 | `--allow-shell` | `Shell` → Ask；其余无规则（Deny） |
-| 默认 / 仅 `--trust-rcc` | 无规则 → 全部 Deny |
+| 默认 / 仅 `--root DIR`（RCC 自动加载或 `--trust-rcc` 兼容） | 无规则 → 全部 Deny；`RCC.md` 是项目偏好，不增加任何工具规则 |
 
 - `--allow-edit` 新建文件成功后，`Registry::modify` 把规则切换为已有的 `Read` Allow + `Edit` Ask（移除 `Write` Ask），与原有“新建后下一次模型请求只能 Read/Edit、再次 Write 被拒”行为一致。
 - 工具是否出现在 `schemas()` 中由 `decision(kind) != Deny` 决定；`invoke` / `modify` 内部仍保留 Deny 防御检查，但权限单入口是 `Registry::precheck` + `Registry::finish`（`src/tools.rs:129-156`）。

@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试与压缩摘录保真改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化与 `RCC.md` 默认注入改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -58,6 +58,7 @@
 - [41-roadmap.md](41-roadmap.md) — 路线图：L8–L12 批次表、0.4.0 / 1.0.0 触发条件与明确不做
 - [42-compact-user-words.md](42-compact-user-words.md) — CTX-01：`/compact` 的 Details 段用户原话优先逐字（≤256 token），极小预算回退旧 cap，答案仍截断
 - [43-tool-descriptions.md](43-tool-descriptions.md) — L8：七条工具描述改为能力导向（能力 / 何时用 / 怎么组合 / 注意事项）+ 参数说明，每条文案的代码出处核对表
+- [44-rcc-md-default.md](44-rcc-md-default.md) — L9：`--root DIR` 下根目录 `RCC.md` 默认注入、`RCC_NO_RCC=1` 关闭、`/doctor` 来源与大小、解除 `--allow-edit` 互斥与安全边界
 
 ## 4. 审查与复核（review/）
 
@@ -89,10 +90,11 @@
 | 会话保存重试 `0.2.18` | 续写失败保留 `Log`、`persisted` 游标防重复、A/B 两路径、部分成功推进与外改失败闭合的改前 / 改后复核 | [43-session-save-retry.md](review/43-session-save-retry.md) |
 | 压缩摘录保真 `0.3.1` | `Q` 脱离选择器 `cap`、超长粘贴仍界于 256、极小预算回退旧 `cap`、覆盖数不变与 `Objective` 冗余观察的改前 / 改后复核 | [44-compact-user-words.md](review/44-compact-user-words.md) |
 | 工具描述能力化 `0.3.2` | 七条文案逐条对照代码的事实核对（含一条核实后否决）、按授权模式实测的 token 增量、上限 / 短语 / 数字跟随常量守卫、“应用后必须重新 `Read`”新测试与提交前真实模型 8/8 的改前 / 改后复核 | [45-tool-descriptions.md](review/45-tool-descriptions.md) |
+| `RCC.md` 默认注入 `0.3.3` | 自动加载与关闭开关、`/doctor` 来源与大小、解除与 `--allow-edit` 互斥、链接/重解析点/大小/UTF-8 拒绝、系统提示权限边界、日志不外泄与 `--root` 单独使用的语义变更复核 | [46-rcc-md-default.md](review/46-rcc-md-default.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.2` / 292 测试 / LLVM 行覆盖 92.49%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.3` / 293 测试 / LLVM 行覆盖 92.46%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

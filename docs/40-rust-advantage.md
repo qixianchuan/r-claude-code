@@ -112,7 +112,7 @@ rcc 的"确定性边界"哲学（整批校验、取消优先、显式授权、�
 | 上下文维度 | rcc 现状 | 与核心下注的差距 |
 |---|---|---|
 | 工具描述 | 约束导向："Run one shell command… output is bounded" | 应是能力导向：什么时候用、怎么组合、注意事项——这是最便宜的上下文。**已由 `0.3.2` 落地**（[43](43-tool-descriptions.md)），真实模型重跑 8/8 |
-| 项目约定 `RCC.md` | 需 `--trust-rcc` 显式信任，且不能与 `--allow-edit` 同用 | Claude Code 自动读 `CLAUDE.md`；可改为默认注入 + 显式关闭 + `/doctor` 可见 |
+| 项目约定 `RCC.md` | 需 `--trust-rcc` 显式信任，且不能与 `--allow-edit` 同用 | Claude Code 自动读 `CLAUDE.md`；可改为默认注入 + 显式关闭 + `/doctor` 可见。**已由 `0.3.3` 落地**（[44](44-rcc-md-default.md)）：`--root` 自动注入、`RCC_NO_RCC=1` 关闭、`/doctor` 显示来源/大小、可与 `--allow-edit` 同用 |
 | Skills | 只能用户 `/skill NAME` 展开，模型不可发现 | 应把"名字 + 描述索引"放进上下文，正文按调用展开，保留 `--trust-skills`（[21](21-harness-5-rounds.md) D5.3 留的口子） |
 | 压缩 | 固定模板，自标 `no model call`、`Completed: not inferred` | 应让模型摘要，harness 只管预算与失败回退（CTX-01 的 opt-in 设计） |
 

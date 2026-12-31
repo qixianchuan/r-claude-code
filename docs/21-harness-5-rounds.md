@@ -55,7 +55,7 @@
 - 模式从头严到宽：`plan`（写都要批）→ `default`（危险要批）→ `acceptEdits`（编辑自动允许）→ `dontAsk`（非危险不问）→ `bypassPermissions` → `auto`（内部转录分类器）（deep-dive:1012-1030）。
 - 规则来源优先级：`policySettings > cliArg > projectSettings > userSettings > session`（deep-dive:1069）；Denial Tracking 记录会话内被拒操作，用于防无限重试、拒绝原因摘要（deep-dive:1071-1090）。
 - yak：`deny > ask > allow`，无规则命中默认 `deny`（`policy-precedence.ts:173-209`）；permission runtime 只做“找工具 → 解析 → 分类”，`ask` 返回 pending，`resume` 后才执行（`permission-runtime.ts:21-42,112-140`）。
-- rcc：`--allow-read`（最多 8 文件快照）、`--allow-edit`（单文件，已有文件先读入快照）、`--share-project`、`--trust-rcc`（不能与 `--allow-edit` 同用）→ `Registry`（`permissions.rs:4-66`）；写前 `Plan::edit` 校验长度/换行/唯一命中（`edit.rs:130-183`）；`apply`：preview → approval::confirm（六位码）→ commit.lock → 复查 → 临时文件 → 检查点 → persist（`edit.rs:222-288`）。
+- rcc：`--allow-read`（最多 8 文件快照）、`--allow-edit`（单文件，已有文件先读入快照）、`--share-project`、`--trust-rcc`（当时不能与 `--allow-edit` 同用；`0.3.3` 起改为 `--root` 自动加载 RCC 且解除互斥，见 [44](44-rcc-md-default.md)）→ `Registry`（`permissions.rs:4-66`）；写前 `Plan::edit` 校验长度/换行/唯一命中（`edit.rs:130-183`）；`apply`：preview → approval::confirm（六位码）→ commit.lock → 复查 → 临时文件 → 检查点 → persist（`edit.rs:222-288`）。
 
 **偏差/机会**
 
