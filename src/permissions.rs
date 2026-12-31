@@ -407,6 +407,7 @@ pub(crate) fn append_audit(
         .as_millis();
     let record = serde_json::json!({
         "time_ms": since as u64,
+        "phase": "precheck",
         "tool": call.kind().name(),
         "target": audit_clamp(target_of(call)),
         "base": decision_name(base),
@@ -421,6 +422,33 @@ pub(crate) fn append_audit(
         .map_err(|_| "opening audit file failed")?;
     file.write_all(line.as_bytes())
         .map_err(|_| "writing audit record failed")?;
+    Ok(())
+}
+
+pub(crate) fn append_result_audit(
+    path: &Path,
+    call: &Call,
+    status: &str,
+) -> Result<(), &'static str> {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let record = serde_json::json!({
+        "time_ms": since as u64,
+        "phase": "result",
+        "tool": call.kind().name(),
+        "target": audit_clamp(target_of(call)),
+        "status": status,
+    });
+    let mut line = record.to_string();
+    line.push('\n');
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .map_err(|_| "opening audit file failed")?;
+    file.write_all(line.as_bytes())
+        .map_err(|_| "writing audit result failed")?;
     Ok(())
 }
 

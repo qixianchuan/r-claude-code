@@ -265,6 +265,26 @@ impl Registry {
         Ok(())
     }
     pub fn finish(&mut self, call: &Call, outcome: &Outcome) {
+        let status = match outcome {
+            Outcome::Content(_) => "ok",
+            Outcome::Failed(msg)
+                if msg == "Tool denied"
+                    || msg == "Read denied"
+                    || msg.starts_with("Tool denied:") =>
+            {
+                "denied"
+            }
+            Outcome::Failed(msg) if msg == "Declined" => "declined",
+            Outcome::Failed(_) => "failed",
+            Outcome::Cancelled => "cancelled",
+            Outcome::InvalidStop => "invalid_stop",
+            Outcome::BudgetExhausted => "budget_exhausted",
+        };
+        if let Some(path) = &self.audit
+            && crate::permissions::append_result_audit(path, call, status).is_err()
+        {
+            eprintln!("Permission audit result failed");
+        }
         match outcome {
             Outcome::Failed(msg)
                 if msg == "Tool denied" || msg == "Read denied" || msg == "Declined" =>

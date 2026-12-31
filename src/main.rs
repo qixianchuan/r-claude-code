@@ -451,7 +451,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.
 User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when present, validated strictly and merged with CLI/project rules under the same precedence; set RCC_NO_USER_RULES=1 to skip it (0/1; other values rejected before any model request).
---rules-audit FILE appends one JSONL record per tool precheck (time_ms, tool, bounded target, base/decision, repeated_denial); rejects links/non-files; write failure fails closed.
+--rules-audit FILE appends one JSONL precheck record plus one result record per tool call (phase/tool/bounded target/base/decision/repeated_denial/status); rejects links/non-files; precheck write failure fails closed, result write failure warns only.
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
