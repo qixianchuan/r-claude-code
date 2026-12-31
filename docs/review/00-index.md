@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## GitHub Actions 跨平台验证基座 · 0.3.26
+
+基线 `035284c4`（`0.3.25`）。REL-01 跨平台验证：新增 `.github/workflows/ci.yml` 在 `ubuntu-latest` / `macos-latest` 运行 `scripts/verify.py`，Ubuntu 额外运行 `coverage.py`；修复首次 CI 暴露的 11 个 Unix `ValueError: flush of closed file`（`tests/network.py::close_stdin`），无产品代码改动。
+
+| 专题 | 结论 |
+|---|---|
+|[69 GitHub Actions 跨平台验证基座复核](69-github-actions-matrix.md)|CI run `52941123764`（`0e1b3950`）Ubuntu/macOS 均 success（220 tests，1 个 Windows 专属跳过；Ubuntu 覆盖率 8417/9095 = 92.55%）；本地 Windows Rust 119 + Python 220 = 339、覆盖率 8424/9102 = 92.55%、release 10,777,600 字节；CI 不跑真实模型/PTY/soak/打包/变异，Gitee CI 仍未核对列为边界|
+
 ## Read deny 过滤搜索 · 0.3.25
 
 基线 `63c0818e`（`0.3.24` + 开源整理）。PERM-03 第六批：`Policy::path_allowed` 在 `Glob`/`Grep` 过滤时额外检查 `Read` 的 `Deny` 规则，命中候选路径即隐藏；仅传播 Deny，`Read` 的 Allow 不充当搜索白名单；`Glob`/`Grep` 自身规则与 `Read` 决策不变。

@@ -13,8 +13,8 @@
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-339%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.55%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.25-f59e0b?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
+![Version](https://img.shields.io/badge/Version-0.3.26-f59e0b?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
 [English](README.en.md) · [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
@@ -57,7 +57,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 ## 📊 数字速览
 
-| `0.3.25` | `339` | `8` / `17` | `2` | `92.55%` | `10.28 MB` |
+| `0.3.26` | `339` | `8` / `17` | `2` | `92.55%` | `10.28 MB` |
 |---|---|---|---|---|---|
 | 当前版本 | 测试（Rust 119 + Python 220） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.25` · 339 项测试（Rust 108 单测 + 11 离线集成 + 220 Python）· LLVM 行覆盖 92.55%（8424/9102）· Windows x86_64 MSVC 本机验收 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`–`0.3.25` 未重跑；Moonshot 余额 0，Anthropic 真实 `R2` 返回 HTTP 429）。
+> **项目状态**：`0.3.26` · 339 项测试（Rust 108 单测 + 11 离线集成 + 220 Python）· LLVM 行覆盖 92.55%（8424/9102）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过 · 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.2` 的 8/8（`0.3.3`–`0.3.26` 未重跑；Moonshot 余额 0，Anthropic 真实 `R2` 返回 HTTP 429；0.3.26 探测 HyperAI 新 key 的 OpenAI 端点可用，但 `/v1/messages` 返回 403）。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
 
 ## 功能一览
@@ -90,7 +90,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 339 项测试 · LLVM 行覆盖 92.55% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 339 项测试 · LLVM 行覆盖 92.55% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -196,7 +196,7 @@ cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.e
 cargo test --locked              # Rust 单测 108 + 离线集成 11
 ```
 
-`rcc --version` 输出 `rcc 0.3.25`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.26`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -209,6 +209,8 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 ### 回归测试与质量脚本
 
 安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（220 项）。
+
+`0.3.26` 起 GitHub Actions 在 `ubuntu-latest` / `macos-latest` 上运行同一 `scripts/verify.py`，Ubuntu 额外跑 `scripts/coverage.py`；CI 不跑真实模型、PTY、soak、打包与变异脚本。详见 [67 · GitHub Actions 跨平台验证基座](docs/67-github-actions-matrix.md)。
 
 ```bash
 cargo fmt --check
@@ -556,8 +558,8 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **Shell v0 无沙箱且只支持前台单命令** | 命令会以当前用户权限执行，可访问授权 root 之外的路径与网络；一次只能审批/执行一条命令，无后台、无流式输出、stdin 为 null | `--allow-shell` 与文件授权互斥；每流仅保留 32 KiB 输出，超时/取消结束进程树但不回滚已发生的副作用；见 [SH-01](docs/OPEN-ITEMS.md) 与 [22 · Shell v0](docs/22-shell-v0.md) |
 | **Hooks v0.3 仅三个事件且需显式信任** | 配置命令以当前用户权限在可信目录执行，无沙箱；事件 JSON 通过 stdin 提供（字段最多 3800 字符、整体 ≤16 KiB），环境变量 `RCC_HOOK_PAYLOAD` 仍截断 1024 字符；单 hook `timeout_ms` 100..30000，默认 5 s；可选顶层 `total_timeout_ms` 100..300000 仅封顶单次 hook 链，不跨同批多个调用或跨事件共享；不支持异步 hooks 或 UI 开关；`PreToolUse` 失败关闭会跳过整批且同步执行，Ctrl+C 需等当前批次/单 hook 超时或链预算；输入改写仅 PreToolUse、同工具、last-wins，非法则整批阻断且后续 hook 看不到前序改写 | 仅 `--trust-hooks DIR` 生效、配置严格校验；块内调用整批不执行；Post 只告警；Stop 通过 meta 消息在 8 轮预算内重试；改写后重新走权限/审计/审批；见 [HOOK-02](docs/OPEN-ITEMS.md)、[26](docs/26-hooks-v0.md)、[32](docs/32-hooks-stdin-timeout.md)、[36](docs/36-hook-input-rewrite.md) 与 [38](docs/38-hook-total-timeout.md) |
 | **子代理 v0 只读同步且有预算** | 固定内层 4 轮；克隆父只读快照（内存复制）；子请求 token 与缺失计数计入父 `/usage`，但无流式预览、不注入 `RCC.md`、不注入技能索引、不开放 `Skill`/MCP、不跑项目 Hooks、不拆分输入/输出 token；不支持后台/异步/并发/worktree/模型或工具子集选择/结构化返回；仅工具级只读约束而非 OS 隔离 | `--allow-subagent` + 只读授权才暴露；子注册表只读三工具、无写/Shell/Skill/递归；摘要 ≤8 KiB；见 [SUBAGENT-01](docs/OPEN-ITEMS.md) 与 [27 · 只读同步子代理](docs/27-subagent-v0.md) |
-| **真实模型只验收了 OpenAI 协议的一家中转** | Anthropic 协议与其余供应商未验证 | `0.3.0` 用 `scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容）8/8 通过，见 [REL-01](docs/OPEN-ITEMS.md)；Moonshot Anthropic 端点因余额未验收，官方 Anthropic / OpenAI 无 key；工程回归仍全部回环模拟，真实 key 不进 CI；只支持普通文本与客户端工具块 |
-| **只在 Windows x64 验收** | Linux / macOS 未验收 | 测试与 ConPTY 都在 Windows x86_64 MSVC 上跑；Shell 的 Unix 分支（`/bin/sh` + 进程组）仅按平台条件编译实现，未实测（REL-01）；其他平台未跑 |
+| **真实模型只验收了 OpenAI 协议的一家中转** | Anthropic 协议与其余供应商未验证 | `0.3.0`/`0.3.2` 用 `scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容）8/8 通过，见 [REL-01](docs/OPEN-ITEMS.md)；`0.3.26` 探测新 key 的 OpenAI `/v1/models`、`/v1/chat/completions`、`/v1/responses` 可用，但 `/v1/messages` 返回 403；Moonshot Anthropic 端点因余额未验收（HTTP 429），官方 Anthropic / OpenAI 无 key；工程回归仍全部回环模拟，真实 key 不进 CI；只支持普通文本与客户端工具块 |
+| **Windows x64 本机验收；Linux/macOS 仅 CI 验证** | 本地桌面/ConPTY 与 Gitee CI 未覆盖 | Windows x86_64 MSVC 本机验收；`0.3.26` 起 GitHub Actions 在 Ubuntu/macOS 跑通 `scripts/verify.py`（220 tests，1 个 Windows 专属跳过；Ubuntu 覆盖率 92.55%），见 [67](docs/67-github-actions-matrix.md)；Shell Unix 分支在 CI 用 SIGINT 验证；Gitee CI 结果仍未核对（REL-01） |
 | **MCP stdio v0 每次新建子进程且仅 stdio 传输** | Agent `--mcp-config` 启动/调用会以当前用户权限启动配置中的命令（无沙箱；stderr 后台采集 2 KiB 尾部，仅失败时输出 ≤512 字符净化摘要）；每次 list/call 各启动一次子进程，无连接复用；不支持 HTTP/SSE、resources/prompts/tasks、OAuth；握手/列表阶段 ESC 取消未接入；结果截断前整包读入内存 | `--mcp-config FILE` 仅接受 stdio 配置，支持 `tools/list` 外部 schema 校验、`Kind::Mcp` Ask + 六位确认、16 KiB 结果预算、超时/取消发送 `notifications/cancelled`；见 [MCP-02](docs/OPEN-ITEMS.md) 与 [28 · MCP stdio](docs/28-mcp-stdio.md) |
 | **token 用量是本地估算** | `/usage`、`/context` 不是账单 | 按 UTF-8 字节近似（ASCII 约 3 字节/token，中文约 1 字/token）；不接真实 tokenizer；上报值与估算分开计 |
 | **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
@@ -768,12 +770,14 @@ MCP stderr 前尾保留（`0.3.22`）：[65 MCP stderr 前尾保留复核](docs/
 MCP stderr 超时/取消诊断（`0.3.23`）：[66 MCP stderr 超时/取消诊断复核](docs/review/66-mcp-stderr-timeout.md) — list/perform 扩展 `Timeout`/`Cancelled`、call 扩展 `Timeout`/`Cancelled`、有界摘要与错误语义不变、超时 noisy 测试的改前 / 改后复核。
 Hook payload 截断标记（`0.3.24`）：[67 Hook payload 截断标记复核](docs/review/67-hooks-truncation-marker.md) — `clamp` 超限时追加 `…[truncated]`、env 1024 与 stdin 3800 共用、未超限不加标记与既有 hooks 测试回归的改前 / 改后复核。
 Read deny 过滤搜索（`0.3.25`）：[68 Read deny 自动过滤 Glob/Grep 复核](docs/review/68-read-deny-filter-search.md) — `Read` Deny 自动隐藏 Glob/Grep 候选、`Read` Allow 不充当搜索白名单、路径过滤测试与既有规则回归的改前 / 改后复核。
+GitHub Actions 跨平台验证（`0.3.26`）：[69 GitHub Actions 跨平台验证基座复核](docs/review/69-github-actions-matrix.md) — workflow 矩阵、首次 11 个 Unix `flush of closed file` 测试错误、`close_stdin` 修复、Ubuntu/macOS run 成功与 Linux coverage 92.55% 的改前 / 改后复核。
 
 ---
 
 ## 路线图
 
-- **0.3.25（当前）**: PERM-03 第六批：`Read` 的 `Deny` 规则现在也会过滤 `Glob`/`Grep` 候选路径（命中即隐藏）；仅传播 Deny，`Read` 的 Allow 不充当搜索白名单；`Glob`/`Grep` 自身规则语义、`Read` 决策与 `Shell` 行为不变；见 [66](docs/66-read-deny-filter-search.md)
+- **0.3.26（当前）**: GitHub Actions 跨平台验证基座：新增 `.github/workflows/ci.yml` 在 `ubuntu-latest` / `macos-latest` 运行 `scripts/verify.py`（Ubuntu 额外 `coverage.py`）；修复测试在 `stdin.close()` 后调用 `communicate()` 的 POSIX `flush of closed file`（`tests/network.py::close_stdin`）；CI run `52941123764` 两平台通过，Ubuntu 覆盖率 8417/9095 = 92.55%；见 [67](docs/67-github-actions-matrix.md)
+- **0.3.25**: PERM-03 第六批：`Read` 的 `Deny` 规则现在也会过滤 `Glob`/`Grep` 候选路径（命中即隐藏）；仅传播 Deny，`Read` 的 Allow 不充当搜索白名单；`Glob`/`Grep` 自身规则语义、`Read` 决策与 `Shell` 行为不变；见 [66](docs/66-read-deny-filter-search.md)
 - **0.3.24**: HOOK-02 第三批：hook payload 截断时追加 `…[truncated]`（12 字符），总字符数仍为 env 1024 / stdin 3800；未超限或恰好等于上限不加标记；JSON 结构、16 KiB 字节上限与 hook 协议不变；见 [65](docs/65-hooks-truncation-marker.md)
 - **0.3.23**: MCP-02 第三批：`MCP stderr:` 诊断输出条件扩展 `Timeout`/`Cancelled`（list/status/schema 的 `Error::{Timeout,Cancelled}` 与 MCP call 的 `CallFailure::{Timeout,Cancelled}`）；`Declined`/成功/用法错误仍不打印；捕获前 1 KiB + 后 1 KiB 与 ≤512 字符净化不变；见 [64](docs/64-mcp-stderr-timeout.md)
 - **0.3.22**: MCP-02 第二批：stdio stderr 捕获由“仅 2 KiB 尾部”改为前 1 KiB + 后 1 KiB；输出截断时保留前 256 + ` ... ` + 后 253 字符（总长 ≤512）；触发条件仍仅 `Error::Protocol`/`CallFailure::Failed`，超时/取消仍不输出；见 [63](docs/63-mcp-stderr-head-tail.md)
@@ -803,8 +807,8 @@ Read deny 过滤搜索（`0.3.25`）：[68 Read deny 自动过滤 Glob/Grep 复�
 - **0.2.17**: Hooks 链总时长预算：`.rcc/hooks.json` 顶层可选 `total_timeout_ms`（100..300000）封顶单次 Pre/Post/Stop hook 链累计耗时；实际超时取 `min(单 hook timeout, 剩余预算)`，耗尽返回 `hook chain total timeout exceeded`；Pre/Stop fail-closed，Post 只告警一条并停止该 tool 后续 Post hook；不跨同批多调用或跨事件共享；见 [38](docs/38-hook-total-timeout.md)
 - **0.2.16**: 子代理用量归属：子代理内部请求的 token 与缺失计数通过 `Usage::merge` 汇入父 `/usage` 与持久化 Pair；不覆盖父 `last` 上下文统计，`-p` 行路径不受影响；见 [37](docs/37-subagent-usage.md)
 - **0.2.15**: Hooks v0.3 输入改写：`PreToolUse` allow 输出可带 `updated_input`（同一工具参数对象；Mcp 为 arguments），多 hook last-wins；改写后用 `tools::parse` 重新解析并进入权限/审计/审批；非法改写整批阻断 `Hook blocked: invalid updated_input`；Post/Stop 忽略该字段；模型历史保留原参数；见 [36](docs/36-hook-input-rewrite.md)
-- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）→ `0.3.8` 模型摘要刷新与可见性（CTX-01 续）→ `0.3.9` 状态目录检查点原子发布（FS-01 第一批）→ `0.3.10` 会话导出 `/export`（STORE-02 第一批）→ `0.3.11` 会话清理 `/sessions prune`（STORE-02 第二批）→ `0.3.12` MCP stderr 有界采集（MCP-02 第一批）→ `0.3.13` 会话清理 CLI `rcc sessions prune`（STORE-02 第三批）→ `0.3.14` `RCC_NO_USER_RULES` 用户规则禁用开关（PERM-03 第一批）→ `0.3.15` 工具审批/执行结果审计（PERM-03 第二批）→ `0.3.16` `/export` 流式写出（STORE-02 第四批）→ `0.3.17` 规则命中来源审计（PERM-03 第三批）→ `0.3.18` `sessions prune --dry-run`（STORE-02 第五批）→ `0.3.19` 交互 `/sessions prune --dry-run`（STORE-02 第六批）→ `0.3.20` 审计文件跨进程锁与按大小轮转（PERM-03 第四批）→ `0.3.21` 审批方式细分（PERM-03 第五批）→ `0.3.22` MCP stderr 前尾保留（MCP-02 第二批）→ `0.3.23` MCP stderr 超时/取消诊断（MCP-02 第三批）→ `0.3.24` Hook payload 截断标记（HOOK-02 第三批）→ `0.3.25` Read deny 自动过滤 Glob/Grep（PERM-03 第六批）
-- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8–L12 已全部落地；穿插 REL-01 剩余（真实模型重跑含 R9/R10/R11 / Anthropic 协议 / Linux / macOS / CI）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
+- **已落地**: M1 离线 Agent 循环 → M2 OpenAI SSE 与只读快照 → M3 单文件编辑/检查点 → R21–R40 搜索与快照授权 → R61–R100 交互会话/预算/质量 → R101–R180 内联终端/上下文/双协议/技能 → R181–R200 可靠性复核 → R201–R220 MCP 演示 → `0.2.1` Shell v0（L1）→ `0.2.2` 权限判定内核（L2）→ `0.2.3` 上下文预警与结构化模板（L3）→ `0.2.4` 会话元数据（L4）→ `0.2.5` Hooks v0（L5）→ `0.2.6` 只读同步子代理（L6）→ `0.2.7` MCP stdio（L7）→ `0.2.8` 权限规则文件（PERM-01）→ `0.2.9` 搜索路径过滤（PERM-02）→ `0.2.10` 项目规则来源（PERM-03）→ `0.2.11` Hooks stdin/超时（HOOK-02）→ `0.2.12` 用户级规则（PERM-03）→ `0.2.13` 会话保存降级（STORE-02）→ `0.2.14` 权限审计日志（PERM-03）→ `0.2.15` Hooks v0.3 输入改写（HOOK-02）→ `0.2.16` 子代理 token 计入父用量（SUBAGENT-01）→ `0.2.17` Hooks 链总时长预算（HOOK-02）→ `0.2.18` 会话保存重试 `/save`（STORE-02）→ `0.3.0` 真实模型验收（REL-01）→ `0.3.1` 压缩摘录保真（CTX-01）→ `0.3.2` 工具描述能力化（L8）→ `0.3.3` `RCC.md` 默认注入（L9）→ `0.3.4` Skills 模型可发现（L10）→ `0.3.5` 搜索并行化（L11）→ `0.3.6` 级联压缩（L12）→ `0.3.7` 模型摘要增量合并（CTX-01 续）→ `0.3.8` 模型摘要刷新与可见性（CTX-01 续）→ `0.3.9` 状态目录检查点原子发布（FS-01 第一批）→ `0.3.10` 会话导出 `/export`（STORE-02 第一批）→ `0.3.11` 会话清理 `/sessions prune`（STORE-02 第二批）→ `0.3.12` MCP stderr 有界采集（MCP-02 第一批）→ `0.3.13` 会话清理 CLI `rcc sessions prune`（STORE-02 第三批）→ `0.3.14` `RCC_NO_USER_RULES` 用户规则禁用开关（PERM-03 第一批）→ `0.3.15` 工具审批/执行结果审计（PERM-03 第二批）→ `0.3.16` `/export` 流式写出（STORE-02 第四批）→ `0.3.17` 规则命中来源审计（PERM-03 第三批）→ `0.3.18` `sessions prune --dry-run`（STORE-02 第五批）→ `0.3.19` 交互 `/sessions prune --dry-run`（STORE-02 第六批）→ `0.3.20` 审计文件跨进程锁与按大小轮转（PERM-03 第四批）→ `0.3.21` 审批方式细分（PERM-03 第五批）→ `0.3.22` MCP stderr 前尾保留（MCP-02 第二批）→ `0.3.23` MCP stderr 超时/取消诊断（MCP-02 第三批）→ `0.3.24` Hook payload 截断标记（HOOK-02 第三批）→ `0.3.25` Read deny 自动过滤 Glob/Grep（PERM-03 第六批）→ `0.3.26` GitHub Actions 跨平台验证基座（REL-01 跨平台验证）
+- **后续**: 按 [41 · 路线图](docs/41-roadmap.md) 排序——L8–L12 已全部落地；穿插 REL-01 剩余（真实模型重跑含 R9/R10/R11 / Anthropic 协议 / Gitee CI 核对；Linux/macOS 已由 GitHub Actions CI 覆盖）与 REL-02 许可；`0.4.0` = REL-01 全关或 Shell 沙箱落地；`1.0.0` = 许可 + 签名 + P1/P2 清零。MCP HTTP/SSE、HTTP 服务、大仓库流式搜索、类型状态机权限排在 0.4.0 之后
 
 ---
 

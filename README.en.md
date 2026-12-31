@@ -12,8 +12,8 @@
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-339%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.55%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.25-f59e0b?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
+![Version](https://img.shields.io/badge/Version-0.3.26-f59e0b?style=flat-square)
+![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
 [简体中文](README.md) · [Quick Start](#-quick-start) · [Features](#-features) · [Numbers](#-numbers) · [Docs](#-documentation) · [License](#-license)
@@ -75,7 +75,7 @@ cargo build --locked --release   # output: target/release/rcc (rcc.exe on Window
 cargo test --locked              # 108 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.25`; `rcc demo` prints `蓝色`.
+`rcc --version` prints `rcc 0.3.26`; `rcc demo` prints `蓝色`.
 
 To run the full regression gate:
 
@@ -83,6 +83,8 @@ To run the full regression gate:
 python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (220 tests)
 python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.55%)
 ```
+
+Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
 
 ## 🧭 Features
 
@@ -97,13 +99,13 @@ python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
-| ✅ **Quality** | 339 tests (Rust 119 + Python 220) · 92.55% LLVM line coverage · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 339 tests (Rust 119 + Python 220) · 92.55% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.25` | `339` (Rust 119 + Python 220) | `8` / `17` | `2` | `92.55%` (8424/9102) | `10.28 MB` |
+| `0.3.26` | `339` (Rust 119 + Python 220) | `8` / `17` | `2` | `92.55%` (8424/9102) | `10.28 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -126,9 +128,9 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: tested on Windows x86_64 MSVC; Linux/macOS are not yet verified in this repository.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 220 tests, 1 Windows-only skip; Ubuntu coverage 92.55%). Gitee CI results are still unchecked.
 - **Shell**: foreground single-command execution only, no sandbox, no background sessions.
-- **Model verification**: offline loopback tests cover both protocols; the most recent real-model acceptance run recorded 8/8 on the OpenAI-compatible protocol at `0.3.2`. Real Anthropic acceptance is not yet verified.
+- **Model verification**: offline loopback tests cover both protocols; the most recent real-model acceptance run recorded 8/8 on the OpenAI-compatible protocol at `0.3.2`. A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
 
 ## 📄 License
