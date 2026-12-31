@@ -84,8 +84,50 @@ fn drain<R: Read + Send + 'static>(mut reader: R, limit: usize) -> JoinHandle<(V
     })
 }
 
-fn kill_tree(child: &mut Child) {
-    let pid = child.id();
+/// What the runner needs from a launched command: `std::process::Child` for the plain
+/// path, the sandbox's own `Process` for the Windows Low-integrity launcher.
+trait Tree {
+    fn id(&self) -> u32;
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>>;
+    fn kill(&mut self) -> std::io::Result<()>;
+    fn wait(&mut self) -> std::io::Result<std::process::ExitStatus>;
+}
+
+impl Tree for Child {
+    fn id(&self) -> u32 {
+        Child::id(self)
+    }
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        Child::try_wait(self)
+    }
+    fn kill(&mut self) -> std::io::Result<()> {
+        Child::kill(self)
+    }
+    fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        Child::wait(self)
+    }
+}
+
+#[cfg(windows)]
+impl Tree for crate::sandbox::Process {
+    fn id(&self) -> u32 {
+        crate::sandbox::Process::id(self)
+    }
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        crate::sandbox::Process::try_wait(self)
+    }
+    fn kill(&mut self) -> std::io::Result<()> {
+        crate::sandbox::Process::kill(self)
+    }
+    fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        crate::sandbox::Process::wait(self)
+    }
+}
+
+type Reader = Box<dyn Read + Send>;
+
+fn kill_tree(tree: &mut dyn Tree) {
+    let pid = tree.id();
     #[cfg(windows)]
     {
         let pid = pid.to_string();
@@ -106,7 +148,7 @@ fn kill_tree(child: &mut Child) {
             .stderr(Stdio::null())
             .status();
     }
-    let _ = child.kill();
+    let _ = tree.kill();
 }
 
 fn build_command(command_text: &str) -> Command {
@@ -126,12 +168,73 @@ fn build_command(command_text: &str) -> Command {
     }
 }
 
-fn stop(tree: &mut Child, sandbox: Option<&Sandbox>) {
+/// The command line `build_command` produces on Windows, for the sandbox's own launcher.
+#[cfg(windows)]
+fn windows_command_line(command_text: &str) -> String {
+    format!("cmd /D /S /C \"{command_text}\"")
+}
+
+fn stop(tree: &mut dyn Tree, sandbox: Option<&Sandbox>) {
     if let Some(sandbox) = sandbox {
         sandbox.terminate();
     }
     kill_tree(tree);
     let _ = tree.wait();
+}
+
+/// A launched command: the process, its captured stdout / stderr, and its stdin when
+/// the caller asked to write one.
+type Launched = (
+    Box<dyn Tree>,
+    Reader,
+    Reader,
+    Option<std::process::ChildStdin>,
+);
+
+/// The plain launcher: std's `Command`, with the Landlock hooks applied before exec. The
+/// Windows sandbox never comes here; its commands go through `Sandbox::spawn`.
+fn spawn_std(
+    command_text: &str,
+    root: &Path,
+    envs: &[(&str, &str)],
+    stdin_text: Option<&str>,
+    sandbox: Option<&Sandbox>,
+) -> Result<Launched, Error> {
+    let mut command = build_command(command_text);
+    if let Some(sandbox) = sandbox {
+        sandbox.configure_command(&mut command);
+    }
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command
+        .current_dir(root)
+        .stdin(if stdin_text.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut child = command.spawn().map_err(|_| Error::Spawn)?;
+    // Windows never passes a sandbox here: its sandboxed path goes through `Sandbox::spawn`.
+    #[cfg(not(windows))]
+    if let Some(sandbox) = sandbox {
+        sandbox
+            .attach(&mut child)
+            .map_err(|_| Error::SandboxFailed)?;
+    }
+    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+        stop(&mut child, sandbox);
+        return Err(Error::Spawn);
+    };
+    let stdin = child.stdin.take();
+    Ok((Box::new(child), Box::new(stdout), Box::new(stderr), stdin))
 }
 
 pub fn run(
@@ -143,14 +246,20 @@ pub fn run(
     run_with_env(root, command_text, timeout_ms, stop_flag, &[])
 }
 
-/// Same bounded foreground execution under the OS sandbox (SH-01).
+/// Same bounded foreground execution under the OS sandbox (SH-01). `temp_dir` is a
+/// writable directory inside the root that becomes the command's `TEMP` / `TMP`.
 pub fn run_sandboxed(
     root: &Path,
     command_text: &str,
     timeout_ms: u64,
     stop_flag: &AtomicBool,
+    temp_dir: Option<&Path>,
 ) -> Result<Output, Error> {
-    run_inner(root, command_text, timeout_ms, stop_flag, &[], None, true)
+    let envs: Vec<(&str, &str)> = match temp_dir.and_then(Path::to_str) {
+        Some(temp) => vec![("TEMP", temp), ("TMP", temp)],
+        None => Vec::new(),
+    };
+    run_inner(root, command_text, timeout_ms, stop_flag, &envs, None, true)
 }
 
 /// Same bounded foreground execution with extra per-child environment variables.
@@ -204,45 +313,33 @@ fn run_inner(
     } else {
         None
     };
-    let mut command = build_command(command_text);
-    if let Some(sandbox) = &sandbox {
-        sandbox.configure_command(&mut command);
-    }
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    command
-        .current_dir(root)
-        .stdin(if stdin_text.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
-    }
-    let mut child = command.spawn().map_err(|_| Error::Spawn)?;
-    if let Some(sandbox) = &sandbox {
-        sandbox
-            .attach(&mut child)
+    // Windows runs sandboxed commands at Low integrity through the sandbox's own launcher;
+    // everywhere else the Job / Landlock hooks attach to a std::process::Command.
+    #[cfg(windows)]
+    let launched = if let Some(sandbox) = sandbox.as_ref() {
+        let line = windows_command_line(command_text);
+        let spawned = sandbox
+            .spawn(&line, root, envs)
             .map_err(|_| Error::SandboxFailed)?;
-    }
-    let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        stop(&mut child, sandbox.as_ref());
-        return Err(Error::Spawn);
+        (
+            Box::new(spawned.child) as Box<dyn Tree>,
+            spawned.stdout,
+            spawned.stderr,
+            None,
+        )
+    } else {
+        spawn_std(command_text, root, envs, stdin_text, sandbox.as_ref())?
     };
+    #[cfg(not(windows))]
+    let launched = spawn_std(command_text, root, envs, stdin_text, sandbox.as_ref())?;
+    let (mut child, stdout, stderr, stdin) = launched;
     let stdout = drain(stdout, MAX_STREAM_BYTES);
     let stderr = drain(stderr, MAX_STREAM_BYTES);
     let writer = stdin_text.map(|text| {
-        let mut stdin = child.stdin.take();
         let bytes = text.as_bytes().to_vec();
         thread::spawn(move || {
             use std::io::Write;
-            if let Some(mut stdin) = stdin.take() {
+            if let Some(mut stdin) = stdin {
                 let _ = stdin.write_all(&bytes);
             }
         })
@@ -250,19 +347,19 @@ fn run_inner(
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let status = loop {
         if stop_flag.load(Ordering::Relaxed) {
-            stop(&mut child, sandbox.as_ref());
+            stop(child.as_mut(), sandbox.as_ref());
             break Err(Error::Cancelled);
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => {}
             Err(_) => {
-                stop(&mut child, sandbox.as_ref());
+                stop(child.as_mut(), sandbox.as_ref());
                 break Err(Error::Wait);
             }
         }
         if Instant::now() >= deadline {
-            stop(&mut child, sandbox.as_ref());
+            stop(child.as_mut(), sandbox.as_ref());
             break Err(Error::Timeout(timeout_ms));
         }
         thread::sleep(Duration::from_millis(10));
@@ -339,16 +436,25 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn sandbox_job_object_runs_and_reports() {
+        // Never label the shared temp directory itself: the root is a fresh subdirectory.
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        std::fs::create_dir(&root).unwrap();
+        let label = crate::sandbox::Label::acquire(&root).unwrap();
         let output = run_sandboxed(
-            &std::env::temp_dir(),
+            &root,
             "echo sandboxed",
             5_000,
             &AtomicBool::new(false),
+            label.temp_dir(),
         )
         .unwrap();
         assert_eq!(output.code, Some(0));
         let text = output.format();
-        assert!(text.starts_with("sandbox: job-object\n"), "{text}");
+        assert!(
+            text.starts_with("sandbox: job-object+low-integrity\n"),
+            "{text}"
+        );
         assert!(text.contains("sandboxed"), "{text}");
     }
 
@@ -363,6 +469,7 @@ mod tests {
             "echo ok > inside.txt; if echo bad > ../outside.txt 2>/dev/null; then echo wrote; else echo blocked; fi",
             5_000,
             &AtomicBool::new(false),
+            None,
         )
         .unwrap();
         assert_eq!(output.code, Some(0));
@@ -381,6 +488,7 @@ mod tests {
             "echo x",
             1_000,
             &AtomicBool::new(false),
+            None,
         );
         assert!(matches!(result, Err(Error::SandboxUnavailable)));
     }

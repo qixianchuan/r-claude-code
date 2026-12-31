@@ -221,6 +221,9 @@ pub struct Registry {
     pub target: Option<Target>,
     pub shell: Option<PathBuf>,
     pub sandbox: bool,
+    /// Root label for sandboxed Shell commands: lowered on first use, restored when the
+    /// registry (one question) is dropped.
+    pub label: Mutex<Option<crate::sandbox::Label>>,
     pub hooks: crate::hooks::Hooks,
     pub mcp: crate::mcp::Bridge,
     pub skills: Option<crate::skills::Catalog>,
@@ -488,7 +491,18 @@ impl Registry {
             return Outcome::Failed("Invalid Shell timeout".into());
         }
         let result = if self.sandbox {
-            shell::run_sandboxed(root, &args.command, timeout, stop)
+            // The root label is lowered once per registry (one question), not once per command.
+            let temp = {
+                let mut label = self.label.lock().unwrap_or_else(|e| e.into_inner());
+                if label.is_none() {
+                    match crate::sandbox::Label::acquire(root) {
+                        Ok(acquired) => *label = Some(acquired),
+                        Err(_) => return Outcome::Failed("Cannot enforce shell sandbox".into()),
+                    }
+                }
+                label.as_ref().and_then(|l| l.temp_dir()).map(PathBuf::from)
+            };
+            shell::run_sandboxed(root, &args.command, timeout, stop, temp.as_deref())
         } else {
             shell::run(root, &args.command, timeout, stop)
         };
@@ -529,6 +543,7 @@ impl Registry {
             target: None,
             shell: None,
             sandbox: false,
+            label: Default::default(),
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
             skills: None,

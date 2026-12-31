@@ -2,7 +2,7 @@
 
 日期：2026-12-31 · 版本：`0.3.28` · 平台：Windows x86_64 MSVC（本地实测）+ GitHub Actions Linux/macOS（CI）
 
-`SH-01` 的第一步：给 Shell 增加显式 opt-in 的 OS 级隔离。此前的 [22 · Shell v0](22-shell-v0.md) 只有前台单命令、审批、超时/取消与进程树清理，没有任何沙箱；本批新增 `--sandbox`，在不改变默认行为的前提下，把命令交给 OS 限制。`--sandbox` 不是完整安全边界（见“边界”），它是 M4 的第一批基础。
+`SH-01` 的第一步：给 Shell 增加显式 opt-in 的 OS 级隔离。此前的 [22 · Shell v0](22-shell-v0.md) 只有前台单命令、审批、超时/取消与进程树清理，没有任何沙箱；本批新增 `--sandbox`，在不改变默认行为的前提下，把命令交给 OS 限制。`--sandbox` 不是完整安全边界（见“边界”），它是 M4 的第一批基础。Windows 侧的文件写隔离由第二批补上，见 [70 · 低完整性写隔离](70-low-integrity-sandbox.md)（结果首行名字自 `0.3.29` 起为 `job-object+low-integrity`）。
 
 ## 授权与入口
 

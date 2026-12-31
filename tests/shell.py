@@ -45,6 +45,38 @@ def alive(pid):
         return True
 
 
+def label_sddl(path):
+    """The mandatory label of `path` as SDDL, e.g. 'S:(ML;OICI;NW;;;LW)'; '' when it has no SACL."""
+    advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+    advapi32.GetNamedSecurityInfoW.argtypes = (
+        [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_uint] + [ctypes.c_void_p] * 4
+        + [ctypes.POINTER(ctypes.c_void_p)])
+    advapi32.GetNamedSecurityInfoW.restype = ctypes.c_uint
+    advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = (
+        [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint,
+         ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p])
+    kernel32 = ctypes.WinDLL('kernel32')
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    descriptor = ctypes.c_void_p()
+    # SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION: readable without SeSecurityPrivilege.
+    status = advapi32.GetNamedSecurityInfoW(str(path), 1, 0x10, None, None, None, None,
+                                            ctypes.byref(descriptor))
+    if status:
+        raise ctypes.WinError(status)
+    try:
+        text = ctypes.c_void_p()
+        # SDDL_REVISION_1 | SDDL_SACL | LABEL_SECURITY_INFORMATION
+        if not advapi32.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor, 1, 0x19, ctypes.byref(text), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return ctypes.wstring_at(text)
+        finally:
+            kernel32.LocalFree(text)
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
 class Shell(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -372,19 +404,16 @@ class Shell(unittest.TestCase):
             return
         if sys.platform.startswith('linux'):
             expected = 'landlock'
-            script = ("from pathlib import Path\n"
-                      "Path('inside.txt').write_text('ok')\n"
-                      "try:\n"
-                      "    Path('../outside.txt').write_text('bad')\n"
-                      "    print('outside=written')\n"
-                      "except PermissionError:\n"
-                      "    print('outside=blocked')\n"
-                      "print('inside=ok')\n")
         else:
-            expected = 'job-object'
-            script = ("from pathlib import Path\n"
-                      "Path('inside.txt').write_text('ok')\n"
-                      "print('inside=ok')\n")
+            expected = 'job-object+low-integrity'
+        script = ("from pathlib import Path\n"
+                  "Path('inside.txt').write_text('ok')\n"
+                  "try:\n"
+                  "    Path('../outside.txt').write_text('bad')\n"
+                  "    print('outside=written')\n"
+                  "except PermissionError:\n"
+                  "    print('outside=blocked')\n"
+                  "print('inside=ok')\n")
         (self.root / 'sandbox_check.py').write_text(script)
         command = f'"{sys.executable}" sandbox_check.py'
         self.server.responses = [
@@ -412,9 +441,43 @@ class Shell(unittest.TestCase):
         self.assertIn(f'sandbox: {expected}', result)
         self.assertIn('inside=ok', result)
         self.assertTrue((self.root / 'inside.txt').exists())
-        if sys.platform.startswith('linux'):
-            self.assertIn('outside=blocked', result)
-            self.assertFalse((self.home / 'outside.txt').exists())
+        self.assertIn('outside=blocked', result)
+        self.assertFalse((self.home / 'outside.txt').exists())
+
+    @unittest.skipUnless(mock.WIN, 'Windows Low integrity write isolation')
+    def test_sandbox_low_integrity_temp_and_label_restore(self):
+        self.assertEqual(label_sddl(self.root), '')
+        (self.root / 'sandbox_temp.py').write_text(
+            "import os\n"
+            "from pathlib import Path\n"
+            "print('temp=' + os.environ['TEMP'])\n"
+            "Path(os.environ['TEMP'], 'scratch.txt').write_text('ok')\n"
+            "print('scratch=' + Path(os.environ['TEMP'], 'scratch.txt').read_text())\n")
+        command = f'"{sys.executable}" sandbox_temp.py'
+        temp = self.root / '.rcc-sandbox-tmp'
+        # A fresh root comes back unlabelled, without the temp directory.
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)), flags=('--sandbox',))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn(f'temp={temp}', result)
+        self.assertIn('scratch=ok', result)
+        self.assertNotIn('(ML;', label_sddl(self.root))
+        self.assertFalse(temp.exists(), 'temporary directory removed with the registry')
+
+        # A root the user labelled beforehand gets that exact label back; a temp directory
+        # left by a killed session is reused and then removed.
+        subprocess.run(['icacls', str(self.root), '/setintegritylevel', 'M'],
+                       capture_output=True, timeout=6, check=True)
+        before = label_sddl(self.root)
+        self.assertIn('(ML;', before)
+        temp.mkdir()
+        (temp / 'stale.txt').write_text('leftover')
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)), flags=('--sandbox',))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[3][2]['messages'][-1]['content']
+        self.assertIn('scratch=ok', result)
+        self.assertEqual(label_sddl(self.root), before)
+        self.assertFalse(temp.exists())
 
     @unittest.skipUnless(mock.WIN, 'Windows Job Object memory limit')
     def test_sandbox_job_memory_limit(self):
@@ -425,7 +488,7 @@ class Shell(unittest.TestCase):
                                          flags=('--sandbox',))
         self.assertEqual(code, 0, log)
         result = self.server.requests[1][2]['messages'][-1]['content']
-        self.assertIn('sandbox: job-object', result)
+        self.assertIn('sandbox: job-object+low-integrity', result)
         self.assertIn('exit_code: 1', result)
         self.assertIn('MemoryError', result)
 

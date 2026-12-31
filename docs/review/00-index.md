@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell 沙箱第二批 · 0.3.29
+
+基线 `52cfc62`（`0.3.28`）。SH-01 第二批：Windows 的 `--sandbox` 命令改以 Low 完整性运行（`CreateRestrictedToken` + `CreateProcessAsUserW`，非提权），root 外写入被内核拒绝；root 标签每问题降一次、结束原样还原；`TEMP`/`TMP` 指进 root；Linux / macOS 不变。
+
+| 专题 | 结论 |
+|---|---|
+|[72 Shell 沙箱第二批复核](72-low-integrity-sandbox.md)|Windows 本地验证通过（Low 下 root 内写成功、root 外写 `PermissionError`、`%TEMP%` 落在 root 内、会话退出后标签恢复且临时目录移除、`icacls` 预打标签原样恢复）；实现期修出 verbatim 工作目录让 `cmd` 退回 `C:\Windows`、非规范完整性 SID、属性列表 FFI 签名、空 SACL 读回四类问题；Rust 128 + Python 225 = 353、覆盖率 9200/9948 = 92.48%、release 10,829,824 字节；SH-01 仍剩网络 / 读隔离 / Linux seccomp / macOS 等|
+
 ## Shell 沙箱第一批 · 0.3.28
 
 基线 `bbb4d72b`（`0.3.27`）。SH-01 第一批：新增 opt-in `--sandbox`（仅搭配 `--allow-shell`），Windows Job Object（512 MiB/32 进程/kill-on-close、`CREATE_SUSPENDED` + `NtResumeProcess`），Linux Landlock 写隔离（root 外写入拒绝），macOS 及其他平台拒绝；未启用时默认 Shell 行为不变。
