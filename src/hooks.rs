@@ -413,7 +413,10 @@ fn run_entry(
     .map_err(|error| match error {
         shell::Error::Timeout(ms) => format!("hook timed out after {ms} ms"),
         shell::Error::Cancelled => "hook cancelled".into(),
-        shell::Error::Spawn | shell::Error::Wait => "hook failed to run".into(),
+        shell::Error::Spawn
+        | shell::Error::Wait
+        | shell::Error::SandboxUnavailable
+        | shell::Error::SandboxFailed => "hook failed to run".into(),
     });
     let result = match result {
         Err(reason) if capped_by_chain && reason.starts_with("hook timed out") => {

@@ -11,6 +11,7 @@ mod mcp;
 mod permissions;
 mod provider;
 mod repl;
+mod sandbox;
 mod search;
 mod session;
 mod shell;
@@ -442,7 +443,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
        rcc chat [--trust-skills DIR] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]    (enable project skills/hooks or rules for this chat)
-       rcc -p PROMPT [--trace-tools] [--trust-skills DIR] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
+       rcc -p PROMPT [--trace-tools] [--trust-skills DIR] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell [--sandbox]] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
 --trust-skills DIR exposes DIR/.rcc/skills to the model for this chat: the system prompt lists names and descriptions, and the Skill tool loads one body on demand (max 32 KiB). Untrusted project dirs are not indexed; skills are unavailable with --allow-edit or --allow-shell.
 --root DIR auto-sends DIR/RCC.md as project preferences when present (1..16384 bytes UTF-8 regular file); set RCC_NO_RCC=1 to disable. --trust-rcc is accepted as a compatibility flag. RCC.md does not grant tool permissions and may be combined with --allow-edit.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 caps one hook chain; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
@@ -456,7 +457,7 @@ User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when prese
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
 --share-project shares a read-only snapshot. --allow-edit shares one file and prompts before each change.
---allow-shell runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream); no sandbox.
+--allow-shell [--sandbox] runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream). Without --sandbox there is no OS sandbox; --sandbox uses a Windows Job Object (512 MiB job memory, 32 processes, kill-on-close) or Linux Landlock (writes restricted to DIR).
 Local edit/write/restore preview only unless --apply is given.";
 fn print_safe(text: &str) {
     let safe: String = text

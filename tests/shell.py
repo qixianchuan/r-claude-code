@@ -63,8 +63,8 @@ class Shell(unittest.TestCase):
         self.env.update(RCC_PROVIDER='openai', OPENAI_API_KEY=mock.KEY, OPENAI_MODEL='mock',
                         OPENAI_BASE_URL=f'http://127.0.0.1:{self.server.server_port}/v1')
 
-    def command(self):
-        return [str(mock.BIN), '-p', 'run', '--root', str(self.root), '--allow-shell']
+    def command(self, *extra):
+        return [str(mock.BIN), '-p', 'run', '--root', str(self.root), '--allow-shell', *extra]
 
     def approve(self, proc):
         log = b''
@@ -77,9 +77,9 @@ class Shell(unittest.TestCase):
                 return match[1], log
         return None, log
 
-    def run_approved(self, *commands):
+    def run_approved(self, *commands, flags=()):
         self.server.responses = [(200, tools(*commands)), (200, mock.ANSWER)]
-        with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,
+        with subprocess.Popen(self.command(*flags), env=self.env, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             timer = threading.Timer(15, proc.kill)
             timer.start()
@@ -351,6 +351,113 @@ class Shell(unittest.TestCase):
                     proc.kill()
         self.wait_dead(pids)
         self.assertEqual(len(self.server.requests), 1)
+
+    def test_sandbox_flag_contract(self):
+        cases = [
+            [str(mock.BIN), '-p', 'x', '--root', str(self.root), '--sandbox'],
+            self.command('--sandbox') + ['--allow-read', 'a.txt'],
+        ]
+        for cmd in cases:
+            p = subprocess.run(cmd, env=self.env, capture_output=True, timeout=6)
+            self.assertEqual(p.returncode, 2, cmd)
+        self.assertFalse(self.server.requests)
+
+    def test_sandbox_preview_and_platform_enforcement(self):
+        if sys.platform == 'darwin':
+            p = subprocess.run(self.command('--sandbox'), env=self.env,
+                               capture_output=True, timeout=6)
+            self.assertEqual(p.returncode, 2, p.stderr)
+            self.assertIn(b'Shell sandbox is not supported', p.stderr)
+            self.assertFalse(self.server.requests)
+            return
+        if sys.platform.startswith('linux'):
+            expected = 'landlock'
+            script = ("from pathlib import Path\n"
+                      "Path('inside.txt').write_text('ok')\n"
+                      "try:\n"
+                      "    Path('../outside.txt').write_text('bad')\n"
+                      "    print('outside=written')\n"
+                      "except PermissionError:\n"
+                      "    print('outside=blocked')\n"
+                      "print('inside=ok')\n")
+        else:
+            expected = 'job-object'
+            script = ("from pathlib import Path\n"
+                      "Path('inside.txt').write_text('ok')\n"
+                      "print('inside=ok')\n")
+        (self.root / 'sandbox_check.py').write_text(script)
+        command = f'"{sys.executable}" sandbox_check.py'
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command=command)))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command('--sandbox'), env=self.env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                self.assertIn(f'sandbox: {expected}'.encode(), log)
+                mock.close_stdin(proc)
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, log + err)
+                self.assertEqual(out, '蓝色\n'.encode())
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn(f'sandbox: {expected}', result)
+        self.assertIn('inside=ok', result)
+        self.assertTrue((self.root / 'inside.txt').exists())
+        if sys.platform.startswith('linux'):
+            self.assertIn('outside=blocked', result)
+            self.assertFalse((self.home / 'outside.txt').exists())
+
+    @unittest.skipUnless(mock.WIN, 'Windows Job Object memory limit')
+    def test_sandbox_job_memory_limit(self):
+        (self.root / 'memory_bomb.py').write_text(
+            "b = bytearray(640 * 1024 * 1024)\nprint(len(b))\n")
+        command = f'"{sys.executable}" memory_bomb.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)),
+                                         flags=('--sandbox',))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('sandbox: job-object', result)
+        self.assertIn('exit_code: 1', result)
+        self.assertIn('MemoryError', result)
+
+    def test_sandbox_timeout_kills_process_tree(self):
+        if sys.platform == 'darwin':
+            self.skipTest('Shell sandbox is not supported on macOS')
+        self.write_spawner()
+        command = f'"{sys.executable}" spawn.py'
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command=command, timeout_ms=600)))),
+            (200, mock.ANSWER),
+        ]
+        with subprocess.Popen(self.command('--sandbox'), env=self.env,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            try:
+                token, log = self.approve(proc)
+                self.assertIsNotNone(token, log)
+                pids = self.wait_pids()
+                mock.close_stdin(proc)
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, log + err)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.wait_dead(pids)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('timed out after 600 ms', result)
+        self.assertIn('process tree terminated', result)
 
 
 if __name__ == '__main__':

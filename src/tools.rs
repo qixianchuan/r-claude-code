@@ -220,6 +220,7 @@ pub struct Registry {
     pub trace: bool,
     pub target: Option<Target>,
     pub shell: Option<PathBuf>,
+    pub sandbox: bool,
     pub hooks: crate::hooks::Hooks,
     pub mcp: crate::mcp::Bridge,
     pub skills: Option<crate::skills::Catalog>,
@@ -466,6 +467,9 @@ impl Registry {
             crate::edit::visible(&root.display().to_string()),
             crate::edit::visible(&args.command)
         );
+        if self.sandbox {
+            eprintln!("sandbox: {}", crate::sandbox::Sandbox::name());
+        }
         if approve {
             crate::approval::confirm(&format!("shell:{}", args.command))
         } else {
@@ -483,7 +487,12 @@ impl Registry {
         if !(shell::MIN_TIMEOUT_MS..=shell::MAX_TIMEOUT_MS).contains(&timeout) {
             return Outcome::Failed("Invalid Shell timeout".into());
         }
-        match shell::run(root, &args.command, timeout, stop) {
+        let result = if self.sandbox {
+            shell::run_sandboxed(root, &args.command, timeout, stop)
+        } else {
+            shell::run(root, &args.command, timeout, stop)
+        };
+        match result {
             Ok(output) => Outcome::Content(output.format()),
             Err(shell::Error::Cancelled) => Outcome::Cancelled,
             Err(shell::Error::Timeout(ms)) => Outcome::Failed(format!(
@@ -491,6 +500,12 @@ impl Registry {
             )),
             Err(shell::Error::Spawn) => Outcome::Failed("Cannot start command".into()),
             Err(shell::Error::Wait) => Outcome::Failed("Cannot wait for command".into()),
+            Err(shell::Error::SandboxUnavailable) => {
+                Outcome::Failed("Shell sandbox is not supported on this platform".into())
+            }
+            Err(shell::Error::SandboxFailed) => {
+                Outcome::Failed("Cannot enforce shell sandbox".into())
+            }
         }
     }
     pub fn readonly_child(&self) -> Registry {
@@ -513,6 +528,7 @@ impl Registry {
             trace: false,
             target: None,
             shell: None,
+            sandbox: false,
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
             skills: None,

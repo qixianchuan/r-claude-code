@@ -1,4 +1,5 @@
 //! One foreground shell command with bounded time, output and process-tree cleanup.
+use crate::sandbox::Sandbox;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -17,9 +18,12 @@ pub enum Error {
     Wait,
     Timeout(u64),
     Cancelled,
+    SandboxUnavailable,
+    SandboxFailed,
 }
 
 pub struct Output {
+    pub sandbox: Option<&'static str>,
     pub code: Option<i32>,
     pub stdout: Vec<u8>,
     pub stdout_total: u64,
@@ -30,6 +34,9 @@ pub struct Output {
 impl Output {
     pub fn format(&self) -> String {
         let mut text = String::new();
+        if let Some(name) = self.sandbox {
+            text.push_str(&format!("sandbox: {name}\n"));
+        }
         match self.code {
             Some(code) => text.push_str(&format!("exit_code: {code}\n")),
             None => text.push_str("exit_code: none\n"),
@@ -119,7 +126,10 @@ fn build_command(command_text: &str) -> Command {
     }
 }
 
-fn stop(tree: &mut Child) {
+fn stop(tree: &mut Child, sandbox: Option<&Sandbox>) {
+    if let Some(sandbox) = sandbox {
+        sandbox.terminate();
+    }
     kill_tree(tree);
     let _ = tree.wait();
 }
@@ -133,6 +143,16 @@ pub fn run(
     run_with_env(root, command_text, timeout_ms, stop_flag, &[])
 }
 
+/// Same bounded foreground execution under the OS sandbox (SH-01).
+pub fn run_sandboxed(
+    root: &Path,
+    command_text: &str,
+    timeout_ms: u64,
+    stop_flag: &AtomicBool,
+) -> Result<Output, Error> {
+    run_inner(root, command_text, timeout_ms, stop_flag, &[], None, true)
+}
+
 /// Same bounded foreground execution with extra per-child environment variables.
 pub fn run_with_env(
     root: &Path,
@@ -141,7 +161,7 @@ pub fn run_with_env(
     stop_flag: &AtomicBool,
     envs: &[(&str, &str)],
 ) -> Result<Output, Error> {
-    run_with_env_input(root, command_text, timeout_ms, stop_flag, envs, None)
+    run_inner(root, command_text, timeout_ms, stop_flag, envs, None, false)
 }
 
 /// Same bounded foreground execution with optional bounded stdin text (hooks use this for JSON events).
@@ -153,10 +173,41 @@ pub fn run_with_env_input(
     envs: &[(&str, &str)],
     stdin_text: Option<&str>,
 ) -> Result<Output, Error> {
+    run_inner(
+        root,
+        command_text,
+        timeout_ms,
+        stop_flag,
+        envs,
+        stdin_text,
+        false,
+    )
+}
+
+fn run_inner(
+    root: &Path,
+    command_text: &str,
+    timeout_ms: u64,
+    stop_flag: &AtomicBool,
+    envs: &[(&str, &str)],
+    stdin_text: Option<&str>,
+    sandboxed: bool,
+) -> Result<Output, Error> {
     if stop_flag.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
+    let sandbox = if sandboxed {
+        Some(Sandbox::prepare(root).map_err(|e| match e {
+            crate::sandbox::Error::Unavailable => Error::SandboxUnavailable,
+            crate::sandbox::Error::Failed => Error::SandboxFailed,
+        })?)
+    } else {
+        None
+    };
     let mut command = build_command(command_text);
+    if let Some(sandbox) = &sandbox {
+        sandbox.configure_command(&mut command);
+    }
     for (key, value) in envs {
         command.env(key, value);
     }
@@ -175,8 +226,13 @@ pub fn run_with_env_input(
         command.process_group(0);
     }
     let mut child = command.spawn().map_err(|_| Error::Spawn)?;
+    if let Some(sandbox) = &sandbox {
+        sandbox
+            .attach(&mut child)
+            .map_err(|_| Error::SandboxFailed)?;
+    }
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        stop(&mut child);
+        stop(&mut child, sandbox.as_ref());
         return Err(Error::Spawn);
     };
     let stdout = drain(stdout, MAX_STREAM_BYTES);
@@ -194,19 +250,19 @@ pub fn run_with_env_input(
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let status = loop {
         if stop_flag.load(Ordering::Relaxed) {
-            stop(&mut child);
+            stop(&mut child, sandbox.as_ref());
             break Err(Error::Cancelled);
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
             Ok(None) => {}
             Err(_) => {
-                stop(&mut child);
+                stop(&mut child, sandbox.as_ref());
                 break Err(Error::Wait);
             }
         }
         if Instant::now() >= deadline {
-            stop(&mut child);
+            stop(&mut child, sandbox.as_ref());
             break Err(Error::Timeout(timeout_ms));
         }
         thread::sleep(Duration::from_millis(10));
@@ -217,6 +273,7 @@ pub fn run_with_env_input(
     let (stdout, stdout_total) = stdout.join().unwrap_or((Vec::new(), 0));
     let (stderr, stderr_total) = stderr.join().unwrap_or((Vec::new(), 0));
     status.map(|status| Output {
+        sandbox: sandbox.as_ref().map(|_| Sandbox::name()),
         code: status.code(),
         stdout,
         stdout_total,
@@ -256,6 +313,7 @@ mod tests {
         assert_eq!(kept.len(), 32_768);
         assert_eq!(total, 70_000);
         let output = Output {
+            sandbox: None,
             code: Some(0),
             stdout: kept,
             stdout_total: total,
@@ -276,6 +334,55 @@ mod tests {
         );
         assert!(matches!(result, Err(Error::Timeout(300))));
         assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sandbox_job_object_runs_and_reports() {
+        let output = run_sandboxed(
+            &std::env::temp_dir(),
+            "echo sandboxed",
+            5_000,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(output.code, Some(0));
+        let text = output.format();
+        assert!(text.starts_with("sandbox: job-object\n"), "{text}");
+        assert!(text.contains("sandboxed"), "{text}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn sandbox_landlock_blocks_writes_outside_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        std::fs::create_dir(&root).unwrap();
+        let output = run_sandboxed(
+            &root,
+            "echo ok > inside.txt; if echo bad > ../outside.txt 2>/dev/null; then echo wrote; else echo blocked; fi",
+            5_000,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(output.code, Some(0));
+        let text = output.format();
+        assert!(text.starts_with("sandbox: landlock\n"), "{text}");
+        assert!(text.contains("blocked"), "{text}");
+        assert!(root.join("inside.txt").exists());
+        assert!(!temp.path().join("outside.txt").exists());
+    }
+
+    #[cfg(not(any(windows, target_os = "linux")))]
+    #[test]
+    fn sandbox_is_unsupported_elsewhere() {
+        let result = run_sandboxed(
+            &std::env::temp_dir(),
+            "echo x",
+            1_000,
+            &AtomicBool::new(false),
+        );
+        assert!(matches!(result, Err(Error::SandboxUnavailable)));
     }
 
     #[test]

@@ -11,7 +11,11 @@ pub fn status(session: &crate::session::Session, options: &[String], budget: usi
     let mode = if options.iter().any(|v| v == "--allow-edit") {
         "edit:confirm"
     } else if options.iter().any(|v| v == "--allow-shell") {
-        "shell:confirm"
+        if options.iter().any(|v| v == "--sandbox") {
+            "shell:sandbox"
+        } else {
+            "shell:confirm"
+        }
     } else if options.iter().any(|v| v == "--share-project") {
         "project:read"
     } else if options.iter().any(|v| v == "--allow-read") {

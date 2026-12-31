@@ -705,7 +705,8 @@ pub fn registry(
     let mut rules_path = None;
     let mut audit_path: Option<PathBuf> = None;
     let mut names = Vec::new();
-    let (mut project, mut trace, mut shell, mut subagent) = (false, false, false, false);
+    let (mut project, mut trace, mut shell, mut subagent, mut sandbox) =
+        (false, false, false, false, false);
     let mut args = options.iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -714,6 +715,7 @@ pub fn registry(
             "--allow-edit" if editable.is_none() => editable = Some(args.next().ok_or(USAGE)?),
             "--share-project" if !project => project = true,
             "--allow-shell" if !shell => shell = true,
+            "--sandbox" if !sandbox => sandbox = true,
             "--allow-subagent" if !subagent => subagent = true,
             "--trace-tools" => trace = true,
             "--trust-rcc" if !trust => trust = true,
@@ -737,6 +739,12 @@ pub fn registry(
     }
     if shell && (project || editable.is_some() || !names.is_empty()) {
         return Err("--allow-shell cannot be combined with file access flags");
+    }
+    if sandbox && !shell {
+        return Err("--sandbox requires --allow-shell");
+    }
+    if sandbox && !crate::sandbox::Sandbox::supported() {
+        return Err("Shell sandbox is not supported on this platform");
     }
     if subagent && (shell || editable.is_some()) {
         return Err("--allow-subagent cannot be combined with --allow-edit or --allow-shell");
@@ -865,6 +873,7 @@ pub fn registry(
         trace,
         target,
         shell: shell_root,
+        sandbox,
         hooks,
         mcp,
         skills,
@@ -995,6 +1004,36 @@ mod tests {
         assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
         assert_eq!(reg.decision(Kind::Read), Decision::Deny);
         assert_eq!(reg.instructions.as_deref(), Some("project note"));
+    }
+
+    #[test]
+    fn sandbox_flag_requires_shell_and_platform_support() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_str().unwrap().to_string();
+        let missing = registry(
+            &["--root".into(), root.clone(), "--sandbox".into()],
+            &|| false,
+        );
+        assert_eq!(missing.err(), Some("--sandbox requires --allow-shell"));
+        let reg = registry(
+            &[
+                "--root".into(),
+                root,
+                "--allow-shell".into(),
+                "--sandbox".into(),
+            ],
+            &|| false,
+        );
+        if cfg!(any(windows, target_os = "linux")) {
+            let reg = reg.unwrap();
+            assert!(reg.sandbox);
+            assert_eq!(reg.decision(Kind::Shell), Decision::Ask);
+        } else {
+            assert_eq!(
+                reg.err(),
+                Some("Shell sandbox is not supported on this platform")
+            );
+        }
     }
 
     #[test]
