@@ -3,6 +3,11 @@ use globset::GlobBuilder;
 use regex::RegexBuilder;
 use std::fmt::Write;
 
+pub(crate) const GLOB_LIMIT: usize = 200;
+pub(crate) const GREP_LIMIT: usize = 100;
+pub(crate) const SNIPPET_CHARS: usize = 200;
+pub(crate) const OUTPUT_LIMIT: usize = 32000;
+
 pub fn search(files: &Files, glob: bool, pattern: &str) -> Result<String, String> {
     cancellable(
         files,
@@ -34,11 +39,11 @@ pub fn cancellable_filtered(
     let mut shown = 0;
     let mut emit = |row: &dyn Fn() -> String| {
         count += 1;
-        if count > if glob { 200 } else { 100 } || shown != count - 1 {
+        if count > if glob { GLOB_LIMIT } else { GREP_LIMIT } || shown != count - 1 {
             return;
         }
         let row = row();
-        if output.len() + row.len() < 32000 {
+        if output.len() + row.len() < OUTPUT_LIMIT {
             shown += 1;
             let _ = writeln!(output, "{row}");
         }
@@ -78,7 +83,7 @@ pub fn cancellable_filtered(
                 if re.is_match(line) {
                     emit(&|| {
                         let mut chars = line.chars();
-                        let mut snippet: String = chars.by_ref().take(200).collect();
+                        let mut snippet: String = chars.by_ref().take(SNIPPET_CHARS).collect();
                         if chars.next().is_some() {
                             snippet.push('…');
                         }

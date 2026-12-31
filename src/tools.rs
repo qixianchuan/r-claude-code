@@ -148,7 +148,7 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
     }
     let valid_path =
         |s: &str| !s.trim().is_empty() && s.len() <= 4096 && !s.chars().any(char::is_control);
-    let valid_text = |s: &str| s.len() <= 65536 && !s.contains('\0');
+    let valid_text = |s: &str| s.len() <= crate::files::LIMIT as usize && !s.contains('\0');
     match kind {
         Kind::Read => {
             let path = serde_json::from_str::<ReadArgs>(args).ok()?.file_path;
@@ -990,6 +990,24 @@ mod tests {
             crate::subagent::SUMMARY_LIMIT / 1024
         )));
         assert!(SKILL.contains(&format!("{} KiB", crate::skills::TOOL_RESULT_LIMIT / 1024)));
+        assert!(GLOB.contains(&format!(
+            "At most {} paths ({} KiB)",
+            crate::search::GLOB_LIMIT,
+            crate::search::OUTPUT_LIMIT.div_ceil(1024)
+        )));
+        assert!(GREP.contains(&format!(
+            "At most {} lines ({} KiB)",
+            crate::search::GREP_LIMIT,
+            crate::search::OUTPUT_LIMIT.div_ceil(1024)
+        )));
+        assert!(GREP.contains(&format!(
+            "cut at {} characters",
+            crate::search::SNIPPET_CHARS
+        )));
+        let file_limit = format!("{} KiB", crate::files::LIMIT / 1024);
+        assert!(READ.contains(&format!("up to {file_limit}")));
+        assert!(WRITE.contains(&format!("up to {file_limit}")));
+        assert!(WRITE_CONTENT.contains(&format!("up to {file_limit}")));
         let timeout = shell_timeout_description();
         for n in [
             shell::MIN_TIMEOUT_MS,
