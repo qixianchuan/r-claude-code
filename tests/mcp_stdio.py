@@ -19,6 +19,13 @@ import time
 
 LOG = sys.argv[1]
 MODE = sys.argv[2] if len(sys.argv) > 2 else "discover"
+if MODE == "fail_stdio":
+    sys.stderr.write("x" * 5000 + "\nserver-tail-marker\n")
+    sys.stderr.flush()
+    raise SystemExit(2)
+if MODE == "noisy":
+    sys.stderr.write("noisy warning\n")
+    sys.stderr.flush()
 LOCK = threading.Lock()
 READY = False
 MODERN = MODE != "initialize"
@@ -229,6 +236,19 @@ class McpStdio(unittest.TestCase):
         self.assertEqual(out.strip(), 'hello stdio')
         self.assertIn('MCP stdio demo.echo', err)
         self.assertIn('call:echo', self.log_text())
+
+    def test_stdio_stderr_is_captured_and_bounded(self):
+        cfg = self.config(script_mode='fail_stdio')
+        out,err = self.mcp_cli('--config', cfg, 'status', code=3)
+        self.assertEqual(out.strip(), '')
+        self.assertIn('MCP stderr:', err)
+        self.assertIn('server-tail-marker', err)
+        self.assertNotIn('x' * 600, err)
+        cfg = self.config(script_mode='noisy')
+        out,err = self.mcp_cli('--config', cfg, 'list')
+        self.assertIn('demo.echo', out)
+        self.assertNotIn('MCP stderr', err)
+        self.assertNotIn('noisy warning', err)
 
     def test_stdio_initialize_mode_and_invalid_schema(self):
         cfg = self.config(mode='initialize')

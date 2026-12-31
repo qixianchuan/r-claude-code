@@ -8,18 +8,20 @@ use rmcp::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::HashSet,
+    collections::{HashSet, VecDeque},
     io::Read,
     process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
-use tokio::process::Command;
+use tokio::{io::AsyncReadExt, process::Command};
 
 const VERSION: &str = "2026-07-28";
 pub const MAX_ARGS_BYTES: usize = 16 * 1024;
 pub const MAX_RESULT_BYTES: usize = 16 * 1024;
 const MAX_TOOL_SCHEMA_BYTES: usize = 16 * 1024;
+const MAX_STDERR_BYTES: usize = 2048;
+const MAX_STDERR_TEXT: usize = 512;
 const TRUNCATED_NOTICE: &str = "\n[mcp result truncated to 16 KiB]";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -345,13 +347,14 @@ async fn spawn_stdio(
     tokio::process::Child,
     tokio::process::ChildStdout,
     tokio::process::ChildStdin,
+    tokio::process::ChildStderr,
 )> {
     let command = server.command.as_deref().ok_or(Error::Config)?;
     let mut cmd = Command::new(command);
     cmd.args(&server.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
     if let Some(cwd) = &server.cwd {
         cmd.current_dir(cwd);
@@ -359,7 +362,79 @@ async fn spawn_stdio(
     let mut child = cmd.spawn().map_err(|_| Error::Protocol)?;
     let stdin = child.stdin.take().ok_or(Error::Protocol)?;
     let stdout = child.stdout.take().ok_or(Error::Protocol)?;
-    Ok((child, stdout, stdin))
+    let stderr = child.stderr.take().ok_or(Error::Protocol)?;
+    Ok((child, stdout, stdin, stderr))
+}
+
+async fn capture_stderr(mut stderr: tokio::process::ChildStderr) -> Vec<u8> {
+    let mut tail = VecDeque::with_capacity(MAX_STDERR_BYTES);
+    let mut chunk = [0u8; 512];
+    loop {
+        match stderr.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                for &byte in &chunk[..n] {
+                    if tail.len() == MAX_STDERR_BYTES {
+                        tail.pop_front();
+                    }
+                    tail.push_back(byte);
+                }
+            }
+        }
+    }
+    tail.into_iter().collect()
+}
+
+async fn collect_stderr(mut task: tokio::task::JoinHandle<Vec<u8>>) -> Vec<u8> {
+    match tokio::time::timeout(Duration::from_millis(300), &mut task).await {
+        Ok(Ok(bytes)) => bytes,
+        _ => {
+            task.abort();
+            Vec::new()
+        }
+    }
+}
+
+fn stderr_text(bytes: &[u8]) -> String {
+    let lossy = String::from_utf8_lossy(bytes);
+    let mut clean = String::new();
+    let mut space = false;
+    for ch in lossy.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !space && !clean.is_empty() {
+                clean.push(' ');
+                space = true;
+            }
+        } else {
+            clean.push(ch);
+            space = false;
+        }
+    }
+    let trimmed = clean.trim();
+    let tail: String = trimmed
+        .chars()
+        .rev()
+        .take(MAX_STDERR_TEXT)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    tail.trim_start().to_string()
+}
+
+fn report_stderr(bytes: &[u8]) {
+    let text = stderr_text(bytes);
+    if !text.is_empty() {
+        eprintln!("MCP stderr: {text}");
+    }
+}
+
+async fn finish_stdio(
+    child: &mut tokio::process::Child,
+    stderr: tokio::task::JoinHandle<Vec<u8>>,
+) -> Vec<u8> {
+    finish_child(child).await;
+    collect_stderr(stderr).await
 }
 
 async fn kill_child(child: &mut tokio::process::Child) {
@@ -394,7 +469,8 @@ async fn perform_stdio(
     action: &Action<'_>,
     approve: &dyn Fn(&str) -> Result<()>,
 ) -> Result<Vec<Value>> {
-    let (mut child, stdout, stdin) = spawn_stdio(server).await?;
+    let (mut child, stdout, stdin, stderr) = spawn_stdio(server).await?;
+    let stderr = tokio::spawn(capture_stderr(stderr));
     let outcome = async {
         let version = server.mode.version();
         let lifecycle = match server.mode {
@@ -418,7 +494,10 @@ async fn perform_stdio(
         result
     }
     .await;
-    finish_child(&mut child).await;
+    let stderr = finish_stdio(&mut child, stderr).await;
+    if matches!(&outcome, Err(Error::Protocol)) {
+        report_stderr(&stderr);
+    }
     outcome
 }
 
@@ -566,7 +645,8 @@ impl Bridge {
 }
 
 async fn list_stdio(server: &Server, timeout: u64) -> Result<Vec<Tool>> {
-    let (mut child, stdout, stdin) = spawn_stdio(server).await?;
+    let (mut child, stdout, stdin, stderr) = spawn_stdio(server).await?;
+    let stderr = tokio::spawn(capture_stderr(stderr));
     let outcome = async {
         let version = server.mode.version();
         let lifecycle = match server.mode {
@@ -588,7 +668,10 @@ async fn list_stdio(server: &Server, timeout: u64) -> Result<Vec<Tool>> {
         Ok(tools)
     }
     .await;
-    finish_child(&mut child).await;
+    let stderr = finish_stdio(&mut child, stderr).await;
+    if matches!(&outcome, Err(Error::Protocol)) {
+        report_stderr(&stderr);
+    }
     outcome
 }
 
@@ -619,7 +702,8 @@ async fn call_stdio(
     timeout: u64,
     interactive: bool,
 ) -> std::result::Result<String, CallFailure> {
-    let (mut child, stdout, stdin) = spawn_stdio(server).await.map_err(map_error)?;
+    let (mut child, stdout, stdin, stderr) = spawn_stdio(server).await.map_err(map_error)?;
+    let stderr = tokio::spawn(capture_stderr(stderr));
     let timeout_ms = timeout;
     let outcome = async {
         let version = server.mode.version();
@@ -674,7 +758,10 @@ async fn call_stdio(
         Ok(text)
     }
     .await;
-    finish_child(&mut child).await;
+    let stderr = finish_stdio(&mut child, stderr).await;
+    if matches!(&outcome, Err(CallFailure::Failed(_))) {
+        report_stderr(&stderr);
+    }
     outcome
 }
 
