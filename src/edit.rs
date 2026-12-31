@@ -306,11 +306,21 @@ impl Plan {
         {
             return Err(STORAGE);
         }
+        cleanup_staging(&dir);
         let mut file = tempfile::Builder::new()
-            .prefix("rcc-")
+            .prefix(STAGE_PREFIX)
             .rand_bytes(16)
-            .tempfile_in(dir)
+            .tempfile_in(&dir)
             .map_err(|_| STORAGE)?;
+        let stem = file
+            .path()
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix(STAGE_PREFIX))
+            .filter(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+            .ok_or(STORAGE)?
+            .to_owned();
+        let id = format!("rcc-{stem}");
         let checkpoint = Checkpoint {
             target: self.target.clone(),
             before: self.before.clone(),
@@ -323,11 +333,12 @@ impl Plan {
         };
         serde_json::to_writer(&mut file, &checkpoint).map_err(|_| STORAGE)?;
         file.as_file().sync_all().map_err(|_| STORAGE)?;
-        let (_, path) = file.keep().map_err(|_| STORAGE)?;
-        Ok((
-            path.file_name().unwrap().to_string_lossy().into_owned(),
-            path,
-        ))
+        let path = dir.join(&id);
+        if file.persist_noclobber(&path).is_err() {
+            return Err(STORAGE);
+        }
+        sync_dir(&dir);
+        Ok((id, path))
     }
     pub fn restore(target: &Target, id: &str) -> Result<Self> {
         if id.len() != 20
@@ -367,6 +378,37 @@ impl Plan {
         })
     }
 }
+
+const STAGE_PREFIX: &str = ".rcc-stage-";
+
+fn cleanup_staging(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !name.starts_with(STAGE_PREFIX) {
+            continue;
+        }
+        let Ok(info) = entry.path().symlink_metadata() else {
+            continue;
+        };
+        if !linked(&info) && info.is_file() {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+#[cfg(unix)]
+fn sync_dir(dir: &Path) {
+    let _ = fs::File::open(dir).and_then(|f| f.sync_all());
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) {}
 
 fn store() -> Result<PathBuf> {
     let home = env::var_os(if cfg!(windows) {

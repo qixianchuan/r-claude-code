@@ -3,7 +3,9 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -123,6 +125,59 @@ class Edit(unittest.TestCase):
             self.assertIn('busy',log)
             self.assertEqual(self.file.read_bytes(),self.original)
         self.apply(self.edit)
+
+    def test_commit_lock_released_after_forced_termination(self):
+        lock=self.home/'.rcc/commit.lock'
+        lock.parent.mkdir()
+        code=("import sys,time\n"
+              "f=open(sys.argv[1],'w+b'); f.write(b'0'); f.flush(); f.seek(0)\n"
+              "if sys.platform=='win32':\n"
+              " import msvcrt; msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)\n"
+              "else:\n"
+              " import fcntl; fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)\n"
+              "print('locked',flush=True); time.sleep(60)\n")
+        proc=subprocess.Popen([sys.executable,'-c',code,str(lock)],stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE,text=True)
+        try:
+            self.assertEqual(proc.stdout.readline().strip(),'locked')
+            log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+            self.assertIn('busy',log)
+            self.assertEqual(self.file.read_bytes(),self.original)
+            proc.kill()
+            proc.wait(timeout=8)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=8)
+            proc.stdout.close()
+            proc.stderr.close()
+        self.apply(self.edit)
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+
+    def test_readonly_target_is_rejected_without_checkpoint(self):
+        os.chmod(self.file,stat.S_IREAD)
+        try:
+            log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+        finally:
+            os.chmod(self.file,stat.S_IREAD|stat.S_IWRITE)
+        self.assertIn('Read-only file',log)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        self.assertFalse((self.home/'.rcc/checkpoints').exists())
+
+    def test_stale_staging_is_cleaned_without_touching_checkpoints(self):
+        checkpoint=self.apply(self.edit)
+        self.invoke(['restore','a.txt','--root',self.root,checkpoint,'--apply'],approve=True)
+        self.assertEqual(self.file.read_bytes(),self.original)
+        store=self.home/'.rcc/checkpoints'
+        stale=store/'.rcc-stage-stale'
+        stale.write_bytes(b'partial')
+        log,_=self.invoke(['restore','a.txt','--root',self.root,stale.name],2)
+        self.assertIn('Checkpoint unavailable',log)
+        second=self.apply(self.edit)
+        self.assertNotEqual(second,checkpoint)
+        self.assertFalse(stale.exists())
+        self.assertEqual(sorted(p.name for p in store.iterdir()),sorted([checkpoint,second]))
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
 
     def test_stale_approval(self):
         log,_=self.invoke(self.edit+['--apply'],2,True,lambda:self.file.write_bytes(b'external'))
