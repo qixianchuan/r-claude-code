@@ -2,6 +2,8 @@
 name = "rcc"
 version = "0.3.24"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/qixianchuan/r-claude-code"
 publish = false
 
 [dependencies]

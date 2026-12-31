@@ -15,6 +15,7 @@
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.56%25-10B981?style=flat-square)
 ![Version](https://img.shields.io/badge/Version-0.3.24-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D4?style=flat-square&logo=windows&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
 [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
 
@@ -58,7 +59,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 | `0.3.24` | `338` | `8` / `17` | `2` | `92.56%` | `10.22 MB` |
 |---|---|---|---|---|---|
-| 当前版本 | 测试（Rust 119 + Python 215） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 119 + Python 219） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -188,14 +189,14 @@ export RCC_PROVIDER=openai                # 或 anthropic
 ### 从源码构建
 
 ```bash
-git clone https://gitee.com/qixianchuan/r-claude-code.git
+git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 50 + 离线集成 11
+cargo test --locked              # Rust 单测 108 + 离线集成 11
 ```
 
-`rcc --version` 输出 `rcc 0.2.17`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.24`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -565,9 +566,9 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **模型技能发现有范围与预算** | 普通聊天/只读/MCP/子代理父模式才有索引与 `Skill`；项目技能需 `--trust-skills DIR`（未信任不出现索引）；`--allow-edit`/`--allow-shell` 下模型技能关闭；索引 ≤4 KiB、单条描述展示 ≤512 字节、正文结果 ≤32 KiB，再受上下文预算截短；`Skill` 只加载正文不加载 `references`、不执行脚本；子代理内不开放（同 MCP） | 模型调用 `Skill` 是只读工具调用（Allow，不需要六位确认），结果带 `It grants no additional permissions`；`/skills`/`/skill` 保持旧行为；见 [45](docs/45-skills-discoverable.md) |
 | **`--root` 会自动把 `RCC.md` 发给模型** | 内容对外发送 | `--root DIR` 自动读取根目录 `RCC.md`（非链接/重解析点的 UTF-8 普通文件，1..16384 字节，拒绝 NUL）；`RCC_NO_RCC=1` 关闭；每次新问题重读；不向上查找；非法文件/根目录在联网前退出码 2；`--root` 单独使用只开放空工具聊天；`/clear`、成功 `/model`、`/resume` 会清除 `--root`；详见 [44](docs/44-rcc-md-default.md) |
 | **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
-| **权限规则 v1 仍有作用域与来源边界** | `Read` 路径 deny 不会自动过滤 `Glob`/`Grep`（需分别为其配置路径规则）；`Shell` 不解析 shell 语法，`echo *` 可匹配链式命令；`Mcp` 只匹配工具名不匹配参数；规则 `allow` 会跳过对应 Edit/Write/Shell/Mcp 的六位确认（仍显示预览）；用户级规则可用 `RCC_NO_USER_RULES=1` 禁用；审计仅记录调用级 precheck + result 状态（不含审批方式/错误消息/规则来源或 `Mcp` 参数） | `--rules FILE`、`--trust-rules DIR` 与 `~/.rcc/rules.json` 均严格校验（≤16 KiB、1..64 条），CLI 授权是硬下限且 Deny 优先；`Glob`/`Grep` 逐实际候选路径过滤（Allow 规则存在时充当白名单）；只读工具/子代理不支持 `ask`；无隐式项目发现、allow-always；预检审计写失败闭合，结果审计写失败仅告警；见 [PERM-03](docs/OPEN-ITEMS.md)、[29](docs/29-permission-rules.md)、[30](docs/30-permission-path-filter.md)、[31](docs/31-project-rules.md)、[33](docs/33-user-rules.md)、[35](docs/35-rules-audit.md) 与 [56](docs/56-permission-result-audit.md) |
+| **权限规则 v1 仍有作用域与来源边界** | `Read` 路径 deny 不会自动过滤 `Glob`/`Grep`（需分别为其配置路径规则）；`Shell` 不解析 shell 语法，`echo *` 可匹配链式命令；`Mcp` 只匹配工具名不匹配参数；规则 `allow` 会跳过对应 Edit/Write/Shell/Mcp 的六位确认（仍显示预览）；用户级规则可用 `RCC_NO_USER_RULES=1` 禁用；审计记录调用级 precheck（含 `rule_source`/`rule_match`）与 result（`status`/`approval`），支持 `<FILE>.lock` 侧车锁与 `RCC_AUDIT_ROTATE_BYTES` 单备份轮转（不含错误消息或 `Mcp` 参数） | `--rules FILE`、`--trust-rules DIR` 与 `~/.rcc/rules.json` 均严格校验（≤16 KiB、1..64 条），CLI 授权是硬下限且 Deny 优先；`Glob`/`Grep` 逐实际候选路径过滤（Allow 规则存在时充当白名单）；只读工具/子代理不支持 `ask`；无隐式项目发现、allow-always；预检审计写失败闭合，结果审计写失败仅告警；见 [PERM-03](docs/OPEN-ITEMS.md)、[29](docs/29-permission-rules.md)、[30](docs/30-permission-path-filter.md)、[31](docs/31-project-rules.md)、[33](docs/33-user-rules.md)、[35](docs/35-rules-audit.md) 与 [56](docs/56-permission-result-audit.md) |
 | **取消有边界（CR-008）** | 单个阻塞文件操作、非 TTY 审批等仍不可中断 | 见 [OPEN-ITEMS](docs/OPEN-ITEMS.md) |
-| **许可证未定** | 尚不能再分发 | 仓库暂无 `LICENSE`；[04-research](docs/04-research.md) 记录“新仓库许可证待项目所有者确定” |
+| **许可证：MIT OR Apache-2.0** | 可再分发/商用，需保留版权与许可声明 | 使用者任选其一：见 [LICENSE-MIT](LICENSE-MIT) 与 [LICENSE-APACHE](LICENSE-APACHE) |
 
 ---
 
@@ -807,7 +808,12 @@ Hook payload 截断标记（`0.3.24`）：[67 Hook payload 截断标记复核](d
 
 ## 许可
 
-许可证待项目所有者确定：仓库目前没有 `LICENSE` 文件（见 [docs/04-research.md](docs/04-research.md)）。引入或再分发前请先确认许可。
+本项目采用 **MIT OR Apache-2.0** 双许可，使用者可任选其一，需保留版权与许可声明：
+
+- [LICENSE-MIT](LICENSE-MIT)
+- [LICENSE-APACHE](LICENSE-APACHE)
+
+Copyright (c) 2026 qixianchuan.
 
 </details>
 

@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 基线 `d847497`（文档轮后）· 只读研读，不改 `src/` 与 `tests/`
 
-本地读的材料（均在 `C:\Users\ASUS\Desktop\code` 下）：
+本地读的材料（均在本地工作目录 `study/` 下）：
 
 - `study/claurst-spec/01_core_entry_query.md`、`03_tools.md`、`06_services_context_state.md`：Claude Code 源码静态分析笔记。下文 `claurst 01:884` 指**笔记内行号**，不是 Claude Code 原源码行号。
 - `study/claude-code-deep-dive.txt`：Claude Code 源码深度解析的 PDF 提取文本；`deep-dive:1012` 是提取文本行号，原页号见文内。

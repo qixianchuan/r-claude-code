@@ -64,7 +64,7 @@ REL-01 进展（2026-12-31）：Moonshot 模型列表可用（`kimi-k2.6` 等）
 穿插（不占批次号）：
 
 - **REL-01 剩余**：Moonshot 充值后补 Anthropic 协议 8 例；Linux / macOS 实测（CI 或容器）；Gitee CI 结果核对。
-- **REL-02**：许可证由项目所有者确定（Java 版为 Apache-2.0，rcc 的 [04](04-research.md) 仍写"待定"）；签名与第三方声明。
+- **REL-02**：许可证已由项目所有者确定为 MIT OR Apache-2.0（`LICENSE-MIT` / `LICENSE-APACHE`）；剩余第三方声明、签名与发行附件。
 - **FS-01（P1）**：同一状态目录的 RCC 写入增加提交锁，需断电/强杀恢复测试。`0.3.9` 已落地检查点 staging 原子发布、提交锁内遗留 staging 清理、强杀锁释放/只读目标回归（见 [50](50-state-checkpoint-durability.md)）；剩余外部非协作竞态、真实断电与 Windows 目录项持久性。
 
 ## 三、版本策略
