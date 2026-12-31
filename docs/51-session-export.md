@@ -70,6 +70,6 @@
 - 导出为人类阅读用 Markdown，不保留 `usage`/`tools`/`result_summary`/`compressed` 等元数据，不支持回导/恢复为会话。
 - 除 `Invalid export path`、`Export destination already exists` 外，父目录缺失/权限/磁盘错误统一 `Export failed`，不打印底层系统错误。
 - 写失败后尽力删除半成品；删除也失败时可能留下新建文件。
-- 导出先在内存拼接完整 Markdown，峰值内存约为转录两倍，未做流式写出。
+- 导出先在内存拼接完整 Markdown，峰值内存约为转录两倍，未做流式写出。（`0.3.16` 已改为 `BufWriter` 分段流式写出，见 [57](57-export-streaming.md)）
 - 目标必须是新文件；不自动创建父目录；`create_new` 拒绝已存在链接，但父目录本身若为链接目录不拒绝（用户显式路径，不是模型工具）。
 - STORE-02 其余项（旧超限日志迁移工具、自动过期/清理/压缩归档、保存到替代路径并恢复、外改后重试恢复、部分保存尾行策略）仍未实现。

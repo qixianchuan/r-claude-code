@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## `/export` 流式写出 · 0.3.16
+
+基线 `1dcd447b`（`0.3.15`）。STORE-02 第四批：`session::export` 从整串内存拼接改为 `BufWriter<&mut File>` 逐段 `write!`（头部 + 每对 Question/Answer），`flush`/`drop`/`sync_all`；失败仍删除新建文件并返回 `Export failed`。Markdown 字节、`create_new` 防覆盖/链接、路径校验与 `--no-save` 行为不变。
+
+| 专题 | 结论 |
+|---|---|
+|[59 `/export` 流式写出复核](59-export-streaming.md)|Rust 119（108 单测 + 11 离线集成）+ Python 215（session 46）= 334 测试通过，LLVM 行覆盖 92.59%（8254/8915）；既有 Rust 导出单测与 Python 导出回环（含空格路径、两对问答、重复路径原文件不变、空路径/缺失父目录、`--no-save`）全部通过，证明输出字节与错误语义一致；无新依赖、无格式变更；不可回导 Markdown、错误细分与性能基准列为非阻塞观察|
+
 ## 工具审批/执行结果审计 · 0.3.15
 
 基线 `35c747ea`（`0.3.14`）。PERM-03 第二批：`--rules-audit` 预检记录增加 `phase:"precheck"`；`Registry::finish` 为每次工具调用追加 `phase:"result"` 记录（`time_ms/tool/截断 target/status`），status 按 Outcome 映射 `ok/denied/declined/failed/cancelled/invalid_stop/budget_exhausted`；结果写入失败仅 stderr 告警 `Permission audit result failed`，不改变工具结果；不记参数/正文。

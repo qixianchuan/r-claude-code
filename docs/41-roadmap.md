@@ -1,6 +1,6 @@
 # 41 · 路线图：L8–L12 与版本策略
 
-日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11` 与第三批 `0.3.13`；MCP-02 第一批 `0.3.12`；PERM-03 第一批 `0.3.14` 与第二批 `0.3.15`）· 版本：`0.3.15` · 平台：Windows x86_64 MSVC（实测）
+日期：2026-12-30 · 更新：2026-12-31（L8–L12 全部落地；CTX-01 续批 `0.3.8`；FS-01 第一批 `0.3.9`；STORE-02 第一批 `0.3.10`、第二批 `0.3.11`、第三批 `0.3.13` 与第四批 `0.3.16`；MCP-02 第一批 `0.3.12`；PERM-03 第一批 `0.3.14` 与第二批 `0.3.15`）· 版本：`0.3.16` · 平台：Windows x86_64 MSVC（实测）
 
 [21](21-harness-5-rounds.md) 的 L1–L7 在 `0.2.7` 全部落地后，项目进入缺口驱动：`0.2.8`–`0.2.18` 十一个版本全部来自 [OPEN-ITEMS](OPEN-ITEMS.md) 的边界，没有一条新的批次路线。本文补上这一层，并回答 [02 · 实施计划](02-plan.md) 最后一节留下的三个问题。执行纪律不变：进入实现前先写设计 / 改前 review，每批一个版本，未结边界转 OPEN-ITEMS。
 
@@ -10,7 +10,7 @@
 
 **下一批做什么。** L8–L12，见下表。排序依据是 [40](40-rust-advantage.md) 的判断：rcc 的 Agent Loop 已符合"把复杂度交给模型和上下文"的核心下注（错误是普通观察、模型决定停止），保守的只是循环外围的上下文准备；Rust 的性能优势留作第二优先。
 
-**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
+**Rust 版值得继续投入吗。** 值得。依据：启动开销低于 1 ms、峰值工作集 7.2 MB、单文件 10.19 MB，对 Java 版（native 57.4 MB / 热启 ≈ 10 ms；jar 需 JDK）是运行时有无的差距；搜索并行化已由 `0.3.5` 兑现（同 corpus 直调扫描 4.13–4.55×，见 [46](46-search-parallel.md)），L12 的 opt-in 模型摘要由 `0.3.6` 落地（见 [47](47-cascade-compaction.md)），`0.3.7` 补齐已有摘要的增量合并（见 [48](48-model-summary-merge.md)），`0.3.8` 补上显式刷新与 `/context` 摘要覆盖可见性（见 [49](49-model-summary-refresh.md)），`0.3.9` 落地 FS-01 第一批检查点原子发布（见 [50](50-state-checkpoint-durability.md)），`0.3.10` 落地 STORE-02 第一批 `/export PATH`（见 [51](51-session-export.md)），`0.3.11` 落地 STORE-02 第二批 `/sessions prune KEEP`（见 [52](52-session-prune.md)），`0.3.12` 落地 MCP-02 第一批 stdio stderr 有界采集（见 [53](53-mcp-stderr.md)），`0.3.13` 落地非交互 `rcc sessions prune KEEP`（见 [54](54-sessions-prune-cli.md)），`0.3.14` 落地用户规则禁用开关 `RCC_NO_USER_RULES`（见 [55](55-user-rules-disable.md)），`0.3.15` 落地工具审批/执行结果审计（见 [56](56-permission-result-audit.md)），`0.3.16` 落地 `/export` 流式写出（见 [57](57-export-streaming.md)）；真实模型 8/8 通过证明协议栈在真实供应商上可用。投入顺序：上下文准备（L8–L10、L12，均已落地）> 性能兑现（L11，已落地）> 扩展面（沙箱、MCP HTTP）；下一步按版本策略等 REL-01 全部关闭或 Shell 沙箱落地。L8–L12 批次表至此全部完成。
 
 ## 二、L8–L12 批次表
 
@@ -40,6 +40,8 @@ STORE-02 第三批 `0.3.13`：新增非交互 `rcc sessions prune KEEP`（0..=10
 PERM-03 第一批 `0.3.14`：新增 `RCC_NO_USER_RULES` 用户规则禁用开关，`1` 跳过 `~/.rcc/rules.json` 且不访问/校验，`0`/缺省保持原行为，其它值联网前退出码 2；见 [55 · 用户规则禁用开关](55-user-rules-disable.md) 与 [57 · 复核](review/57-user-rules-disable.md)。PERM-03 仍保留审计事件/来源/审批执行结果、匹配粒度与交互记忆等扩展面。
 
 PERM-03 第二批 `0.3.15`：工具审批/执行结果审计，预检记录加 `phase:"precheck"`，`Registry::finish` 追加 `phase:"result"`（`tool/截断 target/status`，status 按 Outcome 映射 `ok/denied/declined/failed/cancelled/invalid_stop/budget_exhausted`），结果写失败仅告警；见 [56 · 结果审计](56-permission-result-audit.md) 与 [58 · 复核](review/58-permission-result-audit.md)。
+
+STORE-02 第四批 `0.3.16`：`/export` 改用 `BufWriter` 分段流式写出 Markdown（头部 + 逐对 Question/Answer），输出字节、`create_new` 防覆盖/链接、错误清理与 `--no-save` 行为不变；见 [57 · 导出流式写出](57-export-streaming.md) 与 [59 · 复核](review/59-export-streaming.md)。
 
 REL-01 进展（2026-12-31）：Moonshot 模型列表可用（`kimi-k2.6` 等），但账户余额为 0，`accept_real.py` 的 `R1` 通过、`R2` 返回 `HTTP 429: rate limit or quota reached`；Anthropic 真实验收仍被外部余额阻塞，Linux/macOS 与 Gitee CI 结果仍未核对。0.4.0 触发条件未变。
 
