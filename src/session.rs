@@ -371,6 +371,31 @@ pub fn list() -> Result<Vec<Summary>> {
     Ok(entries)
 }
 
+pub fn prune(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)> {
+    let entries = list()?;
+    let total = entries.len();
+    let mut removed = 0;
+    let mut skipped = 0;
+    for (index, entry) in entries.iter().enumerate() {
+        if index < keep || Some(entry.1.as_str()) == current {
+            continue;
+        }
+        match Log::lock(&entry.1) {
+            Ok(_writer) => {
+                let path = dir_path(&entry.1)?;
+                match fs::remove_file(path) {
+                    Ok(()) => removed += 1,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(_) => return Err(IO),
+                }
+            }
+            Err("Session busy") => skipped += 1,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((removed, total - removed, skipped))
+}
+
 pub fn export(path: &str, id: &str, pairs: &[Pair]) -> Result<()> {
     if path.is_empty() || path.chars().any(char::is_control) {
         return Err("Invalid export path");

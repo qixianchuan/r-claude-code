@@ -6,6 +6,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 import network as mock
@@ -92,6 +93,56 @@ class Session(unittest.TestCase):
         self.assertIn('Pairs: 1',content)
         self.assertIn('## Question 1\n\nfirst',content)
         self.assertFalse(self.folder.exists())
+
+    def test_sessions_prune_keeps_newest_and_protects_current(self):
+        _out,err = self.cli(text='/sessions prune\n/sessions prune x\n/sessions prune 100001\n')
+        self.assertIn('Usage: /sessions prune KEEP (0..=100000)',err)
+        for name in ('older-one','older-two','newest'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),3)
+        out,_err = self.cli(text='/sessions prune 1\n')
+        self.assertIn('Removed 2 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+        out,_err = self.cli(text='/sessions\n')
+        self.assertIn('\t1\tnewest',out)
+        self.assertNotIn('older-one',out)
+        out,_err = self.cli(text='current-one\n/sessions prune 0\n/sessions\n')
+        self.assertIn('Removed 1 sessions (kept 1, skipped 0 busy)',out)
+        self.assertIn('\t1\tcurrent-one',out)
+        self.assertNotIn('newest',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
+    def test_sessions_prune_skips_busy_session(self):
+        for name in ('old-busy','new-kept'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        logs = sorted(self.folder.glob('*.jsonl'),key=lambda p:p.stat().st_mtime)
+        oldest = logs[0]
+        lock = self.folder / (oldest.stem + '.lock')
+        lock.write_bytes(b'0')
+        handle = lock.open('r+b')
+        if os.name == 'nt':
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:
+            out,_err = self.cli(text='/sessions prune 1\n')
+            self.assertIn('Removed 0 sessions (kept 2, skipped 1 busy)',out)
+            self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
+        finally:
+            if os.name == 'nt':
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                fcntl.flock(handle,fcntl.LOCK_UN)
+            handle.close()
+        out,_err = self.cli(text='/sessions prune 1\n')
+        self.assertIn('Removed 1 sessions (kept 1, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
 
     def test_save_failure_continues_in_memory(self):
         (self.home / '.rcc').mkdir()
