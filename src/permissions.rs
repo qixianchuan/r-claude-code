@@ -408,18 +408,87 @@ fn decision_name(decision: Decision) -> &'static str {
     }
 }
 
+fn audit_sibling(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn audit_max_bytes() -> Result<u64, &'static str> {
+    const SETTING: &str = "RCC_AUDIT_ROTATE_BYTES must be 0 or 1024..=1073741824";
+    match std::env::var("RCC_AUDIT_ROTATE_BYTES") {
+        Ok(value) => match value.parse::<u64>() {
+            Ok(bytes) if bytes == 0 || (1024..=1_073_741_824).contains(&bytes) => Ok(bytes),
+            _ => Err(SETTING),
+        },
+        Err(std::env::VarError::NotPresent) => Ok(0),
+        Err(_) => Err(SETTING),
+    }
+}
+
 /// Reject unsafe audit targets and verify the file is writable before any model request.
 pub fn check_audit_path(path: &Path) -> Result<(), &'static str> {
+    audit_max_bytes()?;
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && (files::linked(&meta) || !meta.is_file())
     {
         return Err("Invalid rules audit file");
+    }
+    let lock = audit_sibling(path, ".lock");
+    if let Ok(meta) = std::fs::symlink_metadata(&lock)
+        && (files::linked(&meta) || !meta.is_file())
+    {
+        return Err("Invalid rules audit lock file");
     }
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .map_err(|_| "Cannot open rules audit file")?;
+    Ok(())
+}
+
+fn append_audit_line(
+    path: &Path,
+    line: &[u8],
+    write_error: &'static str,
+) -> Result<(), &'static str> {
+    let max_bytes = audit_max_bytes()?;
+    let lock_path = audit_sibling(path, ".lock");
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .map_err(|_| "opening audit lock failed")?;
+    lock.lock().map_err(|_| "locking audit file failed")?;
+    if max_bytes > 0
+        && let Ok(meta) = std::fs::metadata(path)
+        && meta.len() > 0
+        && meta.len().saturating_add(line.len() as u64) > max_bytes
+    {
+        let backup = audit_sibling(path, ".1");
+        match std::fs::symlink_metadata(&backup) {
+            Ok(meta) => {
+                if files::linked(&meta) || !meta.is_file() {
+                    return Err("Invalid rules audit backup file");
+                }
+                std::fs::remove_file(&backup).map_err(|_| "rotating audit file failed")?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("rotating audit file failed"),
+        }
+        std::fs::rename(path, &backup).map_err(|_| "rotating audit file failed")?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|_| "opening audit file failed")?;
+    file.write_all(line).map_err(|_| write_error)?;
+    drop(file);
+    drop(lock);
     Ok(())
 }
 
@@ -457,13 +526,7 @@ pub(crate) fn append_audit(
     });
     let mut line = record.to_string();
     line.push('\n');
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .map_err(|_| "opening audit file failed")?;
-    file.write_all(line.as_bytes())
-        .map_err(|_| "writing audit record failed")?;
-    Ok(())
+    append_audit_line(path, line.as_bytes(), "writing audit record failed")
 }
 
 pub(crate) fn append_result_audit(
@@ -484,13 +547,7 @@ pub(crate) fn append_result_audit(
     });
     let mut line = record.to_string();
     line.push('\n');
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .map_err(|_| "opening audit file failed")?;
-    file.write_all(line.as_bytes())
-        .map_err(|_| "writing audit result failed")?;
-    Ok(())
+    append_audit_line(path, line.as_bytes(), "writing audit result failed")
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -255,6 +255,40 @@ class Rules(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertFalse(self.server.requests)
 
+    def test_rules_audit_rotation_and_lock_sidecar(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        audit = self.dir / 'audit.jsonl'
+        old = 'old-line\n' * 120
+        audit.write_text(old, encoding='utf-8')
+        self.env['RCC_AUDIT_ROTATE_BYTES'] = '1024'
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        backup = self.dir / 'audit.jsonl.1'
+        self.assertTrue(backup.exists())
+        self.assertEqual(backup.read_text(encoding='utf-8'), old)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        self.assertEqual(records[0]['target'], 'ok.txt')
+        self.assertTrue((self.dir / 'audit.jsonl.lock').exists())
+        self.server.requests.clear()
+        self.env['RCC_AUDIT_ROTATE_BYTES'] = '10'
+        fresh = self.dir / 'fresh.jsonl'
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(fresh),
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'RCC_AUDIT_ROTATE_BYTES', proc.stderr)
+        self.assertFalse(self.server.requests)
+        self.assertFalse(fresh.exists())
+
     def test_project_rules_merge_with_cli_rules(self):
         (self.root / '.rcc').mkdir()
         (self.root / '.rcc' / 'rules.json').write_text(json.dumps({'rules': [
