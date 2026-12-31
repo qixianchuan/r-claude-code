@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)、[55](55-user-rules-disable.md)、[56](56-permission-result-audit.md)、[57](57-export-streaming.md)、[58](58-rule-source-audit.md)、[59](59-sessions-prune-dry-run.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)、[55](55-user-rules-disable.md)、[56](56-permission-result-audit.md)、[57](57-export-streaming.md)、[58](58-rule-source-audit.md)、[59](59-sessions-prune-dry-run.md)、[60](60-interactive-prune-dry-run.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -74,6 +74,7 @@
 - [57-export-streaming.md](57-export-streaming.md) — STORE-02 第四批：`/export` 改用 `BufWriter` 分段流式写出 Markdown，输出字节/`create_new` 防覆盖/错误清理不变
 - [58-rule-source-audit.md](58-rule-source-audit.md) — PERM-03 第三批：`RuleSource` 来源标签、`explain_call` 命中规则、预检审计 `rule_source`/`rule_match` 与优先级边界
 - [59-sessions-prune-dry-run.md](59-sessions-prune-dry-run.md) — STORE-02 第五批：`rcc sessions prune KEEP --dry-run` 计数预览、同口径忙碌跳过、不删文件与边界
+- [60-interactive-prune-dry-run.md](60-interactive-prune-dry-run.md) — STORE-02 第六批：交互 `/sessions prune KEEP --dry-run` 计数预览、复用 `prune_dry_run` 与当前会话保护、Usage 兼容前缀
 
 ## 4. 审查与复核（review/）
 
@@ -121,10 +122,11 @@
 | 导出流式写出 `0.3.16` | `BufWriter` 分段写 Markdown、输出字节/错误清理/拒绝覆盖不变、既有导出测试回归的改前 / 改后复核 | [59-export-streaming.md](review/59-export-streaming.md) |
 | 规则命中来源审计 `0.3.17` | `RuleSource` 来源标签、`explain_call` 返回命中规则、预检审计新增 `rule_source`/`rule_match`、决策行为与结果审计不变的改前 / 改后复核 | [60-rule-source-audit.md](review/60-rule-source-audit.md) |
 | 清理 dry-run `0.3.18` | `prune_dry_run` 与真实清理共用 `prune_mode`、忙碌跳过同口径、只报告计数不删文件、CLI 参数校验与既有 prune 行为回归的改前 / 改后复核 | [61-sessions-prune-dry-run.md](review/61-sessions-prune-dry-run.md) |
+| 交互清理 dry-run `0.3.19` | 复用 `prune_dry_run` 与当前会话保护、Usage 保留旧前缀、dry-run 不删文件与默认真实删除回归的改前 / 改后复核 | [62-interactive-prune-dry-run.md](review/62-interactive-prune-dry-run.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.18` / 335 测试 / LLVM 行覆盖 92.57%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.19` / 336 测试 / LLVM 行覆盖 92.58%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

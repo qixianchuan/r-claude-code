@@ -1,6 +1,6 @@
 # 52 · 会话清理 `/sessions prune`（STORE-02 第二批）
 
-> 后续变更（`0.3.13`）：CLI `rcc sessions prune KEEP`；`0.3.18`：`rcc sessions prune KEEP --dry-run` 计数预览。交互 `/sessions prune` 行为不变，见 [54](54-sessions-prune-cli.md)、[59](59-sessions-prune-dry-run.md)。
+> 后续变更（`0.3.13`）：CLI `rcc sessions prune KEEP`；`0.3.18`：`rcc sessions prune KEEP --dry-run` 计数预览；`0.3.19`：交互 `/sessions prune KEEP --dry-run` 计数预览（默认仍直接删除）。见 [54](54-sessions-prune-cli.md)、[59](59-sessions-prune-dry-run.md)、[60](60-interactive-prune-dry-run.md)。
 
 日期：2026-12-31 · 版本：`0.3.11` · 平台：Windows x86_64 MSVC（实测）
 

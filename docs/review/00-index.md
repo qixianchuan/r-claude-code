@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 交互清理 dry-run · 0.3.19
+
+基线 `a5775914`（`0.3.18`）。STORE-02 第六批：交互 `/sessions prune KEEP --dry-run` 预览。复用 `session::prune_dry_run(k, protect)` 与当前会话保护，输出 `Would remove N sessions (kept K, skipped S busy)`，不删除 `.jsonl`；Usage 为 `Usage: /sessions prune KEEP (0..=100000) [--dry-run]`（保留旧前缀）；默认真实删除不变。
+
+| 专题 | 结论 |
+|---|---|
+|[62 交互 `/sessions prune --dry-run` 复核](62-interactive-prune-dry-run.md)|Rust 119（108 单测 + 11 离线集成）+ Python 217（session 48）= 336 测试通过（Debug/Release），LLVM 行覆盖 92.58%（8309/8975）；新增交互 dry-run 测试覆盖 3 会话预览不删文件、非法 `--dry-run` 位置走 Usage、当前会话保护下 `prune 0 --dry-run` 计 3 留 1、真实清理删 3 剩 1；无新依赖；预览快照与 `try_lock` 触碰锁文件列为边界|
+
 ## 清理 dry-run · 0.3.18
 
 基线 `d4351059`（`0.3.17`）。STORE-02 第五批：`rcc sessions prune KEEP --dry-run` 预览旧会话清理。`session::prune_dry_run` 与 `prune` 共用 `prune_mode(keep, current, dry_run)`，同样 `try_lock` 跳过忙碌会话，只输出 `Would remove N sessions (kept K, skipped S busy)`，不删除 `.jsonl`；交互 `/sessions prune` 与默认真实删除不变。

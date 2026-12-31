@@ -14,7 +14,7 @@ rcc sessions prune 5
 ```
 
 - 仅支持 `rcc sessions prune KEEP --dry-run`；`--dry-run` 放在 `KEEP` 前、缺少参数或非法值返回 `USAGE`（退出码 2）。
-- 交互 `/sessions prune KEEP` 行为不变（仍直接删除），不提供 dry-run 参数。
+- 交互 `/sessions prune KEEP` 默认行为不变（仍直接删除）；`0.3.19` 起交互侧也支持 `/sessions prune KEEP --dry-run`，见 [60](60-interactive-prune-dry-run.md)。
 - 输出计数口径与真实 `prune` 相同：`removed` 为将删除数（dry-run）或已删除数；`kept = 总数 - removed` 为清理后会剩余的数量（含 `KEEP` 保留项与忙碌跳过项）；`skipped` 为锁定跳过的忙碌会话数。
 - 只输出计数，不列会话 ID/标题；不修改 `.jsonl`，不创建会话目录。
 
