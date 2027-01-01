@@ -312,6 +312,68 @@ impl Rules {
         )?;
         Self::parse_source(&text, RuleSource::User)
     }
+    /// Implicitly discover deny-only ROOT/.rcc/rules.json when a root is set;
+    /// allow and ask rules require the explicit --trust-rules contract.
+    pub fn load_project_auto(root: Option<&Path>) -> Result<Self, &'static str> {
+        let disabled = match std::env::var("RCC_NO_PROJECT_RULES") {
+            Ok(value) => match value.as_str() {
+                "0" => false,
+                "1" => true,
+                _ => return Err("RCC_NO_PROJECT_RULES must be 0 or 1"),
+            },
+            Err(std::env::VarError::NotPresent) => false,
+            Err(_) => return Err("RCC_NO_PROJECT_RULES must be 0 or 1"),
+        };
+        if disabled {
+            return Ok(Self::default());
+        }
+        match root {
+            Some(root) => Self::load_project_auto_from(root),
+            None => Ok(Self::default()),
+        }
+    }
+
+    fn load_project_auto_from(root: &Path) -> Result<Self, &'static str> {
+        let state = root.join(".rcc");
+        let meta = match std::fs::symlink_metadata(&state) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(_) => return Err("Cannot read .rcc directory for rules"),
+        };
+        if files::linked(&meta) || !meta.is_dir() {
+            return Err("Invalid .rcc directory for rules");
+        }
+        let path = state.join("rules.json");
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(_) => return Err("Cannot read .rcc/rules.json"),
+        };
+        if files::linked(&meta) || !meta.is_file() {
+            return Err("Invalid .rcc/rules.json");
+        }
+        if meta.len() > MAX_RULES_BYTES as u64 {
+            return Err(".rcc/rules.json exceeds 16 KiB");
+        }
+        let text = read_limited(
+            &path,
+            ".rcc/rules.json exceeds 16 KiB",
+            "Cannot read .rcc/rules.json",
+        )?;
+        let rules = Self::parse_source(&text, RuleSource::Project)?;
+        if rules
+            .target_rules
+            .iter()
+            .any(|entry| entry.decision != Decision::Deny)
+        {
+            return Err("Implicit .rcc/rules.json only supports deny rules");
+        }
+        Ok(rules)
+    }
 
     #[cfg(test)]
     fn parse(text: &str) -> Result<Self, &'static str> {
@@ -807,6 +869,11 @@ pub fn registry(
     if let Some(path) = rules_path {
         let cli = Rules::load(path)?;
         rule_file.target_rules.extend(cli.target_rules);
+    }
+    if rules_dir.is_none() {
+        rule_file
+            .target_rules
+            .extend(Rules::load_project_auto(root)?.target_rules);
     }
     if let Some(dir) = rules_dir {
         let project = Rules::load_project(Path::new(dir))?;
@@ -1819,5 +1886,139 @@ mod tests {
         dup.push("--rules".into());
         dup.push(rules_file.to_str().unwrap().into());
         assert!(registry(&dup, &|| false).is_err());
+    }
+
+    #[test]
+    fn project_rules_auto_discovery_is_deny_only() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        assert_eq!(
+            Rules::load_project_auto_from(dir)
+                .unwrap()
+                .target_rules
+                .len(),
+            0
+        );
+        std::fs::create_dir(dir.join(".rcc")).unwrap();
+        assert_eq!(
+            Rules::load_project_auto_from(dir)
+                .unwrap()
+                .target_rules
+                .len(),
+            0
+        );
+        std::fs::write(
+            dir.join(".rcc").join("rules.json"),
+            r#"{"rules":[
+                {"tool":"Read","match":"secret.txt","decision":"deny"},
+                {"tool":"Shell","match":"rm *","decision":"deny"}
+            ]}"#,
+        )
+        .unwrap();
+        let rules = Rules::load_project_auto_from(dir).unwrap();
+        assert_eq!(rules.target_rules.len(), 2);
+        assert!(
+            rules.target_rules.iter().all(
+                |entry| entry.decision == Decision::Deny && entry.source == RuleSource::Project
+            )
+        );
+        for decision in ["allow", "ask"] {
+            std::fs::write(
+                dir.join(".rcc").join("rules.json"),
+                format!(
+                    r#"{{"rules":[{{"tool":"Shell","match":"echo *","decision":"{decision}"}}]}}"#
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                Rules::load_project_auto_from(dir).unwrap_err(),
+                "Implicit .rcc/rules.json only supports deny rules"
+            );
+        }
+        std::fs::write(dir.join(".rcc").join("rules.json"), "{").unwrap();
+        assert_eq!(
+            Rules::load_project_auto_from(dir).unwrap_err(),
+            "Invalid rules file"
+        );
+        std::fs::write(
+            dir.join(".rcc").join("rules.json"),
+            " ".repeat(MAX_RULES_BYTES + 1),
+        )
+        .unwrap();
+        assert_eq!(
+            Rules::load_project_auto_from(dir).unwrap_err(),
+            ".rcc/rules.json exceeds 16 KiB"
+        );
+        std::fs::remove_dir_all(dir.join(".rcc")).unwrap();
+        std::fs::write(dir.join(".rcc"), "not a dir").unwrap();
+        assert_eq!(
+            Rules::load_project_auto_from(dir).unwrap_err(),
+            "Invalid .rcc directory for rules"
+        );
+    }
+
+    #[test]
+    fn project_rules_auto_wires_into_registry() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("ok.txt"), "hello").unwrap();
+        std::fs::write(dir.join("secret.txt"), "hidden").unwrap();
+        std::fs::create_dir(dir.join(".rcc")).unwrap();
+        std::fs::write(
+            dir.join(".rcc").join("rules.json"),
+            r#"{"rules":[{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let reg = registry(&["--root".into(), root, "--share-project".into()], &|| {
+            false
+        })
+        .unwrap();
+        let read = |path: &str| call("r", ToolInput::Read(path.into()));
+        assert_eq!(reg.decision_call(&read("ok.txt")), Decision::Allow);
+        assert_eq!(reg.decision_call(&read("secret.txt")), Decision::Deny);
+        let child = reg.readonly_child();
+        assert_eq!(child.decision_call(&read("secret.txt")), Decision::Deny);
+    }
+
+    #[test]
+    fn project_rules_auto_yields_to_explicit_trust() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::create_dir(dir.join(".rcc")).unwrap();
+        std::fs::write(
+            dir.join(".rcc").join("rules.json"),
+            r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"allow"}]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        assert_eq!(
+            registry(
+                &["--root".into(), root.clone(), "--allow-shell".into()],
+                &|| false
+            )
+            .err(),
+            Some("Implicit .rcc/rules.json only supports deny rules")
+        );
+        let reg = registry(
+            &[
+                "--root".into(),
+                root.clone(),
+                "--allow-shell".into(),
+                "--trust-rules".into(),
+                root,
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let shell = call(
+            "s",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo hi".into(),
+                timeout_ms: None,
+            }),
+        );
+        // 显式信任后，项目 allow 在已授权能力内跳过确认（Ask → Allow）。
+        assert_eq!(reg.decision_call(&shell), Decision::Allow);
     }
 }
