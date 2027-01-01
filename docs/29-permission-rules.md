@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.8` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.2.9` 把 `Glob`/`Grep` 规则从“匹配 pattern 参数”改为“搜索时按实际候选文件路径过滤”，见 [30 · 权限规则按实际文件过滤搜索](30-permission-path-filter.md)；本文保留 `0.2.8` 当时的实现与边界快照，其余工具语义不变。
+> 后续变更：`0.2.9` 把 `Glob`/`Grep` 规则从“匹配 pattern 参数”改为“搜索时按实际候选文件路径过滤”，见 [30 · 权限规则按实际文件过滤搜索](30-permission-path-filter.md)；`0.3.47` 起 `Subagent` 规则支持 `ask`（命中时启动前预览 prompt 并六位确认，默认 `--allow-subagent` 仍不询问），`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；本文保留 `0.2.8` 当时的实现与边界快照，其余工具语义不变。
 
 对应[权限判定内核（L2）](23-permission-kernel.md)的后续：在原有 CLI flag → `Allow / Ask / Deny` 内核之上，新增**显式规则文件** `--rules FILE`，按工具参数做 glob 匹配，支持目标级 `deny` 与 `allow`，并保留“CLI 授权是硬下限、Deny 永远优先”的安全边界。
 

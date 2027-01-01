@@ -436,9 +436,12 @@ impl Rules {
                 _ => return Err("Invalid decision in rules file"),
             };
             if decision == Decision::Ask
-                && !matches!(kind, Kind::Edit | Kind::Write | Kind::Shell | Kind::Mcp)
+                && !matches!(
+                    kind,
+                    Kind::Edit | Kind::Write | Kind::Shell | Kind::Subagent | Kind::Mcp
+                )
             {
-                return Err("Ask is only supported for Edit, Write, Shell and Mcp rules");
+                return Err("Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules");
             }
             if raw.pattern.is_empty()
                 || raw.pattern.len() > MAX_RULE_PATTERN_BYTES
@@ -1691,12 +1694,12 @@ mod tests {
             (
                 "ask-read",
                 r#"{"rules":[{"tool":"Read","match":"*","decision":"ask"}]}"#,
-                "Ask is only supported for Edit, Write, Shell and Mcp rules",
+                "Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules",
             ),
             (
                 "ask-glob",
                 r#"{"rules":[{"tool":"Glob","match":"*","decision":"ask"}]}"#,
-                "Ask is only supported for Edit, Write, Shell and Mcp rules",
+                "Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules",
             ),
             (
                 "empty-pattern",
@@ -2051,6 +2054,42 @@ mod tests {
         dup.push("--rules".into());
         dup.push(rules_file.to_str().unwrap().into());
         assert!(registry(&dup, &|| false).is_err());
+    }
+
+    #[test]
+    fn subagent_ask_rules_match_prompts_without_changing_the_child() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let rules_file = dir.join("rules.json");
+        std::fs::write(
+            &rules_file,
+            r#"{"rules":[{"tool":"Subagent","match":"summarize *","decision":"ask"}]}"#,
+        )
+        .unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let reg = registry(
+            &[
+                "--root".into(),
+                root,
+                "--share-project".into(),
+                "--allow-subagent".into(),
+                "--rules".into(),
+                rules_file.to_str().unwrap().into(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let subagent = |prompt: &str| call("s", ToolInput::Subagent(prompt.into()));
+        assert_eq!(
+            reg.decision_call(&subagent("summarize a.txt")),
+            Decision::Ask
+        );
+        assert_eq!(reg.decision_call(&subagent("other task")), Decision::Allow);
+        assert_eq!(
+            reg.readonly_child()
+                .decision_call(&subagent("summarize a.txt")),
+            Decision::Deny
+        );
     }
 
     #[test]
