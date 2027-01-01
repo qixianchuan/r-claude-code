@@ -48,7 +48,7 @@ impl Output {
             None => text.push_str("exit_code: none\n"),
         }
         text.push_str("stdout:\n");
-        text.push_str(&decode(&self.stdout));
+        push_stream(&mut text, &self.stdout);
         if self.stdout_total > self.stdout.len() as u64 {
             text.push_str(&format!(
                 "\n[truncated: {}/{} bytes]",
@@ -57,7 +57,7 @@ impl Output {
             ));
         }
         text.push_str("\nstderr:\n");
-        text.push_str(&decode(&self.stderr));
+        push_stream(&mut text, &self.stderr);
         if self.stderr_total > self.stderr.len() as u64 {
             text.push_str(&format!(
                 "\n[truncated: {}/{} bytes]",
@@ -69,42 +69,132 @@ impl Output {
     }
 }
 
-/// Captured bytes as text. rcc and most modern tools print UTF-8, but Windows console
-/// programs (`cmd.exe`'s own messages, `python`, native tools) write in the console output
-/// code page — 936 on a Chinese system, 437 on an English one — so those bytes are not
-/// UTF-8 and `from_utf8_lossy` alone would turn them into replacement characters.
-fn decode(bytes: &[u8]) -> String {
-    #[cfg(windows)]
-    if std::str::from_utf8(bytes).is_err() {
-        return decode_first(bytes, &code_pages());
+/// One captured stream as text, and what rcc had to assume to read it.
+struct Decoded {
+    content: String,
+    /// The single-byte code page the content was decoded with. Such a code page maps every
+    /// byte, so decoding with it proves nothing: the reader is told that the text is a guess.
+    guess: Option<u32>,
+}
+
+/// Captured bytes as text. rcc and most modern tools print UTF-8. On Windows, `cmd.exe`,
+/// PowerShell and the native tools write in the console output code page instead (936 on a
+/// Chinese system, 437 on an English one) and `python` in the ANSI one, so a stream that is
+/// not UTF-8 is tried against the system code pages. Elsewhere there are only two paths,
+/// UTF-8 and lossy: the encoding of a Unix pipe is whatever each program chose, and rcc does
+/// not guess it.
+fn decode(bytes: &[u8]) -> Decoded {
+    let content = match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        // A character cut in half at the very end — the 32 KiB limit, or a process stopped
+        // while writing — is still UTF-8. It is no evidence of another encoding.
+        Err(error) if error.error_len().is_none() => String::from_utf8_lossy(bytes).into_owned(),
+        Err(_) => return decode_code_pages(bytes),
+    };
+    Decoded {
+        content,
+        guess: None,
     }
-    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[cfg(windows)]
+fn decode_code_pages(bytes: &[u8]) -> Decoded {
+    decode_first(bytes, &code_pages())
+}
+
+#[cfg(not(windows))]
+fn decode_code_pages(bytes: &[u8]) -> Decoded {
+    Decoded {
+        content: String::from_utf8_lossy(bytes).into_owned(),
+        guess: None,
+    }
+}
+
+/// One stream's text and, when rcc guessed its encoding, the line that says so.
+fn push_stream(text: &mut String, bytes: &[u8]) {
+    push_decoded(text, &decode(bytes));
+}
+
+fn push_decoded(text: &mut String, decoded: &Decoded) {
+    text.push_str(&decoded.content);
+    let Some(code_page) = decoded.guess else {
+        return;
+    };
+    if !decoded.content.is_empty() && !decoded.content.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&format!(
+        "[not UTF-8: decoded as Windows code page {code_page}; non-ASCII text may be wrong]\n"
+    ));
 }
 
 /// Decode with the first code page that maps every byte; lossy UTF-8 when none does.
 /// Kept code-page agnostic so the cascade can be tested without changing the console.
 #[cfg(windows)]
-fn decode_first(bytes: &[u8], code_pages: &[u32]) -> String {
+fn decode_first(bytes: &[u8], code_pages: &[u32]) -> Decoded {
     for &code_page in code_pages {
-        if let Some(text) = decode_with(bytes, code_page) {
-            return text;
+        if let Some(content) = decode_with(bytes, code_page) {
+            return Decoded {
+                content,
+                guess: guess_of(code_page),
+            };
         }
     }
-    String::from_utf8_lossy(bytes).into_owned()
+    // A stream that stops in the middle of a character keeps everything before it; the cut
+    // character becomes U+FFFD. Only the last byte is excused, so a wrong byte anywhere
+    // else still leaves the whole stream undecodable.
+    if bytes.len() > 1 {
+        for &code_page in code_pages {
+            if let Some(mut content) = decode_with(&bytes[..bytes.len() - 1], code_page) {
+                content.push('\u{fffd}');
+                return Decoded {
+                    content,
+                    guess: guess_of(code_page),
+                };
+            }
+        }
+    }
+    Decoded {
+        content: String::from_utf8_lossy(bytes).into_owned(),
+        guess: None,
+    }
 }
 
 #[cfg(windows)]
 fn code_pages() -> Vec<u32> {
-    // What cmd and console programs actually write with, then the OEM and ANSI ones as
-    // fallbacks: a UTF-8 console code page says nothing about a child that kept the
-    // system ANSI code page.
+    let (console, oem, ansi) = unsafe { (GetConsoleOutputCP(), GetOEMCP(), GetACP()) };
+    candidates(console, oem, ansi)
+}
+
+/// The code pages a stream that is not UTF-8 is tried against, most trusted first.
+#[cfg(windows)]
+fn candidates(console: u32, oem: u32, ansi: u32) -> Vec<u32> {
+    // `cmd.exe`, PowerShell and the native tools write in the console output code page they
+    // started with. Without a console (0) that is the OEM code page, the one a new console
+    // starts with.
+    let written = if console != 0 { console } else { oem };
     let mut pages = Vec::new();
-    for page in unsafe { [GetConsoleOutputCP(), GetOEMCP(), GetACP()] } {
-        if page != 0 && !pages.contains(&page) {
+    for page in [written, oem, ansi] {
+        if page != 0 && !pages.contains(&page) && (page == written || is_double_byte(page)) {
             pages.push(page);
         }
     }
     pages
+}
+
+/// Windows code pages whose strict decoding rejects some byte pairs: Japanese 932,
+/// Simplified Chinese 936, Korean 949 and Traditional Chinese 950. Unlike a single-byte
+/// code page, they can tell whether they are the right one.
+#[cfg(windows)]
+fn is_double_byte(code_page: u32) -> bool {
+    matches!(code_page, 932 | 936 | 949 | 950)
+}
+
+/// The code page to report as a guess: a single-byte one. UTF-8 (65001) and the double-byte
+/// code pages reject bytes that are not theirs.
+#[cfg(windows)]
+fn guess_of(code_page: u32) -> Option<u32> {
+    (code_page != 65001 && !is_double_byte(code_page)).then_some(code_page)
 }
 
 /// `None` when the code page cannot map the bytes (strict, no replacement characters).
@@ -538,8 +628,33 @@ mod tests {
 
     #[test]
     fn decode_keeps_utf8_output() {
-        assert_eq!(decode("中文 ok".as_bytes()), "中文 ok");
-        assert_eq!(decode(b""), "");
+        assert_eq!(decode("中文 ok".as_bytes()).content, "中文 ok");
+        assert_eq!(decode(b"").content, "");
+    }
+
+    #[test]
+    fn truncated_utf8_tail_stays_utf8() {
+        // The 32 KiB limit cuts this text inside a character. Whatever code pages this
+        // system has, the text stays Chinese and only the cut character is lost.
+        let whole = "中文输出\n".repeat(5000);
+        let cut = &whole.as_bytes()[..MAX_STREAM_BYTES];
+        let content = decode(cut).content;
+        assert_eq!(content, String::from_utf8_lossy(cut));
+        assert!(content.starts_with("中文输出\n中文输出\n"), "{content}");
+        assert!(content.ends_with("中文\u{fffd}"), "{content}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn single_byte_code_page_maps_every_byte() {
+        // What single-byte code pages make of GBK bytes for 拒绝访问, and of the byte python
+        // writes for é on a Western system: text that looks real and has no replacement
+        // character. Decoding with them succeeds always, so it proves nothing.
+        let gbk = [190u8, 220, 190, 248, 183, 195, 206, 202];
+        assert_eq!(decode_with(&gbk, 437).as_deref(), Some("╛▄╛°╖├╬╩"));
+        assert_eq!(decode_with(&gbk, 850).as_deref(), Some("¥▄¥°À├╬╩"));
+        assert_eq!(decode_with(&gbk, 1252).as_deref(), Some("¾Ü¾ø·ÃÎÊ"));
+        assert_eq!(decode_with(&[0xE9], 437).as_deref(), Some("Θ"));
     }
 
     #[cfg(windows)]
@@ -549,10 +664,81 @@ mod tests {
         let gbk = [190u8, 220, 190, 248, 183, 195, 206, 202];
         assert_eq!(decode_with(&gbk, 936).as_deref(), Some("拒绝访问"));
         assert_eq!(decode_with(&gbk, 65001), None);
-        assert_eq!(decode_first(&gbk, &[65001, 936]), "拒绝访问");
-        assert_eq!(decode_first(b"plain", &[65001]), "plain");
-        assert!(decode_first(&gbk, &[]).contains('\u{fffd}'));
+        assert_eq!(decode_first(&gbk, &[65001, 936]).content, "拒绝访问");
+        assert_eq!(decode_first(b"plain", &[65001]).content, "plain");
+        assert!(decode_first(&gbk, &[]).content.contains('\u{fffd}'));
         assert!(!code_pages().is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn code_pages_keep_what_cmd_writes_and_double_byte_fallbacks() {
+        // Japanese, Chinese, Korean and Traditional Chinese systems, with a system or a
+        // UTF-8 console code page: unchanged.
+        for page in [932u32, 936, 949, 950] {
+            assert_eq!(candidates(page, page, page), [page]);
+            assert_eq!(candidates(65001, page, page), [65001, page]);
+            assert_eq!(candidates(0, page, page), [page]);
+        }
+        // A single-byte console code page is what cmd.exe writes in, so it stays. The
+        // single-byte OEM and ANSI ones behind it cannot tell right from wrong.
+        assert_eq!(candidates(437, 437, 1252), [437]);
+        assert_eq!(candidates(65001, 437, 1252), [65001]);
+        assert_eq!(candidates(0, 437, 1252), [437]);
+        assert!(candidates(0, 0, 0).is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn guessed_code_page_is_reported() {
+        let gbk = [190u8, 220, 190, 248, 183, 195, 206, 202];
+        let guess = decode_first(&gbk, &[437]);
+        assert_eq!(
+            (guess.content.as_str(), guess.guess),
+            ("╛▄╛°╖├╬╩", Some(437))
+        );
+        assert_eq!(decode_first(&gbk, &[65001, 936]).guess, None);
+        assert_eq!(decode_first(&gbk, &[]).guess, None);
+        // The note follows the text on a line of its own; text that needed no guess has none.
+        let mut text = String::new();
+        push_decoded(&mut text, &guess);
+        assert_eq!(
+            text,
+            "╛▄╛°╖├╬╩\n[not UTF-8: decoded as Windows code page 437; non-ASCII text may be wrong]\n"
+        );
+        let mut text = String::new();
+        push_decoded(&mut text, &decode_first(b"caf\xe9\r\n", &[437]));
+        assert_eq!(
+            text,
+            "cafΘ\r\n[not UTF-8: decoded as Windows code page 437; non-ASCII text may be wrong]\n"
+        );
+        let mut text = String::new();
+        push_decoded(&mut text, &decode_first(&gbk, &[65001, 936]));
+        assert_eq!(text, "拒绝访问");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn cut_double_byte_tail_keeps_the_text() {
+        // GBK bytes of 拒绝访问 followed by the first half of the next character.
+        let gbk = [190u8, 220, 190, 248, 183, 195, 206, 202];
+        let mut cut = gbk.to_vec();
+        cut.push(0xBE);
+        let decoded = decode_first(&cut, &[936]);
+        assert_eq!(
+            (decoded.content.as_str(), decoded.guess),
+            ("拒绝访问\u{fffd}", None)
+        );
+        // A wrong byte anywhere else still leaves the whole stream undecodable.
+        let mut broken = Vec::new();
+        broken.extend_from_slice(&gbk[..1]);
+        broken.push(b' ');
+        broken.extend_from_slice(&gbk[1..]);
+        broken.push(0xBE);
+        let decoded = decode_first(&broken, &[936]);
+        assert!(decoded.content.contains('\u{fffd}'), "{}", decoded.content);
+        assert!(!decoded.content.contains('拒'));
+        assert_eq!(decoded.guess, None);
     }
 
     #[cfg(windows)]

@@ -166,16 +166,6 @@ class Session(unittest.TestCase):
         out,_err = self.cli('sessions','prune','1')
         self.assertIn('Removed 2 sessions (kept 1, skipped 0 busy)',out)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
-        self.assertEqual(len(list(self.folder.glob('*.lock'))),1)
-        # A sidecar left behind without a log (older rcc, or a crash between the two
-        # deletions) is reclaimed by the next prune; the kept session keeps its own.
-        orphan = self.folder / 's-0000000000000000.lock'
-        orphan.write_bytes(b'0')
-        kept = self.folder / (self.log().stem + '.lock')
-        out,_err = self.cli('sessions','prune','1')
-        self.assertIn('Removed 0 sessions (kept 1, skipped 0 busy)',out)
-        self.assertFalse(orphan.exists())
-        self.assertTrue(kept.exists())
         out,_err = self.cli('sessions')
         self.assertIn('\t1\tnew-c',out)
         self.assertNotIn('old-a',out)
@@ -183,6 +173,23 @@ class Session(unittest.TestCase):
             _out,err = self.cli(*args,code=2)
             self.assertIn('rcc sessions prune KEEP',err)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
+    def test_sessions_prune_cli_reclaims_lock_sidecars(self):
+        # A sidecar left behind without a log (older rcc, or a crash between the two
+        # deletions) is reclaimed by the next prune; the kept session keeps its own.
+        for name in ('old-a','old-b','new-c'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        self.cli('sessions','prune','1')
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+        self.assertEqual(len(list(self.folder.glob('*.lock'))),1,'pruned sessions take their sidecars along')
+        orphan = self.folder / 's-0000000000000000.lock'
+        orphan.write_bytes(b'0')
+        kept = self.folder / (self.log().stem + '.lock')
+        out,_err = self.cli('sessions','prune','1')
+        self.assertIn('Removed 0 sessions (kept 1, skipped 0 busy)',out)
+        self.assertFalse(orphan.exists(),'an orphan sidecar is reclaimed')
+        self.assertTrue(kept.exists(),'the kept session keeps its sidecar')
 
     def test_sessions_prune_cli_dry_run(self):
         for name in ('old-a','old-b','new-c'):

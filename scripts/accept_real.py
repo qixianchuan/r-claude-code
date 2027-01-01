@@ -18,6 +18,11 @@ import tempfile
 import time
 from pathlib import Path
 
+# A host without a console would give every process started below a window of its own.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import windowless
+windowless.restart_hidden_console()
+
 ROOT = Path(__file__).resolve().parents[1]
 BIN = ROOT/os.environ.get('CARGO_TARGET_DIR','target')/'release'/('rcc.exe' if os.name=='nt' else 'rcc')
 TIMEOUT = 120

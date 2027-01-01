@@ -92,6 +92,9 @@
 - [74-audit-failure-message.md](74-audit-failure-message.md) — PERM-03 第七批：结果审计记录失败原因（仅 `status=failed` 附 `message`、`audit_clamp` 截 256 字符、不记参数与正文）
 - [75-windows-console-window.md](75-windows-console-window.md) — TERM-01 第一批：Windows 控制台窗口归因（后台子进程缺 `CREATE_NO_WINDOW`）、五个进程创建点、`DETACHED_PROCESS` 宿主复现与修前修后窗口计数、两条契约测试
 - [76-release-signing.md](76-release-signing.md) — REL-02 发布签名：minisign（Ed25519）密钥位置与 ACL、`scripts/sign_release.py`、用户侧校验命令、轮换与吊销约定、gh / Gitee 上传的自动化边界
+- [77-code-page-fallback-policy.md](77-code-page-fallback-policy.md) — SH-01 第五批：代码页回退策略定稿（截断的 UTF-8 仍按 UTF-8、回退候选只留 `cmd.exe` 写出的代码页与双字节 OEM / ANSI、单字节代码页附说明行、末尾半个字符不丢整段）、实测事实与已知边界
+- [78-test-suite-console-window.md](78-test-suite-console-window.md) — TERM-01 第二批：测试套件不再开控制台窗口（5 个取消用例改用无窗口的私有控制台、会启动进程的 9 个脚本经共用模块 `scripts/windowless.py` 在无控制台宿主下重启、标准流显式传递）
+- [79-mcp-stdout-bound.md](79-mcp-stdout-bound.md) — MCP-02 第四批：stdio 响应读取上限（每个服务器进程 4 MiB、越界即协议错误、上限加在启动处覆盖三处调用点）
 
 ## 4. 审查与复核（review/）
 
@@ -157,10 +160,14 @@
 | 三轮集中审查 `0.3.31`–`0.3.33` | 完整验证（360 测试 / 92.58% 行覆盖）、按文件行号的 16 条问题与严重程度、后续四轮的具体做法 | [78-batch-review.md](review/78-batch-review.md) |
 | 文档质量评估 `0.3.30` 快照 | 只读评估中英文 README 与 `docs/`：加权评分（中文 B+ / 英文 C+）、C1–C14 与 E1–E18 问题清单、`docs/19-source-guide.md` 过期证据；P0/P1 结论已由 `0.3.34` 文档轮落地 | [79-doc-quality-review.md](review/79-doc-quality-review.md) |
 | 文档轮 2 `0.3.30` | README 中英文提升的改前发现（15 项）与改后复核：数字与陈述对齐 `0.3.30` 源码、导航 / 锚点 / 架构图修正、英文入口补环境变量与已知边界、macOS runner 取消的判读 | [74-readme-round.md](review/74-readme-round.md) |
+| 代码页回退策略定稿 `0.3.37` | UTF-8 只在末尾一个字符不完整时仍按 UTF-8；回退候选只保留 `cmd.exe` 写出的控制台代码页与双字节的 OEM / ANSI；单字节代码页解出的文本附说明行；末尾半个字符不丢整段 | [80-code-page-fallback-policy.md](review/80-code-page-fallback-policy.md) |
+| 测试套件不再开控制台窗口 `0.3.37` | 5 个取消用例改用无窗口的私有控制台并断言窗口数为 0；会启动进程的 9 个脚本经共用模块 `scripts/windowless.py` 在无控制台宿主下以无窗口方式重启；标准流显式传递 | [81-test-suite-console-window.md](review/81-test-suite-console-window.md) |
+| 测试可维护性 `0.3.37` | 侧车回收断言拆成独立用例（D3）；两个隔离单测改为带子进程输出的断言（D4）；审查记录 78 第四节的四轮至此全部落地 | [82-test-maintainability.md](review/82-test-maintainability.md) |
+| MCP stdio 响应读取上限 `0.3.38` | stdio 服务器一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝；上限加在 `spawn_stdio` 上覆盖三处调用点；修前 6 MiB 回复被整包接受 | [83-mcp-stdout-bound.md](review/83-mcp-stdout-bound.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.36` / 366 测试 / LLVM 行覆盖 92.69%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.38` / 376 测试 / LLVM 行覆盖 92.78%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

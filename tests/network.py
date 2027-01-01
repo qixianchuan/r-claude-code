@@ -91,6 +91,25 @@ class ConsoleWatch:
         return False
 
 
+def run_isolated(script, test_name, timeout):
+    """Run one test of `script` in a console of its own that has no window (Windows only).
+
+    Ctrl+C reaches every process attached to the console, so the cancel tests must not share
+    the developer's console. `CREATE_NEW_CONSOLE` gives them a private one, but Windows shows
+    it: one black window per cancel test, on every run. A child created with
+    CREATE_NO_WINDOW by a parent that has no console gets a private console and no window, so
+    the test is started through a launcher that has no console itself. Its standard streams are
+    passed on explicitly: a process given a new console takes the console's streams instead,
+    and the traceback of a failing test would be lost.
+    """
+    launch = ('import subprocess, sys; '
+              'sys.exit(subprocess.call(sys.argv[1:], stdin=sys.stdin, stdout=sys.stdout, '
+              '                        stderr=sys.stderr, creationflags=subprocess.CREATE_NO_WINDOW))')
+    return subprocess.run(
+        [sys.executable, '-c', launch, sys.executable, str(script), '--isolated', test_name],
+        capture_output=True, creationflags=DETACHED_PROCESS, timeout=timeout)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -532,10 +551,12 @@ class Contracts(unittest.TestCase):
         self.env.update(RCC_PROVIDER=provider, ANTHROPIC_API_KEY=KEY,ANTHROPIC_MODEL='mock',ANTHROPIC_BASE_URL=self.env['OPENAI_BASE_URL'])
         self.server.responses = [(200, None)]
         if WIN and '--isolated' not in sys.argv:
-            # Never deliver a console signal to the developer's terminal.
-            child = subprocess.run([sys.executable, __file__, '--isolated',self._testMethodName], capture_output=True,
-                                    creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=35 if scan else 12)
-            self.assertEqual(child.returncode, 0, child.stderr.decode(errors='replace'))
+            # Never deliver a console signal to the developer's terminal, and never show a
+            # window while getting a console of the test's own.
+            with ConsoleWatch() as watch:
+                child = run_isolated(Path(__file__), self._testMethodName, 35 if scan else 12)
+            self.assertEqual((watch.appeared, child.returncode), ([], 0),
+                             child.stderr.decode(errors='replace'))
             return
         if WIN:
             # Clear an inherited ignore-Ctrl+C flag before spawning the test process.

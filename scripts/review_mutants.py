@@ -6,6 +6,11 @@ import subprocess
 import sys
 import tempfile
 
+# A host without a console would give every process started below a window of its own.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import windowless
+windowless.restart_hidden_console()
+
 root = Path(__file__).resolve().parents[1]
 pattern = (r'context.rs:(162:73|204:13: replace > with >=)|session.rs:(241:43|248:12)|'
            r'stream.rs:(70:27: replace > with >=|149:22)|edit.rs:(162:12|167:91: replace > with >=)')

@@ -8,6 +8,12 @@ import statistics
 import subprocess
 import tempfile
 import time
+import sys
+
+# A host without a console would give every process started below a window of its own.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import windowless
+windowless.restart_hidden_console()
 
 BIN = Path(__file__).resolve().parents[1]/os.environ.get('CARGO_TARGET_DIR','target')/'release/rcc.exe'
 
