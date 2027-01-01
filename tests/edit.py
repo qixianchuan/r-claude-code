@@ -280,6 +280,31 @@ class Edit(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(),self.original)
         self.assertEqual(list(self.root.iterdir()),[self.file])
 
+    def test_guarded_store_dir_fails_closed(self):
+        store=self.home/'.rcc/checkpoints'
+        store.mkdir(parents=True)
+        if mock.WIN:
+            import ctypes
+            from ctypes import wintypes
+            create=ctypes.windll.kernel32.CreateFileW
+            create.restype=wintypes.HANDLE
+            handle=create(str(store),0x40000000,0,None,3,0x02000000,None)
+            self.assertNotEqual(handle,ctypes.c_void_p(-1).value)
+            release=lambda:ctypes.windll.kernel32.CloseHandle(wintypes.HANDLE(handle))
+        else:
+            os.chmod(store,0o300)
+            release=lambda:os.chmod(store,0o700)
+        try:
+            log,_=self.invoke(self.edit+['--apply'],2,approve=True)
+            self.assertIn('Checkpoint unavailable',log)
+            self.assertEqual(self.file.read_bytes(),self.original)
+        finally:
+            release()
+        self.assertEqual([p.name for p in store.iterdir() if p.name.startswith('rcc-')],[])
+        checkpoint=self.apply(self.edit)
+        self.assertEqual(sorted(p.name for p in store.iterdir()),[checkpoint])
+        self.assertEqual(self.file.read_bytes(),self.original.replace(b'one',b'two'))
+
     @unittest.skipUnless(mock.WIN, 'Windows sharing modes')
     def test_replace_failure_discards_uncommitted_checkpoint(self):
         import ctypes

@@ -333,11 +333,7 @@ impl Plan {
         };
         serde_json::to_writer(&mut file, &checkpoint).map_err(|_| STORAGE)?;
         file.as_file().sync_all().map_err(|_| STORAGE)?;
-        let path = dir.join(&id);
-        if file.persist_noclobber(&path).is_err() {
-            return Err(STORAGE);
-        }
-        sync_dir(&dir);
+        let path = publish(file, &dir, &id)?;
         Ok((id, path))
     }
     pub fn restore(target: &Target, id: &str) -> Result<Self> {
@@ -380,6 +376,20 @@ impl Plan {
 }
 
 const STAGE_PREFIX: &str = ".rcc-stage-";
+
+fn publish(file: NamedTempFile, dir: &Path, id: &str) -> Result<PathBuf> {
+    let path = dir.join(id);
+    if file.persist_noclobber(&path).is_err() {
+        return Err(STORAGE);
+    }
+    if !sync_dir(dir) {
+        // A checkpoint whose directory entry was not flushed may vanish on
+        // power loss; keep the store clean instead of returning a bogus id.
+        let _ = fs::remove_file(&path);
+        return Err(STORAGE);
+    }
+    Ok(path)
+}
 
 fn cleanup_staging(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -520,5 +530,69 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(sync_dir(dir.path()));
         assert!(!sync_dir(&dir.path().join("missing")));
+    }
+
+    #[test]
+    fn publish_rejects_existing_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = NamedTempFile::new_in(dir.path()).unwrap();
+        fs::write(file.path(), b"staged").unwrap();
+        let target = dir.path().join("rcc-occupied");
+        fs::write(&target, b"keep").unwrap();
+        assert!(publish(file, dir.path(), "rcc-occupied").is_err());
+        assert_eq!(fs::read(&target).unwrap(), *b"keep");
+    }
+
+    #[test]
+    fn publish_fails_closed_when_dir_unsyncable() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = NamedTempFile::new_in(dir.path()).unwrap();
+        fs::write(file.path(), b"staged").unwrap();
+        let Some(restore) = make_unsyncable(dir.path()) else {
+            return;
+        };
+        let result = publish(file, dir.path(), "rcc-late");
+        restore();
+        assert!(result.is_err());
+        assert!(!dir.path().join("rcc-late").exists());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(windows)]
+    fn make_unsyncable(dir: &Path) -> Option<Box<dyn FnOnce()>> {
+        let icacls = |dir: &Path, args: &[&str]| {
+            std::process::Command::new("icacls")
+                .arg(dir)
+                .args(args)
+                .output()
+        };
+        icacls(dir, &["/deny", "*S-1-1-0:(WA)"]).ok()?;
+        if sync_dir(dir) {
+            let _ = icacls(dir, &["/remove:d", "*S-1-1-0"]);
+            return None;
+        }
+        let dir = dir.to_path_buf();
+        Some(Box::new(move || {
+            let _ = icacls(&dir, &["/remove:d", "*S-1-1-0"]);
+        }))
+    }
+
+    #[cfg(unix)]
+    fn make_unsyncable(dir: &Path) -> Option<Box<dyn FnOnce()>> {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o300)).ok()?;
+        if sync_dir(dir) {
+            let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
+            return None;
+        }
+        let dir = dir.to_path_buf();
+        Some(Box::new(move || {
+            let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+        }))
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    fn make_unsyncable(_dir: &Path) -> Option<Box<dyn FnOnce()>> {
+        None
     }
 }
