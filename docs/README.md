@@ -91,6 +91,7 @@
 - [73-prune-lock-reclaim.md](73-prune-lock-reclaim.md) — STORE-02 第七批：会话清理回收 `.lock` 侧车（删除会话连带侧车、真实清理回收无主侧车、`try_lock` 跳过忙碌、`--dry-run` 不动文件）
 - [74-audit-failure-message.md](74-audit-failure-message.md) — PERM-03 第七批：结果审计记录失败原因（仅 `status=failed` 附 `message`、`audit_clamp` 截 256 字符、不记参数与正文）
 - [75-windows-console-window.md](75-windows-console-window.md) — TERM-01 第一批：Windows 控制台窗口归因（后台子进程缺 `CREATE_NO_WINDOW`）、五个进程创建点、`DETACHED_PROCESS` 宿主复现与修前修后窗口计数、两条契约测试
+- [76-release-signing.md](76-release-signing.md) — REL-02 发布签名：minisign（Ed25519）密钥位置与 ACL、`scripts/sign_release.py`、用户侧校验命令、轮换与吊销约定、gh / Gitee 上传的自动化边界
 
 ## 4. 审查与复核（review/）
 
