@@ -16,7 +16,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
-[简体中文](README.md) · [Quick Start](#-quick-start) · [Features](#-features) · [Numbers](#-numbers) · [Docs](#-documentation) · [License](#-license)
+[简体中文](README.md) · [Quick Start](#-quick-start) · [Features](#-features) · [Tools](#tools) · [Hooks](#hooks) · [MCP](#mcp) · [Numbers](#-numbers) · [Docs](#-documentation) · [License](#-license)
 
 </div>
 
@@ -25,7 +25,7 @@
 Prerequisites: **Rust stable** (2024 edition; `rustfmt` and `clippy` for checks) and **Python 3.12+** only if you want to run the regression/packaging scripts. The first build needs network access for the dependencies pinned in `Cargo.lock`.
 
 ```bash
-# 1. Build and run the offline demo (no API key required; expected output: 蓝色)
+# 1. Build and run the offline demo (no API key required; it prints the Chinese word for blue, 蓝色)
 cargo build --locked --release
 ./target/release/rcc demo                 # Windows: .\target\release\rcc.exe demo
 
@@ -63,7 +63,7 @@ export RCC_PROVIDER=openai                # or anthropic
 ./target/release/rcc sessions prune 5 --dry-run
 ./target/release/rcc --resume
 
-# Opt-in extras (each needs its explicit flag; file formats are in the Chinese docs)
+# Opt-in extras (each needs its explicit flag; hooks, MCP and tool arguments are described below)
 ./target/release/rcc skills                              # list built-in and user skills, offline
 ./target/release/rcc chat --trust-skills .               # add project skills from ./.rcc/skills
 ./target/release/rcc -p "Summarize a.txt" --root . --allow-read a.txt --allow-subagent
@@ -74,7 +74,60 @@ export RCC_PROVIDER=openai                # or anthropic
 ./target/release/rcc mcp call demo.echo 'hello'
 ```
 
-Inside a session, 17 slash commands are available: `/help` `/history` `/usage` `/sessions` `/resume` `/save` `/export` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill`.
+> Inside a session, 17 slash commands are available — see [Slash commands](#slash-commands) below for what each one does.
+
+### Keyboard shortcuts (inline editor)
+
+`rcc chat` enables the inline editor when stdin, stdout and stderr are all terminals (it also falls back when the terminal is too narrow, output is redirected or `TERM=dumb`); `--plain` uses line-by-line input and full answers.
+
+| Key | Action |
+|---|---|
+| ← →, Home, End, Backspace, Delete | Move or delete by grapheme; long lines scroll horizontally and wrapped lines show ↵ |
+| ↑ ↓ | Browse questions already answered in this session; going past the end restores the draft |
+| Tab | Complete `/` commands; lists the candidates when several match |
+| F2 | Toggle multi-line paste. **On Windows press F2 first**, wait for `paste>`, paste, press F2 again, check, then press Enter to submit |
+| Esc / Ctrl+C | Clear the draft while typing; in an enhanced terminal it also cancels a model wait, a read-only batch, a Shell run or the confirmation prompt. A commit that already started is not interrupted |
+| Ctrl+D | Exit when the input is empty |
+
+### Slash commands
+
+| Command | Behaviour |
+|---|---|
+| `/help`, `/exit` | Print help or leave; a trailing `\` continues the line, EOF exits |
+| `/history` | List the user turns of the successful Q&A pairs in this session |
+| `/usage` | Reported token total, requests with missing usage, and how many complete pairs fit in the history budget |
+| `/sessions`, `/resume [ID]` | List the sessions of this directory or switch to one; a successful switch clears file permissions |
+| `/sessions prune KEEP [--dry-run]` | Keep the newest `KEEP` sessions of this directory (0..=100000) and always the current one; busy sessions are skipped; `--dry-run` only prints `Would remove N sessions (kept K, skipped S busy)`. The same story is available as `rcc sessions prune KEEP [--dry-run]` |
+| `/clear` | Start from an empty conversation and drop file permissions **and `--root`** (so `RCC.md` is no longer injected); the log on disk is kept |
+| `/save` | Retry writing a session that fell back to memory because storage failed; a normal session or `--no-save` only prints a notice |
+| `/export PATH` | Stream every in-memory pair into a **new** Markdown file (`create_new`, so an existing target fails with `Export destination already exists`); parent directories are not created |
+| `/doctor` | Offline check of the local directory, environment variables and `RCC.md` state (`rcc_md=loaded source=... bytes=...` / `disabled` / `absent` / `invalid: ...`) |
+| `/context` | Offline view of the window, input limit, history budget, complete pairs and excerpts, the last request estimate, `context_percent` and the 60%/80% hint; adds `summary_pairs`/`summary_tokens`/`summary_used` while a model summary is active |
+| `/compact`, `/compact off` | Build the structured local summary early (no model call, log untouched) or return to the automatic policy |
+| `/compact model` | Opt-in model summary of the old prefix (one request without tools); calling it again merges incrementally, `/compact model refresh` regenerates it, and on failure the previous summary is kept |
+| `/model`, `/models` | Show the current model or the local defaults of both protocols; `/model protocol[:model-id]` switches |
+| `/mcp [status \| list \| schema openai\|anthropic \| call SERVER.TOOL TEXT]` | In-process MCP demo; never sent to the model and never written to the session |
+| `/skills [NAME]`, `/skill NAME [--ref NAME.md] [TASK]` | Offline list or preview, or send one skill body to the model |
+
+A successful `/model` switch opens a new session and clears file permissions and `--root`; with `--no-save` the old conversation is dropped from memory.
+
+### Local editing without a model call
+
+`rcc edit`, `rcc write` and `rcc restore` change files directly, going through the same preview → six-digit code → checkpoint path the model uses.
+
+```bash
+# Preview only (unified diff on stderr): nothing is written without --apply
+./target/release/rcc edit notes.txt --root . 'old heading' 'new heading'
+./target/release/rcc edit notes.txt --root . 'old heading' 'new heading' --apply
+./target/release/rcc write draft.txt --root . 'first version'
+
+# A successful write prints "Checkpoint: rcc-..." on stderr; restore it from the same root and path
+./target/release/rcc restore notes.txt --root . rcc-0123456789abcdef
+./target/release/rcc restore notes.txt --root . rcc-0123456789abcdef --apply
+```
+
+- `Edit` needs one exact match; `--all` replaces every non-overlapping match from left to right. `Write` only creates a new file and never overwrites. Paths use `/`, the parent directory must exist, and dot-prefixed segments, links, binary files and files over 64 KiB are rejected.
+- Restoring a checkpoint that created a file deletes that file; a restore never creates a checkpoint of its own. Command-line arguments may stay in your shell history, so avoid secrets.
 
 ### Build and verify from source
 
@@ -85,7 +138,7 @@ cargo build --locked --release   # output: target/release/rcc (rcc.exe on Window
 cargo test --locked              # 118 Rust unit tests (111 on Linux/macOS) + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.30`; `rcc demo` prints `蓝色`.
+`rcc --version` prints `rcc 0.3.30`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
@@ -125,6 +178,68 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 - `--rules-audit FILE` writes bounded precheck/result JSONL records; precheck write failures fail closed. Audit appends hold an exclusive `<FILE>.lock` sidecar and can rotate to `<FILE>.1` when `RCC_AUDIT_ROTATE_BYTES` is set.
 - Shell v0 defaults to **no OS sandbox** and runs with your user account; `--allow-shell --sandbox` enables Windows Job Object resource/process limits plus Low-integrity write isolation (writes outside the root are denied by the kernel; `TEMP`/`TMP` point into `<root>\.rcc-sandbox-tmp`; msys/Cygwin programs cannot run) or Linux Landlock write restriction to the root (`TMPDIR`/`TMP`/`TEMP` redirected into `<root>/.rcc-sandbox-tmp`; no network/read isolation, no macOS sandbox). Hooks and MCP servers also execute with your user privileges. Only enable them for trusted inputs. See [69 · Shell sandbox (Chinese)](docs/69-shell-sandbox.md), [70 · Low-integrity write isolation (Chinese)](docs/70-low-integrity-sandbox.md) and [71 · Linux sandbox temp directory (Chinese)](docs/71-linux-sandbox-tmpdir.md).
 
+<a name="tools"></a>
+## 🧩 Tools and their arguments
+
+The model only ever sees these 8 tools, and only the ones your flags expose.
+
+| Tool | What it does | Arguments |
+|---|---|---|
+| `Read` | Read one file from the authorized snapshot | `file_path` (required) |
+| `Glob` | Match relative paths (`/` separated; `*` stays inside one directory, `**` crosses directories) | `pattern` (required) |
+| `Grep` | Rust regex per line (1-based line numbers, 200-character snippets) | `pattern` (required) |
+| `Edit` | Exact replacement in a file that was `Read` first | `file_path`, `old_string`, `new_string`, `replace_all` (optional) |
+| `Write` | Create an authorized file; never overwrites | `file_path`, `content` |
+| `Shell` | Run one foreground command in `--root` (needs `--allow-shell`) | `command` (required, ≤4096 bytes, non-blank, no NUL), `timeout_ms` (optional, `100..60000`, default `10000`) |
+| `Subagent` | Read-only child agent in its own context (needs `--allow-subagent` plus `--share-project` or `--allow-read`) | `prompt` (required, ≤4096 bytes) |
+| `Skill` | Load one indexed skill body by name | `name` (required, ≤128 bytes; `source:name` disambiguates) |
+
+Constraints worth knowing before the first run:
+
+- Only read-only tools and `Skill` can be batched (up to 4 in parallel, results restored in input order). A batch containing `Edit`, `Write`, `Shell` or `Subagent` must be a single call, otherwise the whole batch is rejected.
+- `Edit` must be preceded by a `Read` of the target in its current state and needs a new `Read` after every applied change, otherwise it returns `Read the authorized file first`.
+- `Write` never overwrites an existing file. `Edit`/`Write`/`Shell`/`Subagent` proposed in the last (8th) request are answered with `BudgetExhausted`.
+- `Glob` returns at most 200 paths and `Grep` at most 100 lines (about 32 KB, marked `[truncated: shown/total]`); one `Skill` body is capped at 32 KiB.
+- `Shell` keeps at most 32 KiB per stream and formats results as `exit_code: N`, then `stdout:` and `stderr:`; a non-zero exit code is a result, not a tool failure. Under `--sandbox` the first line carries `sandbox: <name>`.
+
+<a name="hooks"></a>
+## 🪝 Hooks
+
+`--trust-hooks DIR` loads `DIR/.rcc/hooks.json` (strict UTF-8 JSON, ≤16 KiB; `.rcc` and the file must be real, non-linked). Without the flag no project hooks are read at all:
+
+```json
+{
+  "total_timeout_ms": 10000,
+  "PreToolUse": [{"matcher": "Shell", "command": "python check.py", "timeout_ms": 1500}],
+  "PostToolUse": [{"matcher": "*", "command": "python warn.py"}],
+  "Stop": [{"command": "python stop-check.py"}]
+}
+```
+
+- `PreToolUse` runs before a tool batch. A block, a non-zero exit, a timeout, a launch failure, truncated output or invalid JSON all fail closed and skip the **whole batch**; `allow` may return `updated_input` to rewrite the arguments of the same tool, and the rewritten call goes through permissions, audit and approval again.
+- `PostToolUse` runs after the batch and only prints `Hook warning: ...`; it never changes a tool result.
+- `Stop` runs after the final answer. A block keeps that answer and appends a meta message so the model continues inside the same 8-round budget.
+- Bounds: `matcher` may be omitted or `*`, or name one of `Read`/`Glob`/`Grep`/`Edit`/`Write`/`Shell`/`Subagent`/`Skill`/`Mcp` (`Stop` accepts only omitted/`*`); at most 16 hooks per event and 32 in total; `command` is non-empty and ≤4096 bytes; `timeout_ms` is `100..=30000` (default `5000`); the optional top-level `total_timeout_ms` is `100..=300000` and caps one hook chain; stdout and stderr keep 32 KiB each; the event JSON goes to the hook's stdin (fields ≤3800 characters, payload ≤16 KiB) while `RCC_HOOK_EVENT`/`RCC_HOOK_TOOL`/`RCC_HOOK_PAYLOAD` remain available with the payload clamped to 1024 characters.
+- Hooks run with your user account and **no sandbox**. `--trust-hooks` is not persisted, is revoked by `/clear`, a successful `/model` switch or `/resume`, and cannot be combined with `--resume`.
+
+<a name="mcp"></a>
+## 🔌 MCP servers
+
+`rcc mcp` ships an in-process `memory` demo and a `stdio` transport; `--config FILE` points at a JSON file (≤16 KiB, 1–8 servers):
+
+```json
+{"servers":[{"name":"demo","mode":"discover","transport":"stdio","command":"python","args":["server.py"]}],"timeout_ms":2000}
+```
+
+```bash
+./target/release/rcc mcp --config ./stdio.json list
+./target/release/rcc mcp --config ./stdio.json call demo.echo 'hello'
+```
+
+- In the agent, `--mcp-config FILE` registers the discovered tools as `mcp__server__tool`; every call needs its own six-digit confirmation and results are truncated to 16 KiB.
+- `tools/list` is validated at start-up: at most 64 tools, unique legal names, `inputSchema.type == "object"`, one schema ≤16 KiB. A timeout or cancellation sends `notifications/cancelled` and then cleans up the child process tree.
+- Only `stdio` servers are accepted for the agent. Each command runs with your user privileges and no sandbox, and there is no connection reuse: every `list`/`call` starts a fresh child process.
+
 ## ⚙️ Configuration
 
 Key environment variables (the full table is in the Chinese README):
@@ -153,7 +268,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 - [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) — open items and known boundaries
 - [docs/41-roadmap.md](docs/41-roadmap.md) — roadmap and version strategy
 - [docs/QUALITY.md](docs/QUALITY.md) — quality gates and release conventions
-- [docs/19-source-guide.md](docs/19-source-guide.md) — source guide
+- [docs/19b-module-map.md](docs/19b-module-map.md) — module map (module → one-line duty → key symbols; no line numbers)
 - [docs/review/00-index.md](docs/review/00-index.md) — review index
 - [docs/03-acceptance.md](docs/03-acceptance.md) — acceptance cases
 - [README.md](README.md) — full Chinese documentation

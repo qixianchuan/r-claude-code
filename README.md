@@ -17,7 +17,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
-[English](README.en.md) · [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 源码导读](docs/19-source-guide.md)
+[English](README.en.md) · [⚡ 三步上手](#-三步上手) · [🧭 能力一览](#-能力一览) · [📊 数字速览](#-数字速览) · [📖 完整文档](#完整文档) · [🔍 模块地图](docs/19b-module-map.md)
 
 </div>
 
@@ -57,11 +57,11 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 ## 📊 数字速览
 
-| `0.3.30` | `354` | `8` / `17` | `2` | `92.50%` | `10.26 MB` |
-|---|---|---|---|---|---|
 | 当前版本 | 测试（Rust 129 + Python 225） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+|---|---|---|---|---|---|
+| `0.3.30` | `354` | `8` / `17` | `2` | `92.50%` | `10.26 MB` |
 
-> 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [源码导读](docs/19-source-guide.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
+> 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [模块地图](docs/19b-module-map.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
 ---
 
@@ -74,7 +74,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
 > **项目状态**：`0.3.30` · 354 项测试（Rust 118 单测 + 11 离线集成 + 225 Python）· LLVM 行覆盖 92.50%（9212/9959）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（HyperAI `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8；Moonshot 余额 0，Anthropic 真实 `R2` 返回 HTTP 429；0.3.26 探测 HyperAI 新 key 的 OpenAI 端点可用，但 `/v1/messages` 返回 403）。
-> 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码导读见 [19-source-guide](docs/19-source-guide.md)。
+> 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码模块地图见 [19b-module-map](docs/19b-module-map.md)。
 
 ## 功能一览
 
@@ -249,7 +249,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 
 ### 交互模式
 
-配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式；新会话首次成功后显示 `Session: s-...`。
+配置好模型环境变量后，在同一工作目录启动。无参数或 `chat` 都进入交互模式；新会话首次成功后显示 `Session: s-...`。首参数必须是 `chat` / `--resume` / `sessions` / `--no-save` / `--plain` 之一或为空，否则按子命令解析（例如 `rcc --root .` 会打印 USAGE 并退出码 2）。
 
 ```bash
 ./target/release/rcc.exe
@@ -574,7 +574,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
 | **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理 |
 | **模型技能发现有范围与预算** | 普通聊天/只读/MCP/子代理父模式才有索引与 `Skill`；项目技能需 `--trust-skills DIR`（未信任不出现索引）；`--allow-edit`/`--allow-shell` 下模型技能关闭；索引 ≤4 KiB、单条描述展示 ≤512 字节、正文结果 ≤32 KiB，再受上下文预算截短；`Skill` 只加载正文不加载 `references`、不执行脚本；子代理内不开放（同 MCP） | 模型调用 `Skill` 是只读工具调用（Allow，不需要六位确认），结果带 `It grants no additional permissions`；`/skills`/`/skill` 保持旧行为；见 [45](docs/45-skills-discoverable.md) |
-| **`--root` 会自动把 `RCC.md` 发给模型** | 内容对外发送 | `--root DIR` 自动读取根目录 `RCC.md`（非链接/重解析点的 UTF-8 普通文件，1..16384 字节，拒绝 NUL）；`RCC_NO_RCC=1` 关闭；每次新问题重读；不向上查找；非法文件/根目录在联网前退出码 2；`--root` 单独使用只开放空工具聊天；`/clear`、成功 `/model`、`/resume` 会清除 `--root`；详见 [44](docs/44-rcc-md-default.md) |
+| **`--root` 会自动把 `RCC.md` 发给模型** | 内容对外发送 | `--root DIR` 自动读取根目录 `RCC.md`（非链接/重解析点的 UTF-8 普通文件，1..16384 字节，拒绝 NUL）；`RCC_NO_RCC=1` 关闭；每次新问题重读；不向上查找；非法文件/根目录在联网前退出码 2；`rcc chat --root DIR` 不附任何工具授权时只开放空工具聊天（直接 `rcc --root DIR` 打印 USAGE 并退出码 2）；`/clear`、成功 `/model`、`/resume` 会清除 `--root`；详见 [44](docs/44-rcc-md-default.md) |
 | **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
 | **权限规则 v1 仍有作用域与来源边界** | `Read` 路径 deny 会自动过滤 `Glob`/`Grep` 候选路径（仅传播 Deny；搜索工具自身 deny/allow 规则仍生效）；`Shell` 不解析 shell 语法，`echo *` 可匹配链式命令；`Mcp` 只匹配工具名不匹配参数；规则 `allow` 会跳过对应 Edit/Write/Shell/Mcp 的六位确认（仍显示预览）；用户级规则可用 `RCC_NO_USER_RULES=1` 禁用；审计记录调用级 precheck（含 `rule_source`/`rule_match`）与 result（`status`/`approval`），支持 `<FILE>.lock` 侧车锁与 `RCC_AUDIT_ROTATE_BYTES` 单备份轮转（不含错误消息或 `Mcp` 参数） | `--rules FILE`、`--trust-rules DIR` 与 `~/.rcc/rules.json` 均严格校验（≤16 KiB、1..64 条），CLI 授权是硬下限且 Deny 优先；`Glob`/`Grep` 逐实际候选路径过滤（Allow 规则存在时充当白名单）；只读工具/子代理不支持 `ask`；无隐式项目发现、allow-always；预检审计写失败闭合，结果审计写失败仅告警；见 [PERM-03](docs/OPEN-ITEMS.md)、[29](docs/29-permission-rules.md)、[30](docs/30-permission-path-filter.md)、[31](docs/31-project-rules.md)、[33](docs/33-user-rules.md)、[35](docs/35-rules-audit.md) 与 [56](docs/56-permission-result-audit.md) |
 | **取消有边界（CR-008）** | 单个阻塞文件操作、非 TTY 审批等仍不可中断 | 见 [OPEN-ITEMS](docs/OPEN-ITEMS.md) |
@@ -666,7 +666,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 └────────────────────────────────────────────────┘
 ```
 
-更详细的分层说明、调用链与 Rust 语言点索引见 [docs/19-source-guide.md](docs/19-source-guide.md)。
+更详细的模块职责与调用链走法见 [docs/19b-module-map.md](docs/19b-module-map.md)（刻意不写行号）；`0.2.0-dev.9` 基线的逐节带行号导读已降级为历史快照 [docs/19-source-guide.md](docs/19-source-guide.md)。
 
 ---
 
@@ -677,7 +677,8 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | 文档 | 说明 |
 |---|---|
 | [docs/README.md](docs/README.md) | **文档分层导航**：权威层 / 学习与设计 / 阶段记录 / 审查记录入口与维护规则 |
-| [docs/19-source-guide.md](docs/19-source-guide.md) | **源码导读**：模块地图、主调用链、Rust 语言点、不变量与读码练习 |
+| [docs/19b-module-map.md](docs/19b-module-map.md) | **模块地图**：模块 → 一句话职责 → 关键符号（不写行号），附常量口径与主线符号走法 |
+| [docs/19-source-guide.md](docs/19-source-guide.md) | 历史快照：`0.2.0-dev.9` 基线的带行号源码导读，行号已过期，仅作学习材料 |
 | [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) | **当前未结事项唯一清单**（CR-008、REL-01/02、FS-01、STORE-02、RUN-01、MCP-02、TERM-01、SH-01、PERM-03、CTX-01、HOOK-02、SUBAGENT-01） |
 | [docs/QUALITY.md](docs/QUALITY.md) | 质量检查与发布约定（入口脚本、覆盖率门槛、打包） |
 | [docs/03-acceptance.md](docs/03-acceptance.md) | 验收案例（A01–A12）与当前验收结论 |
@@ -838,7 +839,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - **0.3.6**: L12 级联压缩：旧工具输出截短 → 本地模板摘录（完整 Q 时省略重复 `Objective`，长 Q 截断仍保留短 `Objective`）→ 显式 `/compact model` opt-in 模型摘要（单次无工具请求，输入/输出有界，缓存于 `Scope`，失败/无 key/超时/Ctrl+C 回退本地模板；摘要用量并入下一 Pair）；OpenAI/Anthropic 回环覆盖，真实模型未重跑；见 [47](docs/47-cascade-compaction.md)
 - **0.3.5**: L11 搜索并行化：`files::project_until` 改用 `ignore::WalkBuilder::build_parallel()` + 自定义安全过滤/分层 `.gitignore` 规则缓存，保留预算/深度/编码语义；`Files` 按 key 排序，取消映射 `WalkState::Quit`，`seen`/`bytes`/`count` 原子；`search.rs` 的 200/100/200/32000 与 `files::LIMIT` 提常量纳入工具描述守卫；同 corpus 直调扫描三组 4.13–4.55×，五条 CLI 命令输出与 `0.3.4` 逐字节一致；见 [46](docs/46-search-parallel.md)
 - **0.3.4**: L10 Skills 模型可发现：系统提示注入「名字 + 描述」索引（内置 + 用户，项目仅 `--trust-skills DIR`；未信任目录不出现）；新增 `Skill` 工具按名展开正文（按调用加载，不再预注入；结果 ≤32 KiB 并受上下文预算截短）；`/skills` 与 `/skill` 行为不变；编辑/Shell 下模型技能关闭，子代理不开放 `Skill`（同 MCP）；见 [45](docs/45-skills-discoverable.md)
-- **0.3.3**: L9 `RCC.md` 默认注入：`--root DIR` 下根目录存在 `RCC.md` 时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；`/doctor` 显示 `rcc_md=loaded source=... bytes=...`（或 `disabled` / `absent` / `invalid`）；解除与 `--allow-edit` 的互斥；拒绝链接/重解析点、非 UTF-8、NUL、空文件与 >16 KiB；`--root` 单独使用合法但无工具权限；`--trust-rcc` 仅作兼容；见 [44](docs/44-rcc-md-default.md)
+- **0.3.3**: L9 `RCC.md` 默认注入：`--root DIR` 下根目录存在 `RCC.md` 时自动作为项目偏好发送；`RCC_NO_RCC=1` 关闭；`/doctor` 显示 `rcc_md=loaded source=... bytes=...`（或 `disabled` / `absent` / `invalid`）；解除与 `--allow-edit` 的互斥；拒绝链接/重解析点、非 UTF-8、NUL、空文件与 >16 KiB；`--root` 本身不授予工具权限（`rcc chat --root DIR` 不附授权时仍只开放空工具聊天）；`--trust-rcc` 仅作兼容；见 [44](docs/44-rcc-md-default.md)
 - **0.3.2**: L8 工具描述能力化：七条工具 `description` 从约束导向改为“能力 / 何时用 / 怎么组合 / 注意事项”，每个参数带说明；逻辑、依赖、参数结构零改动；单测守上限、短语与数字跟随常量；真实模型 `accept_real.py` 重跑 8/8，R4 仍严格输出 `a=蓝色,b=红色`；见 [43](docs/43-tool-descriptions.md)
 - **0.3.1**: 压缩摘录保真：`/compact` 的 Details 段用户原话优先逐字（固定上限 256 估算 token，不再跟随 `cap` 降到 4 个汉字）；极小预算放不下时回退旧 `cap` 摘录；答案仍按预算截断；见 [42](docs/42-compact-user-words.md)
 - **0.3.0**: REL-01 真实模型验收（OpenAI 协议）：`scripts/accept_real.py` 对 HyperAI（Chat Completions 兼容中转）8/8 通过——纯文本 / 单双工具 / 会话恢复 / 401 不泄露 key / 不可达端点失败闭合 / usage 捕获；rcc 第一次对接真实模型，minor 版本第一次因“真实可用”而跳；Anthropic 协议（Moonshot 余额不足）、Linux/macOS、CI 仍开；下一批 L8–L12 见 [41](docs/41-roadmap.md)
