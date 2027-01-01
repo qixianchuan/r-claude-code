@@ -48,7 +48,7 @@ Linux 侧在本机 Docker Desktop 的 Debian bookworm 容器里实测（WSL2 内
 - Rust 单测：Windows **118**（+1：`guard_lends_a_temp_dir_inside_the_root_and_removes_it`）；Linux 111（容器实测：`Guard` 测试与改写后的 `sandbox_landlock_blocks_writes_outside_root` 通过）。`label_roundtrip_restores_what_it_found` 去掉临时目录断言（移到 `Guard` 测试），`low_launch_runs_at_low_integrity_and_confines_writes` 改经 `Guard` 启动并断言目录随守卫移除。
 - Python **225**（数量不变）：`test_sandbox_preview_and_platform_enforcement` 两平台共用脚本新增 `tmp_in_root=True`、`tmp_writable=ok`、会话后 `.rcc-sandbox-tmp` 不存在；Windows 的 `test_sandbox_low_integrity_temp_and_label_restore` 继续覆盖标签恢复与残留复用。
 - 本地 Windows（`0.3.30`）：`verify.py` 通过（Debug / Release 各 `Ran 225 tests ... OK`），Rust **118 + 11**，合计 **354**；`coverage.py` 通过，LLVM 行覆盖 **9212/9959 = 92.50%**（`sandbox.rs` 92.86%、`shell.rs` 94.95%）；Release `rcc.exe` **10,752,000 字节（10.26 MB）**，`rcc --version` = `rcc 0.3.30`；Windows / Linux / macOS 三目标 `clippy -D warnings` 干净。
-- Linux / macOS 由 GitHub Actions 验证（结果见 [03](03-acceptance.md) 与 [73 · 复核](review/73-linux-sandbox-tmpdir.md)）。
+- Linux / macOS：GitHub Actions run `53061354542`（head `af66419`）两平台通过——Ubuntu Rust 111 单测 + 11 离线集成、Python `Ran 225 tests` 各两轮 `OK (skipped=3)`、LLVM 行覆盖 **8663/9378 = 92.38%**；macOS Python 各两轮 `OK (skipped=4)`。详见 [03](03-acceptance.md) 与 [73 · 复核](review/73-linux-sandbox-tmpdir.md)。
 
 ## 已知边界（仍属 SH-01 后续）
 

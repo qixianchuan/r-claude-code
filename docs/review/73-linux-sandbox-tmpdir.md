@@ -26,7 +26,7 @@
 - **风险 5 复核**：`Guard.label` 的 `dead_code` 在 Windows 本机 clippy 复现并以 `#[allow(dead_code)]` + 注释处理；Windows / `x86_64-unknown-linux-gnu` / `aarch64-apple-darwin` 三目标 `clippy --all-targets -- -D warnings` 干净。
 - **风险 6 复核**：脚本以 `Path.cwd().resolve()` 与 `tempfile.gettempdir()` 解析后比较；Windows 端到端通过，Linux 由 CI 验证。
 - **风险 7 复核**：`Guard` 单测覆盖"名字被普通文件占住 → `Err(Failed)`，文件原样保留"。
-- **门禁**：`verify.py` 通过——Rust **118** 单测（+1）+ **11** 离线集成，Python **225**（数量不变），合计 **354**，Debug / Release 各跑一轮 `OK`；`coverage.py` 通过，LLVM 行覆盖 **9212/9959 = 92.50%**（`sandbox.rs` 92.86%、`shell.rs` 94.95%、`tools.rs` 93.76%、`permissions.rs` 96.57%）；Release `rcc.exe` **10,752,000 字节（10.26 MB）**，`rcc --version` = `rcc 0.3.30`。真实模型未重跑：本批不改协议与提示词。
+- **门禁**：`verify.py` 通过——Rust **118** 单测（+1）+ **11** 离线集成，Python **225**（数量不变），合计 **354**，Debug / Release 各跑一轮 `OK`；`coverage.py` 通过，LLVM 行覆盖 **9212/9959 = 92.50%**（`sandbox.rs` 92.86%、`shell.rs` 94.95%、`tools.rs` 93.76%、`permissions.rs` 96.57%）；Release `rcc.exe` **10,752,000 字节（10.26 MB）**，`rcc --version` = `rcc 0.3.30`。GitHub Actions run `53061354542`（head `af66419`）两平台通过：Ubuntu Rust 111 单测 + 11 离线集成、Python `Ran 225 tests` 各两轮 `OK (skipped=3)`、LLVM 行覆盖 **8663/9378 = 92.38%**；macOS Python 各两轮 `OK (skipped=4)`。真实模型未重跑：本批不改协议与提示词。
 
 ## 实现期修出的问题
 

@@ -130,7 +130,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; last recorded run `0.3.29` run `53003345666`, Ubuntu coverage 8627/9341 = 92.36%; `0.3.30` is recorded in [docs/03](docs/03-acceptance.md) once verified). Gitee CI results are still unchecked.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.30` run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
 - **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on HyperAI `gpt-6-astra` over the OpenAI-compatible protocol (`0.3.2` previously recorded 8/8). A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
