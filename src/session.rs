@@ -430,8 +430,13 @@ fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usiz
 /// creating that id) are skipped rather than broken, and a dry run touches nothing.
 fn reclaim_orphan_locks() -> Result<()> {
     let folder = dir()?;
-    let Ok(items) = fs::read_dir(&folder) else {
-        return Ok(());
+    let items = match fs::read_dir(&folder) {
+        Ok(items) => items,
+        // Nothing has been saved yet; a missing folder is not a broken one.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        // This is rcc's own folder: if it cannot be listed, saying nothing would report a
+        // clean prune while the sidecars stay behind.
+        Err(_) => return Err(IO),
     };
     for item in items.flatten() {
         let path = item.path();
@@ -442,6 +447,14 @@ fn reclaim_orphan_locks() -> Result<()> {
             continue;
         };
         if !valid(id) || folder.join(format!("{id}.jsonl")).exists() {
+            continue;
+        }
+        // Same rule as `open` / `audit` / `skills`: only a plain file is ours to delete. A sidecar
+        // swapped for a link (or a directory) is left alone instead of being unlinked.
+        let Ok(info) = path.symlink_metadata() else {
+            continue;
+        };
+        if crate::files::linked(&info) || !info.is_file() {
             continue;
         }
         let Ok(file) = OpenOptions::new().read(true).write(true).open(&path) else {
@@ -1059,5 +1072,122 @@ mod tests {
         assert!(!orphan.exists());
         assert!(busy.exists());
         drop(held);
+    }
+    /// A link at `link` pointing at `target`: `remove_file` on it would unlink only the link,
+    /// but it is still not a sidecar rcc wrote. File symlinks need developer mode / admin on
+    /// Windows, so the caller falls back to a directory there.
+    fn link_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link)
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::fs::symlink_file(target, link)
+        }
+    }
+    #[test]
+    fn prune_leaves_a_sidecar_that_became_a_link() {
+        // Same child-process isolation as `prune_reclaims_lock_sidecars`.
+        if std::env::var_os("RCC_PRUNE_LINK_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::tests::prune_leaves_a_sidecar_that_became_a_link",
+                ])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_PRUNE_LINK_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+            return;
+        }
+        let identity = ("mock", "m");
+        let mut s = Session::default();
+        s.remember(
+            "question".into(),
+            "answer".into(),
+            Usage::default(),
+            true,
+            identity,
+        )
+        .unwrap();
+        drop(s);
+        let folder = dir().unwrap();
+        let outside = folder.join("outside.txt");
+        fs::write(&outside, b"not ours").unwrap();
+        let sidecar = lock_path("s-0000000000000000").unwrap();
+        // A plain directory covers the `!is_file` half of the precheck where the symlink is
+        // refused; `is_ok()` on the link is what makes this a link test elsewhere.
+        assert!(
+            link_file(&outside, &sidecar).is_ok() || fs::create_dir(&sidecar).is_ok(),
+            "neither a symlink nor a directory at the sidecar path"
+        );
+        assert_eq!(prune(1, None), Ok((0, 1, 0)));
+        assert_eq!(fs::read(&outside).unwrap(), b"not ours");
+        assert!(
+            fs::symlink_metadata(&sidecar).is_ok(),
+            "the sidecar must be left alone"
+        );
+    }
+    #[test]
+    fn prune_reports_an_unreadable_folder() {
+        // Same child-process isolation as `prune_reclaims_lock_sidecars`.
+        if std::env::var_os("RCC_PRUNE_BLOCKED_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::tests::prune_reports_an_unreadable_folder",
+                ])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_PRUNE_BLOCKED_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+            return;
+        }
+        let identity = ("mock", "m");
+        let mut s = Session::default();
+        s.remember(
+            "question".into(),
+            "answer".into(),
+            Usage::default(),
+            true,
+            identity,
+        )
+        .unwrap();
+        let id = s.id().to_owned();
+        drop(s);
+        // Park the real folder and put a file in its place: rcc's own folder is then there but
+        // cannot be listed, which used to read as "nothing to reclaim".
+        let folder = dir().unwrap();
+        let parked = folder.with_extension("parked");
+        fs::rename(&folder, &parked).unwrap();
+        fs::write(&folder, b"not a directory").unwrap();
+        assert_eq!(reclaim_orphan_locks(), Err(IO));
+        assert_eq!(prune(0, None), Err(IO));
+        assert!(parked.join(format!("{id}.jsonl")).is_file());
+        assert!(parked.join(format!("{id}.lock")).is_file());
+        fs::remove_file(&folder).unwrap();
+        fs::rename(&parked, &folder).unwrap();
+        // No folder yet (nothing saved) is still "nothing to reclaim", not an error.
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(reclaim_orphan_locks(), Ok(()));
     }
 }
