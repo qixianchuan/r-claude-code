@@ -1,6 +1,6 @@
 [package]
 name = "rcc"
-version = "0.3.48"
+version = "0.3.49"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/qixianchuan/r-claude-code"

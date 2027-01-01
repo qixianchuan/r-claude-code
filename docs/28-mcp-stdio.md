@@ -44,7 +44,7 @@
 - `mcp/mod.rs` 新增 `spawn_stdio`：`tokio::process::Command` 以 `stdin/stdout/stderr` 管道、`kill_on_drop(true)` 启动子进程；`0.3.12` 起 stderr 由后台任务持续 drain 并保留 2 KiB 尾部，仅协议/调用失败时输出净化后的 ≤512 字符 `MCP stderr:` 诊断（见 [53](53-mcp-stderr.md)）；通过 `rmcp` `serve_with_lifecycle((stdout, stdin), lifecycle)` 建立客户端；`cwd` 可选。
 - 连接、`tools/list`、`tools/call`、`close` 每一步都受 `timeout_ms` 与 Ctrl+C 选择约束；`perform_stdio` / `list_stdio` / `call_stdio` 结束时等待子进程 200 ms 退出，仍在运行则 `kill_child`（Windows 使用 `taskkill /PID <pid> /T /F` 再 `child.kill/await`）。
 - 每次操作独立启动一个子进程（Agent 启动注册时列工具一次，每次调用再次启动），不维护跨请求常驻连接；大幅简化生命周期与清理，代价是每次调用的进程启动开销（MCP-02）。
-- 取消 / 超时：`call_tool` 使用 rmcp 的 cancel-on-drop 机制，超时或 Ctrl+C（`-p`/非交互）或 ESC（增强终端）丢弃 future 时向服务器发送 `notifications/cancelled`；随后等待 50 ms 让通知刷出，再关闭客户端并清理子进程。握手/列表阶段只监听 Ctrl+C 与 timeout（ESC 仅调用阶段），属于 MCP-02 记录的边界。
+- 取消 / 超时：`call_tool` 使用 rmcp 的 cancel-on-drop 机制，超时或 Ctrl+C（`-p`/非交互）或 ESC（增强终端）丢弃 future 时向服务器发送 `notifications/cancelled`；随后等待 50 ms 让通知刷出，再关闭客户端并清理子进程。`0.3.49` 起，增强终端中 `Bridge::call` 的 `interactive` 路径把 ESC 取消也接到初始化握手与分页 `tools/list`（`request` 的 `interactive` 开关与 `request_cancelable`）；握手/列表取消只丢弃 future，不发送 `notifications/cancelled`，随后等待 200 ms 再结束子进程树；`rcc mcp` CLI、`-p`、非 TTY 与启动期 `Bridge::load` 发现仍只监听 Ctrl+C 与 timeout（见 [90](90-mcp-handshake-esc.md)）。
 
 ## 4. Agent 动态工具与审批
 
@@ -88,4 +88,4 @@
 
 ## 8. 边界（转 MCP-02）
 
-HTTP/SSE 传输；跨请求持久连接/连接池与启动复用；resources / prompts / sampling / tasks 扩展；OAuth / 鉴权与 HTTP 头；握手/列表阶段的 ESC 取消（当前只监听 Ctrl+C + timeout）；超大响应在截断前的整包解析内存；Unix/macOS 未实测（归 REL-01）；子代理内不开放 MCP；以及多服务器工具命名冲突（由 unique server name + empty check 防止）。`0.3.12` 已补上子进程 stderr 有界采集（2 KiB 尾部、失败时净化摘要），其余见 [MCP-02](OPEN-ITEMS.md)。
+HTTP/SSE 传输；跨请求持久连接/连接池与启动复用；resources / prompts / sampling / tasks 扩展；OAuth / 鉴权与 HTTP 头；超大响应在截断前的整包解析内存；Unix/macOS 未实测（归 REL-01）；子代理内不开放 MCP；以及多服务器工具命名冲突（由 unique server name + empty check 防止）。`0.3.12` 已补上子进程 stderr 有界采集（2 KiB 尾部、失败时净化摘要）；`0.3.49` 起增强终端 `Bridge::call` 的握手与列表阶段也接入 ESC 取消（仅 `interactive` 路径；CLI/启动发现/非 TTY 仍只监听 Ctrl+C + timeout，见 [90](90-mcp-handshake-esc.md)）。其余见 [MCP-02](OPEN-ITEMS.md)。

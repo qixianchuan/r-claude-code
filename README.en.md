@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-398%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.11%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.48-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-399%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.12%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.49-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -136,16 +136,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 144 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 145 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.48`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.49`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
 python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (243 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.11%)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.12%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -159,17 +159,17 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
 | 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste with whole-paste rollback on overflow), streaming preview, JSONL sessions and `--resume`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
-| 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel |
+| 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel; in the enhanced terminal ESC also cancels in-flight handshakes and tool lists (0.3.49) |
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion; a matching `Subagent` `ask` rule prints a bounded prompt preview and requires six-digit confirmation before the child starts (the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression); `ask` rules also cover `Subagent` (bounded prompt preview plus six-digit confirmation before the child starts; the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
-| ✅ **Quality** | 398 tests (Rust 155 + Python 243) · 93.11% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 399 tests (Rust 156 + Python 243) · 93.12% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.48` | `398` (Rust 155 + Python 243) | `8` / `17` | `2` | `93.11%` (10297/11059) | `10.35 MB` |
+| `0.3.49` | `399` (Rust 156 + Python 243) | `8` / `17` | `2` | `93.12%` (10337/11101) | `10.32 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -238,7 +238,8 @@ Constraints worth knowing before the first run:
 ```
 
 - In the agent, `--mcp-config FILE` registers the discovered tools as `mcp__server__tool`; every call needs its own six-digit confirmation and results are truncated to 16 KiB.
-- `tools/list` is validated at start-up: at most 64 tools, unique legal names, `inputSchema.type == "object"`, one schema ≤16 KiB. A timeout or cancellation sends `notifications/cancelled` and then cleans up the child process tree.
+- `tools/list` is validated at start-up: at most 64 tools, unique legal names, `inputSchema.type == "object"`, one schema ≤16 KiB. A timed-out or cancelled `tools/call` sends `notifications/cancelled` and then cleans up the child process tree; cancelling a handshake or list drops the request and cleans up the tree without sending `notifications/cancelled`.
+- In the enhanced terminal, ESC cancels an in-flight MCP handshake, tool list or call started by `Bridge::call` (0.3.49). Cancellation is opt-in to the raw-mode path: CLI, startup discovery, `-p` and non-TTY runs keep Ctrl+C + timeout. See [90](docs/90-mcp-handshake-esc.md).
 - Only `stdio` servers are accepted for the agent. Each command runs with your user privileges and no sandbox, and there is no connection reuse: every `list`/`call` starts a fresh child process.
 
 ## ⚙️ Configuration
@@ -289,6 +290,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 - **Permission rules v1**: a `Read` deny rule also filters `Glob`/`Grep` candidates; `Shell` does not parse shell syntax; `Mcp` rules match the tool name only; a rule `allow` skips the six-digit confirmation; implicit project rules are deny-only (`--root` auto-discovers `DIR/.rcc/rules.json`; allow/ask require `--trust-rules`); `ask` covers `Edit`/`Write`/`Shell`/`Mcp`/`Subagent` (`Read`/`Glob`/`Grep`/`Skill` still reject `ask`), and a matching `Subagent` `ask` rule prints a bounded, escaped prompt preview (first 512 characters plus original byte count) and requires six-digit confirmation before the child starts, while `--allow-subagent` alone remains a silent `Allow`; precheck records keep the winning rule in `rule_source`/`rule_match` and since `0.3.44` also list every syntactic match in `rule_matches` (load order user → cli → project; empty for Glob/Grep call-level; base-deny and repeated-denial calls still list matches); audit rotation keeps up to 16 numbered backups (`RCC_AUDIT_ROTATE_GENERATIONS`, default 1) with no compression; there is no `allow-always` memory, no denial-reason audit, and no cross-session trust persistence. See [PERM-03](docs/OPEN-ITEMS.md).
 - **Cancellation has boundaries**: once a write commit starts it is not preempted; a Ctrl+C arriving during synchronous steps (non-TTY approval blocking read, Edit apply) is latched and delivered at the next await (exit code 130); in enhanced terminals the approval prompt and read-only batches cancel immediately. See [82](docs/82-cancel-race-tests.md).
 - **Enhanced input limit and F2 rollback**: input is capped at 64 KiB (UTF-8 bytes). Entering F2 starts a paste transaction by snapshotting the draft; if any insertion would push the buffer over the limit, the whole transaction is discarded back to that snapshot and further insertions are ignored until Enter clears the overflow notice (which does not add a newline on that press). Outside F2, an oversized bracketed paste is still rejected atomically while keeping the draft. IME candidates, narrow terminals and cross-terminal rendering remain unverified. See [89](docs/89-f2-paste-overflow.md).
+- **MCP stdio v0**: every `list`/`call` starts a fresh child process with no connection reuse and only `stdio` transport; since `0.3.49` the enhanced terminal cancels an in-flight handshake, tool list or call with ESC, while CLI, startup discovery, `-p` and non-TTY paths keep Ctrl+C + timeout; handshake/list cancellation sends no `notifications/cancelled`; HTTP/SSE, resources/prompts/tasks and OAuth remain unsupported. See [MCP-02](docs/OPEN-ITEMS.md) and [90](docs/90-mcp-handshake-esc.md).
 - **Release assets**: `0.3.34` ships [THIRD-PARTY.md](THIRD-PARTY.md) (generated by `scripts/third_party.py` from `Cargo.lock`; since `0.3.42` all 196 crates carry their full licence texts — the 3 crates whose published packages have no licence file are covered by the SHA-256-anchored `licenses/` sidecar, validated fail-closed with a `--check` mode) and the packaging script now includes both licences and checks every packaged Markdown link. Code signing and the official release attachments are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
 
 ## 📄 License
