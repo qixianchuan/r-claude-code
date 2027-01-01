@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 审计日志多代轮转 · 0.3.45
+
+基线 `08961ca`（`0.3.44`）。PERM-03：`--rules-audit FILE` 新增 `RCC_AUDIT_ROTATE_GENERATIONS`（`1..=16`，缺省 `1`）多代轮转，轮转前预校验全部备份槽（链接/目录拒绝且不修改文件），删除 `.N` 后逆序改名 `FILE.index → FILE.(index+1)`，不压缩。
+
+| 专题 | 结论 |
+|---|---|
+|[91 审计日志多代轮转复核](91-audit-multi-generation-rotation.md)|Rust 140 单测 + 11 集成 = 151、Python 241、合计 392、覆盖率 10110/10867 = 93.03%；`RCC_AUDIT_ROTATE_GENERATIONS=1..=16` 默认 1 兼容单备份，非法值 `0/17/x` 联网前退出 2；新单测三代偏移与目录槽拒绝、e2e `test_rules_audit_multi_generation_rotation`|
+
 ## 全量命中规则枚举 · 0.3.44
 
 基线 `6e30e08`（`0.3.43`）。PERM-03：预检审计新增附加字段 `rule_matches`，按加载顺序（user → cli → project）列出本次调用匹配的全部 target rule（`source` / `decision` / `match`）；`rule_source` / `rule_match` 仍只记最高优先级胜出者，base Deny 与 `repeated_denial` 仍列语法命中，`Glob`/`Grep` 调用级为空数组，result 记录不含该字段。

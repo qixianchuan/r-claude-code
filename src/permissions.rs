@@ -522,9 +522,53 @@ fn audit_max_bytes() -> Result<u64, &'static str> {
     }
 }
 
+fn audit_generations() -> Result<usize, &'static str> {
+    const SETTING: &str = "RCC_AUDIT_ROTATE_GENERATIONS must be 1..=16";
+    match std::env::var("RCC_AUDIT_ROTATE_GENERATIONS") {
+        Ok(value) => match value.parse::<usize>() {
+            Ok(count) if (1..=16).contains(&count) => Ok(count),
+            _ => Err(SETTING),
+        },
+        Err(std::env::VarError::NotPresent) => Ok(1),
+        Err(_) => Err(SETTING),
+    }
+}
+
+/// Rotate `path` through `<path>.1` .. `<path>.N`, keeping `generations` backups.
+/// Every existing backup slot is checked before anything is deleted or renamed.
+fn rotate_audit(path: &Path, generations: usize) -> Result<(), &'static str> {
+    let backups: Vec<PathBuf> = (1..=generations)
+        .map(|index| audit_sibling(path, &format!(".{index}")))
+        .collect();
+    for backup in &backups {
+        match std::fs::symlink_metadata(backup) {
+            Ok(meta) => {
+                if files::linked(&meta) || !meta.is_file() {
+                    return Err("Invalid rules audit backup file");
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("rotating audit file failed"),
+        }
+    }
+    if std::fs::symlink_metadata(&backups[generations - 1]).is_ok() {
+        std::fs::remove_file(&backups[generations - 1])
+            .map_err(|_| "rotating audit file failed")?;
+    }
+    for index in (0..generations - 1).rev() {
+        if std::fs::symlink_metadata(&backups[index]).is_ok() {
+            std::fs::rename(&backups[index], &backups[index + 1])
+                .map_err(|_| "rotating audit file failed")?;
+        }
+    }
+    std::fs::rename(path, &backups[0]).map_err(|_| "rotating audit file failed")?;
+    Ok(())
+}
+
 /// Reject unsafe audit targets and verify the file is writable before any model request.
 pub fn check_audit_path(path: &Path) -> Result<(), &'static str> {
     audit_max_bytes()?;
+    audit_generations()?;
     if let Ok(meta) = std::fs::symlink_metadata(path)
         && (files::linked(&meta) || !meta.is_file())
     {
@@ -550,6 +594,7 @@ fn append_audit_line(
     write_error: &'static str,
 ) -> Result<(), &'static str> {
     let max_bytes = audit_max_bytes()?;
+    let generations = audit_generations()?;
     let lock_path = audit_sibling(path, ".lock");
     let lock = std::fs::OpenOptions::new()
         .create(true)
@@ -564,18 +609,7 @@ fn append_audit_line(
         && meta.len() > 0
         && meta.len().saturating_add(line.len() as u64) > max_bytes
     {
-        let backup = audit_sibling(path, ".1");
-        match std::fs::symlink_metadata(&backup) {
-            Ok(meta) => {
-                if files::linked(&meta) || !meta.is_file() {
-                    return Err("Invalid rules audit backup file");
-                }
-                std::fs::remove_file(&backup).map_err(|_| "rotating audit file failed")?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err("rotating audit file failed"),
-        }
-        std::fs::rename(path, &backup).map_err(|_| "rotating audit file failed")?;
+        rotate_audit(path, generations)?;
     }
     let mut file = std::fs::OpenOptions::new()
         .create(true)
@@ -2151,5 +2185,45 @@ mod tests {
         );
         // 显式信任后，项目 allow 在已授权能力内跳过确认（Ask → Allow）。
         assert_eq!(reg.decision_call(&shell), Decision::Allow);
+    }
+
+    #[test]
+    fn rotate_audit_keeps_requested_generations_and_rejects_non_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let audit = dir.join("audit.jsonl");
+        std::fs::write(&audit, "current\n").unwrap();
+        std::fs::write(dir.join("audit.jsonl.1"), "one\n").unwrap();
+        std::fs::write(dir.join("audit.jsonl.2"), "two\n").unwrap();
+        rotate_audit(&audit, 3).unwrap();
+        assert!(!audit.exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("audit.jsonl.1")).unwrap(),
+            "current\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("audit.jsonl.2")).unwrap(),
+            "one\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("audit.jsonl.3")).unwrap(),
+            "two\n"
+        );
+        std::fs::write(&audit, "fresh\n").unwrap();
+        std::fs::remove_file(dir.join("audit.jsonl.2")).unwrap();
+        std::fs::create_dir(dir.join("audit.jsonl.2")).unwrap();
+        assert_eq!(
+            rotate_audit(&audit, 3).unwrap_err(),
+            "Invalid rules audit backup file"
+        );
+        assert_eq!(std::fs::read_to_string(&audit).unwrap(), "fresh\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("audit.jsonl.1")).unwrap(),
+            "current\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("audit.jsonl.3")).unwrap(),
+            "two\n"
+        );
     }
 }

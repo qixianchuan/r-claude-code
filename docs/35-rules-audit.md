@@ -12,6 +12,8 @@
 >
 > 后续变更（`0.3.21`）：结果记录增加 `approval`（`auto` / `confirm` / `none`），区分规则/下限直接放行与六位确认通道。详见 [62 · 审计结果记录审批方式细分](62-approval-audit.md)。
 > 后续变更（`0.3.44`）：预检记录新增 `rule_matches` 数组（按 user → cli → project 加载顺序列出全部命中的 target rule，每项 `source`/`decision`/`match`；无命中为空数组；`Glob`/`Grep` 调用级为空数组）。详见 [85 · 权限规则全量命中枚举](85-rule-hit-enumeration.md)。
+>
+> 后续变更（`0.3.45`）：轮转支持多代备份——`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`（缺省 1 保持单备份）保留 `FILE.1..FILE.N`，轮转前预校验全部备份槽（链接/目录拒绝且不改动文件），非法值联网前退出 2；不做压缩。详见 [86 · 审计日志多代轮转](86-audit-multi-generation-rotation.md)。
 
 ## 用法与记录格式
 
@@ -71,7 +73,7 @@
 
 ## 已知边界（PERM-03 剩余）
 
-- `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），`0.3.17` 起预检记录命中的规则来源与模式（`rule_source`/`rule_match`，只记最高优先级一条，同优先级取 user→cli→project 先出现者；Glob/Grep 逐文件过滤仍为 `base`），`0.3.20` 起追加持有 `<FILE>.lock` 独占锁并支持单备份轮转 `<FILE>.1`（`RCC_AUDIT_ROTATE_BYTES`），`0.3.21` 起结果记录以 `approval` 区分 `auto`/`confirm`/`none`（`auto` 不细分 base 与规则 allow，规则来源看 precheck 的 `rule_source`），但仍不记录审批耗时、错误消息或规则文件绝对路径；全部命中规则自 `0.3.44` 起由预检记录的 `rule_matches` 列出（`Glob`/`Grep` 逐路径过滤仍不在其列）；不是完整安全事件日志。
-- 不轮转/压缩日志；文件持续追加由外部管理；不自动加锁，多个 RCC 进程并发写同一审计文件时依赖 OS 追加写原子性（每行通常小于 1 KiB），未做跨进程序列化保证。
+- `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），`0.3.17` 起预检记录命中的规则来源与模式（`rule_source`/`rule_match`，只记最高优先级一条，同优先级取 user→cli→project 先出现者；Glob/Grep 逐文件过滤仍为 `base`），`0.3.20` 起追加持有 `<FILE>.lock` 独占锁并支持按大小轮转 `<FILE>.1..N`（`RCC_AUDIT_ROTATE_BYTES`；`0.3.45` 起 `RCC_AUDIT_ROTATE_GENERATIONS=1..=16` 控制代数，缺省单备份，见 [86](86-audit-multi-generation-rotation.md)），`0.3.21` 起结果记录以 `approval` 区分 `auto`/`confirm`/`none`（`auto` 不细分 base 与规则 allow，规则来源看 precheck 的 `rule_source`），但仍不记录审批耗时、错误消息或规则文件绝对路径；全部命中规则自 `0.3.44` 起由预检记录的 `rule_matches` 列出（`Glob`/`Grep` 逐路径过滤仍不在其列）；不是完整安全事件日志。
+- 不做压缩归档；超过配置代数的最旧备份在轮转时删除；追加由 `<FILE>.lock` 侧车锁在 RCC 进程间串行化，外部非协作进程直接写审计文件不受约束。
 - `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数。
 - 隐式项目规则自动发现已于 `0.3.43` 支持 deny-only（见 [84](84-project-rules-auto-discovery.md)）；`0.3.44` 起预检记录的 `rule_matches` 列出全部语法命中（见 [85](85-rule-hit-enumeration.md)），但仍无 `allow-always` 交互记忆、规则命中差异诊断或跨会话信任持久化；`Read` 路径 deny 不自动扩大为 Glob/Grep 过滤。

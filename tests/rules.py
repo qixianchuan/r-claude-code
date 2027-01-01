@@ -432,6 +432,43 @@ class Rules(unittest.TestCase):
         self.assertFalse(self.server.requests)
         self.assertFalse(fresh.exists())
 
+    def test_rules_audit_multi_generation_rotation(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        audit = self.dir / 'audit.jsonl'
+        current = 'current-line\n' * 120
+        audit.write_text(current, encoding='utf-8')
+        (self.dir / 'audit.jsonl.1').write_text('one\n', encoding='utf-8')
+        (self.dir / 'audit.jsonl.2').write_text('two\n', encoding='utf-8')
+        self.env['RCC_AUDIT_ROTATE_BYTES'] = '1024'
+        self.env['RCC_AUDIT_ROTATE_GENERATIONS'] = '3'
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((self.dir / 'audit.jsonl.1').read_text(encoding='utf-8'), current)
+        self.assertEqual((self.dir / 'audit.jsonl.2').read_text(encoding='utf-8'), 'one\n')
+        self.assertEqual((self.dir / 'audit.jsonl.3').read_text(encoding='utf-8'), 'two\n')
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        self.assertEqual(records[0]['target'], 'ok.txt')
+        self.server.requests.clear()
+        for index, bad in enumerate(('0', '17', 'x')):
+            self.env['RCC_AUDIT_ROTATE_GENERATIONS'] = bad
+            fresh = self.dir / f'fresh-{index}.jsonl'
+            proc = self.run_plain(
+                '--root', str(self.root), '--share-project',
+                '--rules-audit', str(fresh),
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertIn(b'RCC_AUDIT_ROTATE_GENERATIONS', proc.stderr)
+            self.assertFalse(self.server.requests)
+            self.assertFalse(fresh.exists())
+
     def test_project_rules_merge_with_cli_rules(self):
         (self.root / '.rcc').mkdir()
         (self.root / '.rcc' / 'rules.json').write_text(json.dumps({'rules': [
