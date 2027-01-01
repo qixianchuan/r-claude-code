@@ -9,7 +9,7 @@ use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP  Delete old sessions for this directory (current session always kept; sidecar locks go with them)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP [--dry-run] [--older-than DAYS]  Delete old sessions for this directory (current session always kept; sidecar locks go with them)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;
@@ -22,13 +22,51 @@ fn sessions() -> Result<()> {
     Ok(())
 }
 
-fn prune_cli(keep: &str, dry_run: bool) -> Result<u8> {
-    let k = keep.parse::<usize>().ok().filter(|k| *k <= 100_000);
-    let Some(k) = k else { return Err(USAGE) };
-    let result = if dry_run {
-        session::prune_dry_run(k, None)
-    } else {
-        session::prune(k, None)
+struct PruneArgs {
+    keep: usize,
+    dry_run: bool,
+    older_than: Option<u64>,
+}
+
+fn parse_prune<'a>(args: impl Iterator<Item = &'a str>) -> Option<PruneArgs> {
+    let mut args = args;
+    let keep = args
+        .next()?
+        .parse::<usize>()
+        .ok()
+        .filter(|k| *k <= 100_000)?;
+    let mut dry_run = false;
+    let mut older_than = None;
+    while let Some(arg) = args.next() {
+        match arg {
+            "--dry-run" if !dry_run => dry_run = true,
+            "--older-than" if older_than.is_none() => {
+                let days = args.next()?.parse::<u64>().ok()?;
+                if !(1..=36_500).contains(&days) {
+                    return None;
+                }
+                older_than = Some(days);
+            }
+            _ => return None,
+        }
+    }
+    Some(PruneArgs {
+        keep,
+        dry_run,
+        older_than,
+    })
+}
+
+fn print_prune(
+    keep: usize,
+    dry_run: bool,
+    older_than: Option<u64>,
+    current: Option<&str>,
+) -> Result<()> {
+    let result = match older_than {
+        Some(days) => session::prune_older(keep, current, days, dry_run),
+        None if dry_run => session::prune_dry_run(keep, current),
+        None => session::prune(keep, current),
     };
     match result {
         Ok((removed, kept, skipped)) => {
@@ -36,10 +74,19 @@ fn prune_cli(keep: &str, dry_run: bool) -> Result<u8> {
             print_safe(&format!(
                 "{verb} {removed} sessions (kept {kept}, skipped {skipped} busy)"
             ));
-            Ok(0)
+            Ok(())
         }
         Err(e) => Err(e),
     }
+}
+
+fn prune_cli(keep: &str, flags: &[String]) -> Result<u8> {
+    let Some(parsed) = parse_prune(std::iter::once(keep).chain(flags.iter().map(String::as_str)))
+    else {
+        return Err(USAGE);
+    };
+    print_prune(parsed.keep, parsed.dry_run, parsed.older_than, None)?;
+    Ok(0)
 }
 
 fn input() -> Result<Option<String>> {
@@ -197,11 +244,8 @@ pub fn start(args: &[String]) -> Result<u8> {
     if args.first().is_some_and(|s| s == "sessions") {
         return match args {
             [cmd] if cmd == "sessions" => sessions().map(|_| 0),
-            [cmd, sub, keep] if cmd == "sessions" && sub == "prune" => prune_cli(keep, false),
-            [cmd, sub, keep, flag]
-                if cmd == "sessions" && sub == "prune" && flag == "--dry-run" =>
-            {
-                prune_cli(keep, true)
+            [cmd, sub, keep, flags @ ..] if cmd == "sessions" && sub == "prune" => {
+                prune_cli(keep, flags)
             }
             _ => Err(USAGE),
         };
@@ -573,37 +617,20 @@ pub fn start(args: &[String]) -> Result<u8> {
                     current = Session::default();
                     eprintln!("Cleared; no file access");
                 }
-                ["/sessions", "prune", rest @ ..] => {
-                    let (keep_arg, dry_run) = match rest {
-                        [keep] => (Some(*keep), false),
-                        [keep, flag] if *flag == "--dry-run" => (Some(*keep), true),
-                        _ => (None, false),
-                    };
-                    let keep = keep_arg
-                        .and_then(|k| k.parse::<usize>().ok())
-                        .filter(|k| *k <= 100_000);
-                    match keep {
-                        None => eprintln!("Usage: /sessions prune KEEP (0..=100000) [--dry-run]"),
-                        Some(k) => {
-                            let id = current.id();
-                            let protect = (id != "(new)").then_some(id);
-                            let result = if dry_run {
-                                session::prune_dry_run(k, protect)
-                            } else {
-                                session::prune(k, protect)
-                            };
-                            match result {
-                                Ok((removed, kept, skipped)) => {
-                                    let verb = if dry_run { "Would remove" } else { "Removed" };
-                                    print_safe(&format!(
-                                        "{verb} {removed} sessions (kept {kept}, skipped {skipped} busy)"
-                                    ));
-                                }
-                                Err(e) => eprintln!("{e}"),
-                            }
+                ["/sessions", "prune", rest @ ..] => match parse_prune(rest.iter().copied()) {
+                    None => eprintln!(
+                        "Usage: /sessions prune KEEP (0..=100000) [--dry-run] [--older-than DAYS (1..=36500)]"
+                    ),
+                    Some(parsed) => {
+                        let id = current.id();
+                        let protect = (id != "(new)").then_some(id);
+                        if let Err(e) =
+                            print_prune(parsed.keep, parsed.dry_run, parsed.older_than, protect)
+                        {
+                            eprintln!("{e}");
                         }
                     }
-                }
+                },
                 ["/sessions"] => sessions()?,
                 ["/resume"] | ["/resume", _] if save => {
                     let latest = if words.len() == 1 {

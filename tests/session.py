@@ -233,6 +233,63 @@ class Session(unittest.TestCase):
             self.assertIn('rcc sessions prune KEEP',err)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
 
+    def test_sessions_prune_older_than_days(self):
+        for name in ('newest','second','third','oldest'):
+            self.cli(text=name+'\n')
+            time.sleep(0.02)
+        paths = {}
+        for path in self.folder.glob('*.jsonl'):
+            lines = path.read_text(encoding='utf-8').splitlines()
+            paths[json.loads(lines[1])['question']] = path
+        self.assertEqual(set(paths), {'newest','second','third','oldest'})
+        base = int(time.time() * 1000)
+        for name, days in (('newest',0),('second',2),('third',4),('oldest',10)):
+            path = paths[name]
+            lines = path.read_text(encoding='utf-8').splitlines()
+            out = [lines[0]]
+            for line in lines[1:]:
+                pair = json.loads(line)
+                pair['at'] = base - days * 86_400_000
+                out.append(json.dumps(pair, ensure_ascii=False))
+            path.write_bytes(('\n'.join(out)+'\n').encode('utf-8'))
+
+        # KEEP=1 protects newest; second is young enough to stay beyond KEEP; third and oldest go.
+        out,_ = self.cli('sessions','prune','1','--dry-run','--older-than','3')
+        self.assertIn('Would remove 2 sessions (kept 2, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),4)
+        # KEEP=3 protects the aged third; only oldest is still a candidate.
+        out,_ = self.cli('sessions','prune','3','--older-than','3','--dry-run')
+        self.assertIn('Would remove 1 sessions (kept 3, skipped 0 busy)',out)
+        for args in (('sessions','prune','0','--older-than','0'),
+                     ('sessions','prune','0','--older-than','36501'),
+                     ('sessions','prune','0','--older-than','x'),
+                     ('sessions','prune','0','--older-than'),
+                     ('sessions','prune','0','--older-than','3','extra'),
+                     ('sessions','prune','0','--dry-run','--dry-run')):
+            _out,err = self.cli(*args,code=2)
+            self.assertIn('rcc sessions prune KEEP',err)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),4)
+        out,_ = self.cli('sessions','prune','3','--older-than','3')
+        self.assertIn('Removed 1 sessions (kept 3, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),3)
+        out,_ = self.cli('sessions','prune','1','--older-than','3')
+        self.assertIn('Removed 1 sessions (kept 2, skipped 0 busy)',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
+
+        out,err = self.cli(text='/sessions prune 0 --older-than 1 --dry-run\n'
+                                '/sessions prune 0 --older-than 4 --dry-run\n'
+                                '/sessions prune 0 --older-than 0\n'
+                                '/sessions prune 0 --dry-run --dry-run\n')
+        self.assertIn('Would remove 1 sessions (kept 1, skipped 0 busy)',out)
+        self.assertIn('Would remove 0 sessions (kept 2, skipped 0 busy)',out)
+        self.assertIn('Usage: /sessions prune KEEP (0..=100000)',err)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),2)
+        out,err = self.cli(text='/sessions prune 0 --older-than 1\n/sessions\n')
+        self.assertIn('Removed 1 sessions (kept 1, skipped 0 busy)',out)
+        self.assertIn('\t1\tnewest',out)
+        self.assertNotIn('second',out)
+        self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+
     def test_save_failure_continues_in_memory(self):
         (self.home / '.rcc').mkdir()
         (self.home / '.rcc' / 'sessions').write_text('not a directory', encoding='utf-8')
