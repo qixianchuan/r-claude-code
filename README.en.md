@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-377%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.80%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.39-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-380%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.81%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.40-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -135,16 +135,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 133 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 135 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.39`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.40`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (229 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.80%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (234 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.81%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -162,13 +162,13 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
-| ✅ **Quality** | 377 tests (Rust 144 + Python 233) · 92.80% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 380 tests (Rust 146 + Python 234) · 92.81% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.39` | `377` (Rust 144 + Python 233) | `8` / `17` | `2` | `92.80%` (9733/10490) | `10.33 MB` |
+| `0.3.40` | `380` (Rust 146 + Python 234) | `8` / `17` | `2` | `92.81%` (9778/10536) | `10.33 MB` |
 
 ## 🔐 Security model (short version)
 
