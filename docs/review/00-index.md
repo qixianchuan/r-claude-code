@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话按龄清理 --older-than DAYS · 0.3.46
+
+基线 `102aabc`（`0.3.45`）。STORE-02：`rcc sessions prune` 与交互 `/sessions prune` 新增可选 `--older-than DAYS`（`1..=36500`），与 `--dry-run` 在 KEEP 后任意顺序；只删最后一条记录 `at` 严格早于 `now - DAYS × 86_400_000` 的候选，仍保留最新 KEEP 个与当前会话、忙碌跳过；不传时行为不变，不引入自动过期。
+
+| 专题 | 结论 |
+|---|---|
+|[92 会话按龄清理复核](92-session-prune-older-than.md)|Rust 141 单测 + 11 集成 = 152、Python 242（`session` 50）、合计 394、覆盖率 10214/10965 = 93.15%、Release `rcc 0.3.46` 10,800,128 字节；CLI/交互、dry-run/真实、非法值退出码 2 与 KEEP+年龄双重过滤均由单测 `prune_older_respects_age_cutoff_and_keep` 与 e2e `test_sessions_prune_older_than_days` 锁定|
+
 ## 审计日志多代轮转 · 0.3.45
 
 基线 `08961ca`（`0.3.44`）。PERM-03：`--rules-audit FILE` 新增 `RCC_AUDIT_ROTATE_GENERATIONS`（`1..=16`，缺省 `1`）多代轮转，轮转前预校验全部备份槽（链接/目录拒绝且不修改文件），删除 `.N` 后逆序改名 `FILE.index → FILE.(index+1)`，不压缩。

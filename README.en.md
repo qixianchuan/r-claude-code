@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-392%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.03%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.45-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-394%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.15%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.46-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -58,9 +58,10 @@ export RCC_PROVIDER=openai                # or anthropic
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell --sandbox
 
-# Sessions: list, resume, or prune old sessions for the current directory (--dry-run only reports counts)
+# Sessions: list, resume, or prune old sessions for the current directory (--dry-run only reports counts; --older-than DAYS filters by age)
 ./target/release/rcc sessions
 ./target/release/rcc sessions prune 5 --dry-run
+./target/release/rcc sessions prune 5 --older-than 30 --dry-run
 ./target/release/rcc --resume
 
 # Opt-in extras (each needs its explicit flag; hooks, MCP and tool arguments are described below)
@@ -97,7 +98,7 @@ export RCC_PROVIDER=openai                # or anthropic
 | `/history` | List the user turns of the successful Q&A pairs in this session |
 | `/usage` | Reported token total, requests with missing usage, and how many complete pairs fit in the history budget |
 | `/sessions`, `/resume [ID]` | List the sessions of this directory or switch to one; a successful switch clears file permissions |
-| `/sessions prune KEEP [--dry-run]` | Keep the newest `KEEP` sessions of this directory (0..=100000) and always the current one; busy sessions are skipped; `--dry-run` only prints `Would remove N sessions (kept K, skipped S busy)`. The same story is available as `rcc sessions prune KEEP [--dry-run]` |
+| `/sessions prune KEEP [--dry-run] [--older-than DAYS]` | Keep the newest `KEEP` sessions of this directory (0..=100000) and always the current one; busy sessions are skipped. With `--older-than DAYS` (1..=36500), only candidates whose last recorded pair is strictly older than `DAYS × 24h` are deleted (last pair `at < now - DAYS×86_400_000` ms; equal or future timestamps stay), still after keeping the newest `KEEP` and the current session. `--dry-run` and `--older-than DAYS` may follow KEEP in any order; invalid, repeated, missing or extra arguments are rejected before anything is deleted (CLI exit 2). `--dry-run` only prints `Would remove N sessions (kept K, skipped S busy)`. The same story is available as `rcc sessions prune KEEP [--dry-run] [--older-than DAYS]` |
 | `/clear` | Start from an empty conversation and drop file permissions **and `--root`** (so `RCC.md` is no longer injected); the log on disk is kept |
 | `/save` | Retry writing a session that fell back to memory because storage failed; a normal session or `--no-save` only prints a notice |
 | `/export PATH` | Stream every in-memory pair into a **new** Markdown file (`create_new`, so an existing target fails with `Export destination already exists`); parent directories are not created |
@@ -135,16 +136,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 140 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 141 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.45`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.46`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (241 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.03%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (242 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.15%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -162,13 +163,13 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression) |
-| ✅ **Quality** | 392 tests (Rust 151 + Python 241) · 93.03% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 394 tests (Rust 152 + Python 242) · 93.15% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.45` | `392` (Rust 151 + Python 241) | `8` / `17` | `2` | `93.03%` (10110/10867) | `10.30 MB` |
+| `0.3.46` | `394` (Rust 152 + Python 242) | `8` / `17` | `2` | `93.15%` (10214/10965) | `10.30 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -279,7 +280,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 - **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`; at `0.3.30` there were 229 tests, 6 Windows-only skips on Ubuntu and 7 on macOS — the extra one is the Shell sandbox rejection path — including the 2 console-window cases from [75](docs/75-windows-console-window.md); run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
 - **Shell output and side effects**: each stream keeps at most 32 KiB and stdin is null; stdout/stderr that is not UTF-8 is decoded with the code page `cmd.exe` writes in (the console output code page), then with the OEM and ANSI ones when they are double-byte; text decoded with a single-byte code page is followed by a line saying so, because that decode is a guess, and only when no code page maps the bytes does it fall back to replacement characters (`0.3.31`, finalized in `0.3.37`). A character cut in half at the end of a stream is still UTF-8, and when only the last byte of a stream cannot be decoded the text before it is kept; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
-- **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP` or delete them by hand.
+- **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP --older-than DAYS` (filter by the last recorded pair timestamp without automatic expiry) or delete them by hand.
 - **`--root` sends `RCC.md`**: when `--root DIR` is given and `DIR/RCC.md` exists (UTF-8, ≤16 KiB), it is sent to the provider as project preferences; `RCC_NO_RCC=1` disables this.
 - **No automatic retry**: non-2xx responses, timeouts and broken streams fail the request; errors show the status code only and never the response body.
 - **Token figures are local estimates**: `/usage` and `/context` approximate tokens from UTF-8 bytes (about 3 bytes per token for ASCII, about 1 token per CJK character); they are not billing data.

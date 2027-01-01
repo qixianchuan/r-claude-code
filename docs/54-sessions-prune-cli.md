@@ -2,7 +2,7 @@
 
 日期：2026-12-31 · 版本：`0.3.13` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更（`0.3.18`）：新增 `rcc sessions prune KEEP --dry-run` 预览（只报告计数、不删除文件，忙碌跳过同口径）。详见 [59 · `sessions prune --dry-run`](59-sessions-prune-dry-run.md)。
+> 后续变更（`0.3.18`）：新增 `rcc sessions prune KEEP --dry-run` 预览（只报告计数、不删除文件，忙碌跳过同口径）。详见 [59 · `sessions prune --dry-run`](59-sessions-prune-dry-run.md)；`0.3.46`：支持 `--older-than DAYS`（1..=36500）按龄过滤，见 [87](87-session-prune-older-than.md)。
 
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **STORE-02**。`0.3.11` 的 `/sessions prune KEEP` 只在交互 REPL 中可用，无法在脚本或计划任务里非交互清理旧会话。本批将同一逻辑暴露为 `rcc sessions prune KEEP`。
 
