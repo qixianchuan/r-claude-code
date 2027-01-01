@@ -60,6 +60,14 @@ impl TargetRule {
     }
 }
 
+/// One target rule that matched a call, kept in policy (load) order for audit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RuleHit<'a> {
+    pub(crate) decision: Decision,
+    pub(crate) source: RuleSource,
+    pub(crate) pattern: &'a str,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Policy {
     rules: Vec<Rule>,
@@ -157,6 +165,25 @@ impl Policy {
             Some((decision, source, pattern)) => (decision, Some((source, pattern))),
             None => (base, None),
         }
+    }
+
+    /// Enumerate every target rule matching this call's target text, in load order.
+    /// The base capability floor and denial tracking do not filter this list; Glob/Grep
+    /// rules match candidate paths while searching and have no call-level matches.
+    pub(crate) fn matched_rules(&self, call: &Call) -> Vec<RuleHit<'_>> {
+        if matches!(call.kind(), Kind::Glob | Kind::Grep) {
+            return Vec::new();
+        }
+        let target = target_of(call);
+        self.target_rules
+            .iter()
+            .filter(|rule| rule.kind == call.kind() && rule.matches(target))
+            .map(|rule| RuleHit {
+                decision: rule.decision,
+                source: rule.source,
+                pattern: &rule.pattern,
+            })
+            .collect()
     }
 
     /// 搜索类工具按实际文件路径过滤：Deny 命中即隐藏；只要存在 Allow 规则，
@@ -575,13 +602,31 @@ pub(crate) fn append_audit(
     base: Decision,
     decision: Decision,
     repeated: bool,
-    source: &str,
-    pattern: Option<&str>,
+    matched: Option<(RuleSource, &str)>,
+    hits: &[RuleHit<'_>],
 ) -> Result<(), &'static str> {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
+    let (source, pattern) = if repeated {
+        ("repeated_denial", None)
+    } else {
+        match matched {
+            Some((source, pattern)) => (source.as_str(), Some(pattern)),
+            None => ("base", None),
+        }
+    };
+    let rule_matches: Vec<serde_json::Value> = hits
+        .iter()
+        .map(|hit| {
+            serde_json::json!({
+                "source": hit.source.as_str(),
+                "decision": decision_name(hit.decision),
+                "match": hit.pattern,
+            })
+        })
+        .collect();
     let record = serde_json::json!({
         "time_ms": since as u64,
         "phase": "precheck",
@@ -592,6 +637,7 @@ pub(crate) fn append_audit(
         "repeated_denial": repeated,
         "rule_source": source,
         "rule_match": pattern,
+        "rule_matches": rule_matches,
     });
     let mut line = record.to_string();
     line.push('\n');
@@ -1708,10 +1754,19 @@ mod tests {
         assert_eq!(lines[0]["repeated_denial"], false);
         assert_eq!(lines[0]["rule_source"], "cli");
         assert_eq!(lines[0]["rule_match"], "secret.txt");
+        assert_eq!(
+            lines[0]["rule_matches"],
+            serde_json::json!([{
+                "source": "cli",
+                "decision": "deny",
+                "match": "secret.txt",
+            }])
+        );
         assert_eq!(lines[1]["target"], "ok.txt");
         assert_eq!(lines[1]["decision"], "allow");
         assert_eq!(lines[1]["rule_source"], "base");
         assert_eq!(lines[1]["rule_match"], serde_json::Value::Null);
+        assert_eq!(lines[1]["rule_matches"], serde_json::json!([]));
 
         std::fs::remove_file(&audit).unwrap();
         std::fs::create_dir(&audit).unwrap();
@@ -1721,6 +1776,82 @@ mod tests {
             }
             other => panic!("expected fail-closed audit error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn matched_rules_lists_every_hit_while_explain_call_keeps_the_winner() {
+        let mut target_rules = Vec::new();
+        target_rules.extend(
+            Rules::parse_source(
+                r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"allow"}]}"#,
+                RuleSource::User,
+            )
+            .unwrap()
+            .target_rules,
+        );
+        target_rules.extend(
+            Rules::parse(
+                r#"{"rules":[{"tool":"Shell","match":"echo multi","decision":"deny"},{"tool":"Glob","match":"*","decision":"deny"}]}"#,
+            )
+            .unwrap()
+            .target_rules,
+        );
+        target_rules.extend(
+            Rules::parse_source(
+                r#"{"rules":[{"tool":"Shell","match":"echo *","decision":"ask"}]}"#,
+                RuleSource::Project,
+            )
+            .unwrap()
+            .target_rules,
+        );
+        let policy = Policy::new(vec![
+            Rule {
+                kind: Some(Kind::Shell),
+                decision: Decision::Ask,
+            },
+            Rule {
+                kind: Some(Kind::Glob),
+                decision: Decision::Allow,
+            },
+        ])
+        .with_target_rules(target_rules);
+        let shell = call(
+            "s",
+            ToolInput::Shell(rcc::Shell {
+                command: "echo multi".into(),
+                timeout_ms: None,
+            }),
+        );
+        assert_eq!(
+            policy.explain_call(&shell),
+            (Decision::Deny, Some((RuleSource::Cli, "echo multi")))
+        );
+        assert_eq!(
+            policy.matched_rules(&shell),
+            vec![
+                RuleHit {
+                    decision: Decision::Allow,
+                    source: RuleSource::User,
+                    pattern: "echo *",
+                },
+                RuleHit {
+                    decision: Decision::Deny,
+                    source: RuleSource::Cli,
+                    pattern: "echo multi",
+                },
+                RuleHit {
+                    decision: Decision::Ask,
+                    source: RuleSource::Project,
+                    pattern: "echo *",
+                },
+            ]
+        );
+        let base_denied = Policy::new(Vec::new()).with_target_rules(policy.target_rules.clone());
+        assert_eq!(base_denied.explain_call(&shell), (Decision::Deny, None));
+        assert_eq!(base_denied.matched_rules(&shell).len(), 3);
+        let glob = call("g", ToolInput::Glob("*".into()));
+        assert_eq!(policy.explain_call(&glob), (Decision::Allow, None));
+        assert!(policy.matched_rules(&glob).is_empty());
     }
 
     #[test]

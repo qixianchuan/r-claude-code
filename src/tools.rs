@@ -294,17 +294,10 @@ impl Registry {
         let repeated = self.denials.blocked(call);
         if let Some(path) = &self.audit {
             let logged = if repeated { Decision::Deny } else { decision };
-            let (source, pattern) = if repeated {
-                ("repeated_denial", None)
-            } else {
-                match matched {
-                    Some((source, pattern)) => (source.as_str(), Some(pattern)),
-                    None => ("base", None),
-                }
-            };
-            if let Err(error) = crate::permissions::append_audit(
-                path, call, base, logged, repeated, source, pattern,
-            ) {
+            let hits = self.policy.matched_rules(call);
+            if let Err(error) =
+                crate::permissions::append_audit(path, call, base, logged, repeated, matched, &hits)
+            {
                 return Err(Outcome::Failed(format!(
                     "Tool denied: permission audit failed ({error})"
                 )));

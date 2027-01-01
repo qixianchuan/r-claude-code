@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 全量命中规则枚举 · 0.3.44
+
+基线 `6e30e08`（`0.3.43`）。PERM-03：预检审计新增附加字段 `rule_matches`，按加载顺序（user → cli → project）列出本次调用匹配的全部 target rule（`source` / `decision` / `match`）；`rule_source` / `rule_match` 仍只记最高优先级胜出者，base Deny 与 `repeated_denial` 仍列语法命中，`Glob`/`Grep` 调用级为空数组，result 记录不含该字段。
+
+| 专题 | 结论 |
+|---|---|
+|[90 全量命中规则枚举复核](90-rule-hit-enumeration.md)|Rust 139 单测 + 11 集成 = 150、Python 240、合计 390、覆盖率 10055/10811 = 93.01%；`rule_matches` 始终出现（无命中为 `[]`），顺序 = 加载顺序；新增 Rust 单测与 `tests/rules.py` e2e（三来源全量枚举、base/Glob 空数组、result 不含字段）|
+
 ## 文档轮 3（README 中英文提升） · 0.3.43
 
 基线 `1d3ae7d`（`0.3.42`）。中英文 README 与索引层同步 0.3.43 最终数字（Rust 138 单测 + 11 集成、Python 239、覆盖率 92.97%）；修正过时表述与断句，英文 Known boundaries 补齐权限规则 v1 与取消边界两条。
