@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## F2 粘贴超限整笔回滚 · 0.3.48
+
+基线 `49d2985`（`0.3.47`）。TERM-01：进入 F2 粘贴模式时快照当前草稿；F2 内任一插入使 UTF-8 总字节超过 65536 时整笔恢复为进入前草稿并忽略后续插入，直到 Enter 清掉溢出提示（第一次 Enter 不提交不换行）；非 F2 括号粘贴保持原子拒绝并保留草稿。
+
+| 专题 | 结论 |
+|---|---|
+|[94 F2 粘贴超限整笔回滚复核](94-f2-paste-overflow.md)|Rust 144 单测 + 11 集成 = 155、Python 243、合计 398、覆盖率 10297/11059 = 93.11%、Release `rcc 0.3.48` 10,856,448 字节（10.35 MiB）；单测 `paste_mode_overflow_restores_pre_paste_text` 与 `paste_mode_overflow_discards_edits_and_atomic_paste_alike` 锁定整笔回滚与溢出后忽略插入；修前 F2 内逐键超限后保留 65534 字节前缀|
+
 ## Subagent 规则 `ask` 审批 · 0.3.47
 
 基线 `a3ffdf2`（`0.3.46`）。PERM-03：`Subagent` 规则允许 `ask`；当 `decision_call` 为 `Ask` 时，主执行分支在子代理启动前打印有界、转义后的 prompt 预览（最多 512 字符，超出附原 UTF-8 字节数）并要求六位确认；默认 `--allow-subagent` 的 `Allow` 不打印也不询问；拒绝为 `Outcome::Failed("Declined")` 且不发出子请求，子代理仍不可递归；`Read`/`Glob`/`Grep`/`Skill` 继续拒绝 `ask`。

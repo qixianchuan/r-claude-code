@@ -119,6 +119,7 @@ pub fn confirm(token: &str) -> io::Result<Option<bool>> {
 struct Buffer {
     overflow: bool,
     paste: bool,
+    paste_base: Option<String>,
     text: String,
     pos: usize,
     history: usize,
@@ -135,8 +136,19 @@ impl Buffer {
         self.text = s;
     }
     fn insert(&mut self, s: &str) {
+        if self.overflow {
+            return;
+        }
         if self.text.len() + s.len() > 65536 {
             self.overflow = true;
+            // F2 marks a paste transaction. Overflow discards every key typed
+            // in that mode, so a truncated prefix can never be submitted.
+            if self.paste
+                && let Some(base) = &self.paste_base
+            {
+                self.text = base.clone();
+                self.pos = self.text.len();
+            }
             return;
         }
         self.text.insert_str(self.pos, s);
@@ -174,7 +186,10 @@ impl Buffer {
                     Key::Char('d') if ctrl && self.text.is_empty() => return Action::Exit,
                     Key::Char('c') if ctrl => *self = Self::default(),
                     Key::Esc => *self = Self::default(),
-                    Key::F(2) => self.paste = !self.paste,
+                    Key::F(2) => {
+                        self.paste = !self.paste;
+                        self.paste_base = self.paste.then(|| self.text.clone());
+                    }
                     Key::Enter if self.overflow => self.overflow = false,
                     Key::Enter if self.paste => self.insert("\n"),
                     Key::Tab if self.paste => self.insert("    "),
@@ -390,6 +405,36 @@ mod tests {
         assert!(b.text.ends_with('\n'));
         b.handle(key(Key::F(2)), &[]);
         assert!(matches!(b.handle(key(Key::Enter), &[]), Action::Submit));
+    }
+    #[test]
+    fn paste_mode_overflow_restores_pre_paste_text() {
+        let mut b = Buffer::default();
+        b.insert("draft");
+        b.handle(key(Key::F(2)), &[]);
+        for _ in 0..22000 {
+            b.handle(key(Key::Char('蓝')), &[]);
+        }
+        assert!(b.overflow);
+        assert!(b.paste);
+        assert_eq!(b.text, "draft");
+        assert!(matches!(b.handle(key(Key::Enter), &[]), Action::Continue));
+        assert!(!b.overflow);
+        b.handle(key(Key::F(2)), &[]);
+        assert!(!b.paste);
+        assert!(matches!(b.handle(key(Key::Enter), &[]), Action::Submit));
+        assert_eq!(b.text, "draft");
+    }
+    #[test]
+    fn paste_mode_overflow_discards_edits_and_atomic_paste_alike() {
+        let mut b = Buffer::default();
+        b.insert("draft");
+        b.handle(key(Key::F(2)), &[]);
+        b.insert("typed");
+        assert_eq!(b.text, "drafttyped");
+        b.handle(Event::Paste("蓝".repeat(22000)), &[]);
+        assert!(b.overflow);
+        assert_eq!(b.text, "draft");
+        assert!(b.paste);
     }
     #[test]
     fn completion_and_cancel() {
