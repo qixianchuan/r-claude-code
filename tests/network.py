@@ -2,6 +2,7 @@
 import ctypes
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import subprocess
@@ -22,6 +23,18 @@ def close_stdin(proc):
     """Close child stdin and detach it so communicate() does not flush a closed pipe (POSIX)."""
     proc.stdin.close()
     proc.stdin = None
+
+
+def send_ctrl_c(p):
+    """Ctrl+C to the whole console group (rcc and this test) without killing the test."""
+    if WIN:
+        ids = (ctypes.c_uint * 8)()
+        count = ctypes.windll.kernel32.GetConsoleProcessList(ids, 8)
+        assert {os.getpid(), p.pid} <= set(ids) - {0}, (count, ids[:count])
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        assert ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0, 0)
+    else:
+        p.send_signal(signal.SIGINT)
 
 
 def event(delta, reason):
@@ -595,6 +608,116 @@ class Contracts(unittest.TestCase):
             finally:
                 if p.poll() is None:
                     p.kill()
+
+    def isolated_cancel(self):
+        """Windows: rerun this test in a private windowless console; True when delegated."""
+        if WIN and '--isolated' not in sys.argv:
+            with ConsoleWatch() as watch:
+                child = run_isolated(Path(__file__), self._testMethodName, 20)
+            self.assertEqual((watch.appeared, child.returncode), ([], 0),
+                             child.stderr.decode(errors='replace'))
+            return True
+        if WIN:
+            # Clear an inherited ignore-Ctrl+C flag before spawning the test process.
+            self.assertTrue(ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False))
+        return False
+
+    def confirm_token(self, p):
+        log = b''
+        while line := p.stderr.readline():
+            log += line
+            token = re.match(rb'^Confirm (\d{6}) ', line)
+            if token:
+                return token.group(1)
+        self.fail(log.decode(errors='replace'))
+
+    def isolated_home(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Path(tmp.name)
+
+    def edit_rounds(self):
+        (self.root / 'a.txt').write_text('one\n')
+        edit = dict(index=0, id='c2', type='function', function=dict(
+            name='Edit', arguments=json.dumps(dict(
+                file_path='a.txt', old_string='one', new_string='two'))))
+        self.server.responses = [(200, read('a.txt') + DONE),
+                                 (200, event(dict(tool_calls=[edit]), 'tool_calls') + DONE),
+                                 (200, None)]
+
+    def test_edit_commit_not_preemptible(self):
+        if self.isolated_cancel():
+            return
+        home = self.isolated_home()
+        self.edit_rounds()
+        cmd = [str(BIN), '-p', 'color?', '--root', str(self.root), '--allow-edit', 'a.txt']
+        with subprocess.Popen(cmd, env=dict(self.env, LOCALAPPDATA=str(home), HOME=str(home)),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            try:
+                token = self.confirm_token(p)
+                p.stdin.write(token + b'\n')
+                p.stdin.flush()
+                send_ctrl_c(p)
+                out, err = p.communicate(timeout=4)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+        err = err.decode(errors='replace')
+        self.assertEqual((p.returncode, out), (130, b''), err)
+        self.assertIn('Partial completion', err)
+        self.assertIn('Checkpoint: rcc-', err)
+        self.assertEqual((self.root / 'a.txt').read_text(), 'two\n')
+        checkpoints = list((home / '.rcc' / 'checkpoints').iterdir())
+        self.assertEqual(len(checkpoints), 1)
+        self.assertTrue(checkpoints[0].name.startswith('rcc-'))
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_nontty_approval_cancel(self):
+        if self.isolated_cancel():
+            return
+        home = self.isolated_home()
+        self.edit_rounds()
+        cmd = [str(BIN), '-p', 'color?', '--root', str(self.root), '--allow-edit', 'a.txt']
+        with subprocess.Popen(cmd, env=dict(self.env, LOCALAPPDATA=str(home), HOME=str(home)),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            try:
+                self.confirm_token(p)
+                send_ctrl_c(p)
+                time.sleep(0.2)
+                close_stdin(p)
+                out, err = p.communicate(timeout=4)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+        self.assertEqual((p.returncode, out), (130, b''), err.decode(errors='replace'))
+        self.assertEqual((self.root / 'a.txt').read_text(), 'one\n')
+        store = home / '.rcc' / 'checkpoints'
+        self.assertEqual(list(store.iterdir()) if store.exists() else [], [])
+        self.assertEqual(len(self.server.requests), 2)
+
+    def test_readonly_exec_cancel(self):
+        if self.isolated_cancel():
+            return
+        calls = [dict(index=i, id=f'm{i}', type='function', function=dict(
+            name='Read', arguments=json.dumps(dict(file_path='a.txt')))) for i in range(8)]
+        self.server.responses = [(200, event(dict(tool_calls=calls), 'tool_calls') + DONE),
+                                 (200, None)]
+        with subprocess.Popen(self.command(), env=dict(self.env, RCC_LOG='trace'),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            try:
+                saw = False
+                while line := p.stderr.readline():
+                    if b'tool.start Read' in line:
+                        saw = True
+                        break
+                self.assertTrue(saw)
+                send_ctrl_c(p)
+                out, err = p.communicate(timeout=4)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+        self.assertEqual((p.returncode, out), (130, b''), err.decode(errors='replace'))
+        self.assertEqual(len(self.server.requests), 1)
 
 
 if __name__ == '__main__':
