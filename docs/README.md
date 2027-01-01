@@ -1,4 +1,4 @@
-# 文档分层导航
+﻿# 文档分层导航
 
 > **先看这一条**：当前“还有什么没解决 / 边界在哪”只以 [OPEN-ITEMS.md](OPEN-ITEMS.md) 为准；其它阶段文档与审查记录是当时快照，正文保留不删。使用说明以 [../README.md](../README.md) 为准。
 
@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)、[55](55-user-rules-disable.md)、[56](56-permission-result-audit.md)、[57](57-export-streaming.md)、[58](58-rule-source-audit.md)、[59](59-sessions-prune-dry-run.md)、[60](60-interactive-prune-dry-run.md)、[61](61-audit-rotation.md)、[62](62-approval-audit.md)、[63](63-mcp-stderr-head-tail.md)、[64](64-mcp-stderr-timeout.md)、[65](65-hooks-truncation-marker.md)、[66](66-read-deny-filter-search.md)、[67](67-github-actions-matrix.md)、[68](68-real-acceptance-rerun.md)、[69](69-shell-sandbox.md)、[70](70-low-integrity-sandbox.md)、[71](71-linux-sandbox-tmpdir.md)、[72](72-windows-output-codepage.md)、[73](73-prune-lock-reclaim.md)、[74](74-audit-failure-message.md)、[75](75-windows-console-window.md)） |
+| [19b-module-map.md](19b-module-map.md) | 源码模块地图：模块 → 一句话职责 → 关键符号，**不写行号**；带行号的历史导读见 [19-source-guide.md](19-source-guide.md) |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -16,6 +16,7 @@
 ## 2. 学习与设计（按时间读）
 
 - [01-learning.md](01-learning.md) — 从一次工具调用学习 Rust
+- [19-source-guide.md](19-source-guide.md) — 历史快照（已从权威层降级）：`0.2.0-dev.9`（`c49f2ca`）基线的带行号源码导读，行号与模块计数已过期，只作学习材料；当前模块地图见 [19b](19b-module-map.md)
 - [04-research.md](04-research.md) — Java、Codex、Goose 源码比较
 - [05-srs.md](05-srs.md) — M1 需求规格
 - [06-adr.md](06-adr.md) — M1 架构决策记录
