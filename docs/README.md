@@ -154,11 +154,12 @@
 | 会话清理回收侧车 `0.3.32` | 删会话连带删 `<id>.lock`、真实清理回收无主侧车（`try_lock` 跳过忙碌）、`--dry-run` 与查询路径不动文件 | [76-prune-lock-reclaim.md](review/76-prune-lock-reclaim.md) |
 | 审计失败原因 `0.3.33` | 结果记录在 `status=failed` 时附 `message`（`audit_clamp` 截 256 字符 + `…`），其余状态不带该字段 | [77-audit-failure-message.md](review/77-audit-failure-message.md) |
 | 三轮集中审查 `0.3.31`–`0.3.33` | 完整验证（360 测试 / 92.58% 行覆盖）、按文件行号的 16 条问题与严重程度、后续四轮的具体做法 | [78-batch-review.md](review/78-batch-review.md) |
+| 文档质量评估 `0.3.30` 快照 | 只读评估中英文 README 与 `docs/`：加权评分（中文 B+ / 英文 C+）、C1–C14 与 E1–E18 问题清单、`docs/19-source-guide.md` 过期证据；P0/P1 结论已由 `0.3.34` 文档轮落地 | [79-doc-quality-review.md](review/79-doc-quality-review.md) |
 | 文档轮 2 `0.3.30` | README 中英文提升的改前发现（15 项）与改后复核：数字与陈述对齐 `0.3.30` 源码、导航 / 锚点 / 架构图修正、英文入口补环境变量与已知边界、macOS runner 取消的判读 | [74-readme-round.md](review/74-readme-round.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.33` / 360 测试 / LLVM 行覆盖 92.58%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.34` / 362 测试 / LLVM 行覆盖 92.57%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

@@ -1,6 +1,6 @@
 # 75 · Windows 控制台窗口：后台子进程不再闪窗
 
-日期：2027-01-01 · 版本：`0.3.30` · 平台：Windows 11 本机（Windows Terminal 为默认终端应用）；Linux / macOS 无此机制、未改动
+日期：2027-01-01 · 版本：`0.3.34`（分支基于 `0.3.30`，合并后随补丁版本发布）· 平台：Windows 11 本机（Windows Terminal 为默认终端应用）；Linux / macOS 无此机制、未改动
 
 在 Windows 上 rcc 会「一执行命令就闪一个黑窗」。本批先定性、再定位、最后只改创建标志：结论是**程序自身子系统没问题，问题在后台子进程创建时没带 `CREATE_NO_WINDOW`**。五个进程创建点各自补上隐藏窗口标志，不改子系统、不改 stdio、不加依赖。
 
@@ -84,9 +84,9 @@ subprocess.Popen([rcc, '-p', 'run', '--root', DIR, '--allow-shell', '--rules', R
 ## 测试与验收
 
 - 回归有效性（同一份测试、同一台机器，只切换源码修复）：**去掉修复 → 两条新测试都失败**（Shell 场景 `['CASCADIA_HOSTING_WINDOW_CLASS', 'CASCADIA_HOSTING_WINDOW_CLASS']`，MCP 场景 1 个窗口）；**加回修复 → 都通过**。
-- 本地 Windows（`0.3.30`）：`cargo fmt --check` 干净；`cargo clippy --locked --all-targets -- -D warnings` 干净；`cargo test --locked` 通过（Rust 118 单测 + 11 离线集成）；Python 套件 Debug 与 Release 两轮各 `Ran 227 tests ... OK`（原 225 + 本批 2 条 Windows 专属，Linux/macOS 自动跳过）。
+- 本地 Windows（合入 `0.3.34` 后复跑）：`cargo fmt --check` 干净；`cargo clippy --locked --all-targets -- -D warnings` 干净；`cargo test --locked` 通过（Rust 122 单测 + 11 离线集成）；Python 套件 Debug 与 Release 两轮各 `Ran 229 tests ... OK`（本批新增 2 条 Windows 专属用例，Linux / macOS 自动跳过）。
 - 本机实测：上表「宿主无控制台」四行在修前修后逐项复跑，窗口计数由 1 / 4 / 0 / 1 变为 0 / 0 / 0 / 0，`--sandbox` 结果首行仍为 `sandbox: job-object+low-integrity`、超时清理仍结束进程树、MCP `list` 仍输出 `demo.echo`。
-- 未重跑：`scripts/coverage.py` 与 GitHub Actions（本次只加 4 行 `#[cfg(windows)]` 代码与两条测试；README 的 `92.50%` 仍是 `0.3.30` 发布实测值）。
+- 覆盖率：合入 `0.3.34` 后重跑 `scripts/coverage.py`，LLVM 行覆盖 **9408/10163 = 92.57%**（门禁 85%）；GitHub Actions 未重跑，跨平台回归待下一轮 CI。
 
 ## 已知边界
 
