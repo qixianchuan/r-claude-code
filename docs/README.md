@@ -96,6 +96,7 @@
 - [78-test-suite-console-window.md](78-test-suite-console-window.md) — TERM-01 第二批：测试套件不再开控制台窗口（5 个取消用例改用无窗口的私有控制台、会启动进程的 9 个脚本经共用模块 `scripts/windowless.py` 在无控制台宿主下重启、标准流显式传递）
 - [79-mcp-stdout-bound.md](79-mcp-stdout-bound.md) — MCP-02 第四批：stdio 响应读取上限（每个服务器进程 4 MiB、越界即协议错误、上限加在启动处覆盖三处调用点）
 - [80-windows-checkpoint-dir-sync.md](80-windows-checkpoint-dir-sync.md) — FS-01 第二批：Windows 检查点目录同步（`FILE_FLAG_BACKUP_SEMANTICS` 打开目录句柄 + `sync_all`、`sync_dir` 返回是否成功并由单测覆盖、不加 FFI 与依赖）
+- [81-checkpoint-publish-fail-closed.md](81-checkpoint-publish-fail-closed.md) — FS-01 第三批：检查点发布失败闭合（`publish` 抽取、`persist_noclobber` 失败与 `sync_dir` 失败统一 `STORAGE`、失败时删除刚发布的检查点、句柄/ACL 双守卫测试）
 
 ## 4. 审查与复核（review/）
 
@@ -166,10 +167,11 @@
 | 测试可维护性 `0.3.37` | 侧车回收断言拆成独立用例（D3）；两个隔离单测改为带子进程输出的断言（D4）；审查记录 78 第四节的四轮至此全部落地 | [82-test-maintainability.md](review/82-test-maintainability.md) |
 | MCP stdio 响应读取上限 `0.3.38` | stdio 服务器一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝；上限加在 `spawn_stdio` 上覆盖三处调用点；修前 6 MiB 回复被整包接受 | [83-mcp-stdout-bound.md](review/83-mcp-stdout-bound.md) |
 | Windows 检查点目录同步 `0.3.39` | Windows 以 `FILE_FLAG_BACKUP_SEMANTICS` 打开检查点目录句柄并 `sync_all`（`FlushFileBuffers`）；`sync_dir` 返回是否成功并由单测覆盖；修前 Windows 分支为空实现 | [84-windows-checkpoint-dir-sync.md](review/84-windows-checkpoint-dir-sync.md) |
+| 检查点发布失败闭合 `0.3.40` | `persist_noclobber` 失败与 `sync_dir` 失败（删除刚发布的检查点）统一 `Checkpoint unavailable`；句柄守卫挡目录内改名（err 32）、`icacls` deny 挡重开（err 5）；修前 `sync_dir` 失败仍返回成功 id | [85-checkpoint-publish-fail-closed.md](review/85-checkpoint-publish-fail-closed.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.39` / 377 测试 / LLVM 行覆盖 92.80%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.40` / 380 测试 / LLVM 行覆盖 92.81%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
