@@ -13,7 +13,7 @@
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-383%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-92.82%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.41-f59e0b?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.42-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -59,7 +59,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 | 当前版本 | 测试（Rust 146 + Python 237） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.41` | `383` | `8` / `17` | `2` | `92.82%` | `10.33 MB` |
+| `0.3.42` | `383` | `8` / `17` | `2` | `92.82%` | `10.33 MB` |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [模块地图](docs/19b-module-map.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.41` · 383 项测试（Rust 135 单测 + 11 离线集成 + 237 Python）· LLVM 行覆盖 92.82%（9779/10536）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
+> **项目状态**：`0.3.42` · 383 项测试（Rust 135 单测 + 11 离线集成 + 237 Python）· LLVM 行覆盖 92.82%（9779/10536）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码模块地图见 [19b-module-map](docs/19b-module-map.md)。
 
 ## 功能一览
@@ -198,7 +198,7 @@ cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.e
 cargo test --locked              # Rust 单测 135 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
 ```
 
-`rcc --version` 输出 `rcc 0.3.41`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.42`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -578,7 +578,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
 | **权限规则 v1 仍有作用域与来源边界** | `Read` 路径 deny 会自动过滤 `Glob`/`Grep` 候选路径（仅传播 Deny；搜索工具自身 deny/allow 规则仍生效）；`Shell` 不解析 shell 语法，`echo *` 可匹配链式命令；`Mcp` 只匹配工具名不匹配参数；规则 `allow` 会跳过对应 Edit/Write/Shell/Mcp 的六位确认（仍显示预览）；用户级规则可用 `RCC_NO_USER_RULES=1` 禁用；审计记录调用级 precheck（含 `rule_source`/`rule_match`）与 result（`status`/`approval`，失败调用另带截断 256 字符的 `message`），支持 `<FILE>.lock` 侧车锁与 `RCC_AUDIT_ROTATE_BYTES` 单备份轮转（不含 `Mcp` 参数） | `--rules FILE`、`--trust-rules DIR` 与 `~/.rcc/rules.json` 均严格校验（≤16 KiB、1..64 条），CLI 授权是硬下限且 Deny 优先；`Glob`/`Grep` 逐实际候选路径过滤（Allow 规则存在时充当白名单）；只读工具/子代理不支持 `ask`；无隐式项目发现、allow-always；预检审计写失败闭合，结果审计写失败仅告警；见 [PERM-03](docs/OPEN-ITEMS.md)、[29](docs/29-permission-rules.md)、[30](docs/30-permission-path-filter.md)、[31](docs/31-project-rules.md)、[33](docs/33-user-rules.md)、[35](docs/35-rules-audit.md) 与 [56](docs/56-permission-result-audit.md) |
 | **取消有边界（CR-008）** | 单个阻塞文件操作、非 TTY 审批等仍不可中断 | 见 [OPEN-ITEMS](docs/OPEN-ITEMS.md) |
-| **许可证：MIT OR Apache-2.0** | 可再分发/商用，需保留版权与许可声明 | 使用者任选其一：见 [LICENSE-MIT](LICENSE-MIT) 与 [LICENSE-APACHE](LICENSE-APACHE)；第三方依赖声明见 [THIRD-PARTY.md](THIRD-PARTY.md)（`scripts/third_party.py` 依 `Cargo.lock` 生成） |
+| **许可证：MIT OR Apache-2.0** | 可再分发/商用，需保留版权与许可声明 | 使用者任选其一：见 [LICENSE-MIT](LICENSE-MIT) 与 [LICENSE-APACHE](LICENSE-APACHE)；第三方依赖声明见 [THIRD-PARTY.md](THIRD-PARTY.md)（`scripts/third_party.py` 依 `Cargo.lock` 生成，196 个 crate 的许可正文已全文收录） |
 
 ---
 
@@ -819,12 +819,14 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - 检查点目录同步（`0.3.39`）：[84 Windows 检查点目录同步复核](docs/review/84-windows-checkpoint-dir-sync.md) — 修前 Windows 下检查点目录项从未刷新；本机 NTFS 探测确认目录句柄刷新被接受；std `custom_flags` 实现不加 FFI；Rust 133 单测 + 11 集成、Python 233、覆盖率 92.80%；真实掉电未实测
 - 检查点发布失败闭合（`0.3.40`）：[85 检查点发布失败闭合复核](docs/review/85-checkpoint-publish-fail-closed.md) — 修前 `sync_dir` 失败仍返回成功 id；`publish` 失败闭合、两条失败统一 `Checkpoint unavailable`；句柄守卫挡改名（err 32）、`icacls` deny 挡重开（err 5）；Rust 135 单测 + 11 集成、Python 234、覆盖率 92.81%；真实掉电未实测
 - 取消竞态专测（`0.3.41`）：[86 取消竞态专测复核](docs/review/86-cancel-race-tests.md) — 探针证实 tokio 信号锁存；三专测钉死 Edit 提交不可抢占、非 TTY 审批取消、只读批次取消的退出码与副作用边界；产品源码零改动
+- 第三方许可全文收录（`0.3.42`）：[87 第三方许可全文收录复核](docs/review/87-third-party-license-texts.md) — 修前汇总「缺失 3」；`licenses/` 旁车收录 3 个 crate 的 7 份文本并 SHA-256 锚定；脚本失败闭合校验旁车、新增 `--check`；196 crate 正文全覆盖、113 正文块
 
 ---
 
 ## 路线图
 
-- **0.3.41（当前）**: CR-008 收口（取消竞态专测，见 [82](docs/82-cancel-race-tests.md)）：探针证实 tokio 信号锁存——审批阻塞读 / Edit 提交等同步段期间到达的 Ctrl+C 在下一个 await 交付；三专测钉死 Edit 提交段不可抢占（文件完整替换 + 检查点留存 + exit 130）、非 TTY 审批取消（文件不变 + 无检查点）、只读批次执行中取消（请求数 1）；产品源码零改动
+- **0.3.42（当前）**: REL-02 第一批（第三方许可全文收录，见 [83](docs/83-third-party-license-texts.md)）：registry 缺失许可文件的 3 个 crate（r-efi 7.2.0、winapi-i686/x86_64-pc-windows-gnu 0.4.0）以 `licenses/` 旁车收录 7 份许可正文并在 `manifest.json` 锚定 SHA-256；`scripts/third_party.py` 失败闭合校验旁车并新增 `--check`；`THIRD-PARTY.md` 达到 196/196 全覆盖（缺失 3→0、正文块 111→113）
+- **0.3.41**: CR-008 收口（取消竞态专测，见 [82](docs/82-cancel-race-tests.md)）：探针证实 tokio 信号锁存——审批阻塞读 / Edit 提交等同步段期间到达的 Ctrl+C 在下一个 await 交付；三专测钉死 Edit 提交段不可抢占（文件完整替换 + 检查点留存 + exit 130）、非 TTY 审批取消（文件不变 + 无检查点）、只读批次执行中取消（请求数 1）；产品源码零改动
 - **0.3.40**: FS-01 第三批（检查点发布失败闭合，见 [81](docs/81-checkpoint-publish-fail-closed.md)）：`Plan::save` 发布段抽成 `publish`——`persist_noclobber` 失败或目录同步失败（删除刚发布的检查点）统一返回 `Checkpoint unavailable`，不再返回目录项未落盘的成功 id；单测以 `icacls`/`chmod` 守卫覆盖 `sync_dir` 失败分支，e2e 以 share=0 目录句柄守卫锁定 `persist_noclobber` 失败分支与释放后重试成功
 - **0.3.39**: FS-01 第二批（Windows 检查点目录同步，见 [80](docs/80-windows-checkpoint-dir-sync.md)）：Windows 下以 `FILE_FLAG_BACKUP_SEMANTICS` 打开检查点目录句柄并 `sync_all`（映射 `FlushFileBuffers`），发布检查点后目录项与数据本体落在同一持久性层级；`sync_dir` 返回是否成功，`Plan::save` 调用语义不变
 - **0.3.38**: MCP-02 第四批（stdio 响应读取上限，见 [79](docs/79-mcp-stdout-bound.md)）：每个 stdio 服务器进程一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝并结束子进程；此前"结果截到 16 KiB"发生在整条回复读入之后，一个出错或恶意的服务器可以让 rcc 缓冲任意多的数据
