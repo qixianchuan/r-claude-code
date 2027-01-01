@@ -776,7 +776,11 @@ mod platform {
                 null_mut(),
                 null_mut(),
                 1,
-                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                CREATE_SUSPENDED
+                    | CREATE_UNICODE_ENVIRONMENT
+                    | EXTENDED_STARTUPINFO_PRESENT
+                    // A sandboxed command is a background child like any other.
+                    | crate::shell::CREATE_NO_WINDOW,
                 env.as_ptr().cast_mut().cast(),
                 cwd.as_ptr(),
                 &ex.info,

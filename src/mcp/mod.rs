@@ -358,6 +358,9 @@ async fn spawn_stdio(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // A stdio server is a background child: never let it allocate a console window of its own.
+    #[cfg(windows)]
+    cmd.creation_flags(crate::shell::CREATE_NO_WINDOW);
     if let Some(cwd) = &server.cwd {
         cmd.current_dir(cwd);
     }
@@ -495,8 +498,10 @@ async fn kill_child(child: &mut tokio::process::Child) {
     if let Some(pid) = child.id() {
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
             let _ = std::process::Command::new("taskkill")
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .creation_flags(crate::shell::CREATE_NO_WINDOW)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

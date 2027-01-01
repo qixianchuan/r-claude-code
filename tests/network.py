@@ -38,6 +38,58 @@ def read(name):
 DONE = b'data: [DONE]\r\n\r\n'
 ANSWER = event(dict(content='蓝色'), 'stop') + DONE
 
+CONSOLE_CLASSES = ('ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS')
+# A host that runs rcc without a console: Windows-only value, declared here so the tests
+# that need it stay importable everywhere.
+DETACHED_PROCESS = getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
+
+
+def console_windows():
+    """Visible console-hosted top-level windows as (hwnd, class). Windows only."""
+    user32 = ctypes.WinDLL('user32')
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def collect(hwnd, _):
+        name = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, name, 64)
+        if name.value in CONSOLE_CLASSES and user32.IsWindowVisible(hwnd):
+            found.append((hwnd, name.value))
+        return True
+
+    user32.EnumWindows(collect, None)
+    return found
+
+
+class ConsoleWatch:
+    """Console windows that become visible while the block runs, polled every 10 ms.
+
+    A background child created without CREATE_NO_WINDOW allocates a console of its own
+    whenever rcc has none, and Windows shows that console as a window for ~100 ms.
+    """
+
+    def __enter__(self):
+        self.known = {hwnd for hwnd, _ in console_windows()}
+        self.appeared = []
+        self.running = threading.Event()
+        self.running.set()
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.thread.start()
+        return self
+
+    def watch(self):
+        while self.running.is_set():
+            for hwnd, name in console_windows():
+                if hwnd not in self.known:
+                    self.known.add(hwnd)
+                    self.appeared.append(name)
+            time.sleep(0.01)
+
+    def __exit__(self, *exc):
+        self.running.clear()
+        self.thread.join()
+        return False
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
