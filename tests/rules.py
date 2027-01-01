@@ -401,6 +401,77 @@ class Rules(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertFalse(self.server.requests)
 
+    def test_project_rules_auto_discovered_deny_only(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        (self.root / 'secret.txt').write_text('hidden', encoding='utf-8')
+        state = self.root / '.rcc'
+        state.mkdir()
+        rules = state / 'rules.json'
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Read', 'match': 'secret.txt', 'decision': 'deny'},
+        ]}), encoding='utf-8')
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='secret.txt')))),
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(
+            self.tool_results(self.server.requests[-1]), ['Tool denied', 'hello']
+        )
+
+        self.server.requests.clear()
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'echo *', 'decision': 'allow'},
+        ]}), encoding='utf-8')
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'only supports deny rules', proc.stderr)
+        self.assertFalse(self.server.requests)
+
+        self.server.requests.clear()
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Read', 'match': 'secret.txt', 'decision': 'deny'},
+        ]}), encoding='utf-8')
+        self.env['RCC_NO_PROJECT_RULES'] = '1'
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='secret.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.tool_results(self.server.requests[-1]), ['hidden'])
+
+        self.env['RCC_NO_PROJECT_RULES'] = '2'
+        self.server.requests.clear()
+        proc = self.run_plain('--root', str(self.root), '--share-project')
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(b'RCC_NO_PROJECT_RULES must be 0 or 1', proc.stderr)
+        self.assertFalse(self.server.requests)
+
+    def test_chat_trust_rules_allows_allow_rules(self):
+        state = self.root / '.rcc'
+        state.mkdir()
+        (state / 'rules.json').write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'echo *', 'decision': 'allow'},
+        ]}), encoding='utf-8')
+        trusted = subprocess.run(
+            [str(mock.BIN), 'chat', '--no-save', '--root', str(self.root),
+             '--allow-shell', '--trust-rules', str(self.root)],
+            env=self.env, input=b'/exit\n', capture_output=True, timeout=15
+        )
+        self.assertEqual(trusted.returncode, 0, trusted.stderr)
+        self.assertFalse(self.server.requests)
+        implicit = subprocess.run(
+            [str(mock.BIN), 'chat', '--no-save', '--root', str(self.root),
+             '--allow-shell'],
+            env=self.env, input=b'/exit\n', capture_output=True, timeout=15
+        )
+        self.assertEqual(implicit.returncode, 2, implicit.stderr)
+        self.assertIn(b'only supports deny rules', implicit.stderr)
+        self.assertFalse(self.server.requests)
+
     def test_invalid_and_duplicate_rules_fail_before_network(self):
         bad = self.rules([
             {'tool': 'Read', 'match': '*', 'decision': 'ask'},

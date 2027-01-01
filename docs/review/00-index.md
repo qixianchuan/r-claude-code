@@ -1,5 +1,21 @@
 # 代码审查索引
 
+## 文档轮 3（README 中英文提升） · 0.3.43
+
+基线 `1d3ae7d`（`0.3.42`）。中英文 README 与索引层同步 0.3.43 最终数字（Rust 138 单测 + 11 集成、Python 239、覆盖率 92.97%）；修正过时表述与断句，英文 Known boundaries 补齐权限规则 v1 与取消边界两条。
+
+| 专题 | 结论 |
+|---|---|
+|[89 文档轮 3 复核](89-readme-round-3.md)|中英文 README 与索引同步最终数字（Rust 149、Python 239、合计 388、覆盖率 92.97%）；修正 14 项过时陈述与残缺句；英文 Known boundaries 补齐权限规则 v1 与取消边界；链接 180 文件 1369 条 0 断链|
+
+## 项目规则 deny-only 自动发现 · 0.3.43
+
+基线 `1d3ae7d`（`0.3.42`）。PERM-03 的「隐式项目规则自动发现」以 deny-only 形态落地：`--root` 自动发现 `DIR/.rcc/rules.json`，只接受 deny 规则（allow/ask 须显式 `--trust-rules`）；`RCC_NO_PROJECT_RULES` 开关与非法值联网前失败闭合。
+
+| 专题 | 结论 |
+|---|---|
+|[88 项目规则自动发现复核](88-project-rules-auto-discovery.md)|`--root` 自动发现生效且来源审计为 `project`；发现路径 allow/ask 启动即拒；显式信任整体接管发现；code review 修正 `chat` 入口在 `--trust-rules` 下仍跑自动发现的问题并补 e2e；Rust 138 单测 + 11 集成、Python 239、覆盖率 92.97%；`doctor` 与直跑路径未接入、不向上遍历父目录|
+
 ## 第三方许可全文收录 · 0.3.42
 
 基线 `a9d3589`（`0.3.41`）。REL-02 的「各 crate 许可全文」以 `licenses/` 旁车补上最后一个缺口：registry 无许可文件的 3 个 crate 收录 7 份正文并 SHA-256 锚定，`third_party.py` 失败闭合校验并新增 `--check`，`THIRD-PARTY.md` 达到 196/196 全覆盖。

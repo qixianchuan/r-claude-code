@@ -279,6 +279,13 @@ pub fn start(args: &[String]) -> Result<u8> {
         }
     }
     crate::permissions::Rules::load_user()?;
+    if !options.iter().any(|s| s == "--trust-rules") {
+        let root = options
+            .windows(2)
+            .find(|pair| pair[0] == "--root")
+            .map(|pair| std::path::PathBuf::from(&pair[1]));
+        crate::permissions::Rules::load_project_auto(root.as_deref())?;
+    }
     let mut current = if let Some(id) = resume {
         if !save || !options.is_empty() {
             return Err("Resume without file flags or --no-save");
