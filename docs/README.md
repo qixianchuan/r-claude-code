@@ -100,6 +100,7 @@
 - [82-cancel-race-tests.md](82-cancel-race-tests.md) — CR-008 收口：取消竞态专测（tokio 信号锁存探针定论、Edit 提交段 / 非 TTY 审批 / 只读批次执行中三窗口、产品源码零改动）
 - [83-third-party-license-texts.md](83-third-party-license-texts.md) — REL-02 第一批：第三方许可全文收录（`licenses/` 旁车 + `manifest.json` SHA-256 锚定、`third_party.py` 失败闭合校验与 `--check`、`THIRD-PARTY.md` 196 crate 正文全覆盖）
 - [84-project-rules-auto-discovery.md](84-project-rules-auto-discovery.md) — PERM-03：项目规则 deny-only 自动发现（`--root` 自动读取 `DIR/.rcc/rules.json`、仅接受 deny 规则、allow/ask 须显式 `--trust-rules`、`RCC_NO_PROJECT_RULES` 开关失败闭合）
+- [85-rule-hit-enumeration.md](85-rule-hit-enumeration.md) — PERM-03：权限规则全量命中枚举（预检审计附加字段 `rule_matches`、按 user → cli → project 加载顺序列出全部命中、胜出规则字段不变、Glob/Grep 调用级为空数组）
 
 ## 4. 审查与复核（review/）
 
@@ -175,10 +176,11 @@
 | 第三方许可全文收录 `0.3.42` | registry 缺失许可文件的 3 个 crate（r-efi、两个生成型 winapi）以 `licenses/` 旁车补齐并 SHA-256 锚定；脚本失败闭合校验旁车并新增 `--check`；修前汇总「缺失 3」，修后 196/196 全覆盖 | [87-third-party-license-texts.md](review/87-third-party-license-texts.md) |
 | 项目规则自动发现 `0.3.43` | `--root` 自动发现 `DIR/.rcc/rules.json`（缺失视为无规则）；发现路径 deny-only——allow/ask 启动即拒、须显式 `--trust-rules`；`RCC_NO_PROJECT_RULES` 开关与非法值联网前失败闭合；code review 修正 `chat` 入口 `--trust-rules` 守卫并补 e2e；修前 `--root` 运行完全不读项目规则文件 | [88-project-rules-auto-discovery.md](review/88-project-rules-auto-discovery.md) |
 | 文档轮 3 `0.3.43` | 中英文 README 与索引同步最终数字（Rust 138 单测 + 11 集成、Python 239、覆盖率 92.97%）；修正 14 项过时陈述（取消边界、隐式项目发现、Skill 子代理、文档导航 01–89 等）；英文 Known boundaries 补权限规则 v1 与取消边界两条 | [89-readme-round-3.md](review/89-readme-round-3.md) |
+| 全量命中规则枚举 `0.3.44` | 预检审计新增附加字段 `rule_matches`（始终存在，无命中为 `[]`），按 user → cli → project 加载顺序列出全部匹配目标规则（source/decision/match）；`rule_source`/`rule_match` 仍只记最高优先级胜出者，base Deny 与 repeated_denial 仍列语法命中；Glob/Grep 调用级空数组；新 Rust 单测与 tests/rules.py e2e | [90-rule-hit-enumeration.md](review/90-rule-hit-enumeration.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.43` / 388 测试 / LLVM 行覆盖 92.97%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.44` / 390 测试 / LLVM 行覆盖 93.01%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
