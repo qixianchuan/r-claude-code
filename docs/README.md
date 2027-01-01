@@ -145,6 +145,7 @@
 | Shell 沙箱第一批 `0.3.28` | `--sandbox` Windows Job Object 内存/进程/清理、Linux Landlock 写隔离、macOS 拒绝、345 测试与 92.44% 覆盖 | [71-shell-sandbox.md](review/71-shell-sandbox.md) |
 | Shell 沙箱第二批 `0.3.29` | Windows Low 完整性写隔离（root 外写入拒绝、`TEMP` 重定向、标签降 / 还原）、实现期修正的 verbatim 工作目录 / 规范 SID / 属性列表、353 测试与 92.48% 覆盖 | [72-low-integrity-sandbox.md](review/72-low-integrity-sandbox.md) |
 | Shell 沙箱第三批 `0.3.30` | Linux 沙箱临时目录（`TMPDIR` 重定向、平台无关 `Guard`、Windows 行为不变）、本机容器实测与未实测项、354 测试与 92.50% 覆盖 | [73-linux-sandbox-tmpdir.md](review/73-linux-sandbox-tmpdir.md) |
+| 文档轮 2 `0.3.30` | README 中英文提升的改前发现（15 项）与改后复核：数字与陈述对齐 `0.3.30` 源码、导航 / 锚点 / 架构图修正、英文入口补环境变量与已知边界、macOS runner 取消的判读 | [74-readme-round.md](review/74-readme-round.md) |
 
 ## 5. 维护规则
 

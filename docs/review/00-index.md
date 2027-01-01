@@ -1,8 +1,16 @@
 # 代码审查索引
 
+## 文档轮 2 · 0.3.30
+
+基线 `e0ad340`。纯文档轮：README 中英文提升——测试数字、沙箱名、Hooks 截断标记、MCP stderr、`Read` Deny 传播、审计字段、`prune --dry-run`、目录锚点、导航、架构图，以及英文 README 的环境变量 / 退出码 / 已知边界；同时把「macOS job 因 runner 容量被取消」的判读写进 [67](../67-github-actions-matrix.md)。不改源码与版本号。
+
+| 专题 | 结论 |
+|---|---|
+|[74 文档轮 2 复核](74-readme-round.md)|15 项改前发现全部修正；`README` + `docs` 全量本地链接 0 断链；新增命令示例用 release 实跑验证；run `53004100764` / `53062650117` 的 macOS job 是 runner 未分配被取消（无步骤执行），不是测试失败|
+
 ## Shell 沙箱第三批 · 0.3.30
 
-基线 `676d4a2`（`0.3.29`）。SH-01 第三批：Linux 的 Landlock 沙箱里 `/tmp` 不可写，沙箱命令的 `TMPDIR` / `TMP` / `TEMP` 指到 `<root>\.rcc-sandbox-tmp`（每问题创建、结束移除、残留复用）；守卫升为平台无关的 `sandbox::Guard`，Windows 行为不变。
+基线 `676d4a2`（`0.3.29`）。SH-01 第三批：Linux 的 Landlock 沙箱里 `/tmp` 不可写，沙箱命令的 `TMPDIR` / `TMP` / `TEMP` 指到 `<root>/.rcc-sandbox-tmp`（每问题创建、结束移除、残留复用）；守卫升为平台无关的 `sandbox::Guard`，Windows 行为不变。
 
 | 专题 | 结论 |
 |---|---|

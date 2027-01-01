@@ -58,15 +58,23 @@ export RCC_PROVIDER=openai                # or anthropic
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell
 ./target/release/rcc -p "Run the tests and summarize failures" --root . --allow-shell --sandbox
 
-# Sessions: list, resume, or prune old sessions for the current directory
+# Sessions: list, resume, or prune old sessions for the current directory (--dry-run only reports counts)
 ./target/release/rcc sessions
-./target/release/rcc sessions prune 5
+./target/release/rcc sessions prune 5 --dry-run
 ./target/release/rcc --resume
 
-# MCP offline demo
+# Opt-in extras (each needs its explicit flag; file formats are in the Chinese docs)
+./target/release/rcc skills                              # list built-in and user skills, offline
+./target/release/rcc chat --trust-skills .               # add project skills from ./.rcc/skills
+./target/release/rcc -p "Summarize a.txt" --root . --allow-read a.txt --allow-subagent
+
+# MCP offline demo (in-process server; calls ask for the confirmation code shown on screen)
 ./target/release/rcc mcp status
 ./target/release/rcc mcp list
+./target/release/rcc mcp call demo.echo 'hello'
 ```
+
+Inside a session, 17 slash commands are available: `/help` `/history` `/usage` `/sessions` `/resume` `/save` `/export` `/clear` `/exit` `/doctor` `/context` `/compact` `/model` `/models` `/mcp` `/skills` `/skill`.
 
 ### Build and verify from source
 
@@ -93,14 +101,14 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | Area | What it does |
 |---|---|
 | 🤖 **Agent loop** | Up to 8 rounds of model → batch validation → tools → results; up to 4 read-only tools in parallel with results restored in order; cooperative cancellation via Ctrl+C / ESC; exit codes 0/2/3/4/5/130 |
-| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock) |
+| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock; the temp directory is redirected inside the root) |
 | 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
 | 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste), streaming preview, JSONL sessions and `--resume`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
 | 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel |
-| 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
+| 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
-| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
+| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
 | ✅ **Quality** | 354 tests (Rust 129 + Python 225) · 92.50% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
@@ -115,14 +123,36 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 - Edits and Shell commands require a **six-digit confirmation** unless an explicit `--rules` allow rule matches; destructive calls are never silently enabled by project/user rules beyond the CLI baseline.
 - `--rules` / `--trust-rules` / `~/.rcc/rules.json` combine as **Deny > Ask > Allow**; CLI authorization is a hard floor.
 - `--rules-audit FILE` writes bounded precheck/result JSONL records; precheck write failures fail closed. Audit appends hold an exclusive `<FILE>.lock` sidecar and can rotate to `<FILE>.1` when `RCC_AUDIT_ROTATE_BYTES` is set.
-- Shell v0 defaults to **no OS sandbox** and runs with your user account; `--allow-shell --sandbox` enables Windows Job Object resource/process limits plus Low-integrity write isolation (writes outside the root are denied by the kernel; `TEMP`/`TMP` point into `<root>\.rcc-sandbox-tmp`; msys/Cygwin programs cannot run) or Linux Landlock write restriction to the root (`TMPDIR` redirected into `<root>\.rcc-sandbox-tmp`; no network/read isolation, no macOS sandbox). Hooks and MCP servers also execute with your user privileges. Only enable them for trusted inputs. See [69 · Shell sandbox (Chinese)](docs/69-shell-sandbox.md) , [70 · Low-integrity write isolation (Chinese)](docs/70-low-integrity-sandbox.md) and [71 · Linux sandbox temp directory (Chinese)](docs/71-linux-sandbox-tmpdir.md).
+- Shell v0 defaults to **no OS sandbox** and runs with your user account; `--allow-shell --sandbox` enables Windows Job Object resource/process limits plus Low-integrity write isolation (writes outside the root are denied by the kernel; `TEMP`/`TMP` point into `<root>\.rcc-sandbox-tmp`; msys/Cygwin programs cannot run) or Linux Landlock write restriction to the root (`TMPDIR`/`TMP`/`TEMP` redirected into `<root>/.rcc-sandbox-tmp`; no network/read isolation, no macOS sandbox). Hooks and MCP servers also execute with your user privileges. Only enable them for trusted inputs. See [69 · Shell sandbox (Chinese)](docs/69-shell-sandbox.md), [70 · Low-integrity write isolation (Chinese)](docs/70-low-integrity-sandbox.md) and [71 · Linux sandbox temp directory (Chinese)](docs/71-linux-sandbox-tmpdir.md).
+
+## ⚙️ Configuration
+
+Key environment variables (the full table is in the Chinese README):
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `RCC_PROVIDER` | `openai`, `anthropic`, or `protocol:model-id` to override the model | `openai` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | OpenAI-compatible protocol; custom base URLs must be HTTPS (or loopback HTTP); redirects and system proxies are never used | `https://api.openai.com/v1` |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` / `ANTHROPIC_BASE_URL` | Anthropic Messages protocol | `https://api.anthropic.com/v1` |
+| `RCC_CONTEXT_TOKENS` | Context window estimate, 1024–2000000 | `65536` |
+| `RCC_TIMEOUT_SECONDS` | Per model request, 1–600 | `90` |
+| `RCC_LOG` | `quiet` / `normal` / `trace` diagnostics | `normal` |
+| `RCC_NO_RCC` | `1` disables the automatic `RCC.md` injection under `--root` | unset (on) |
+| `RCC_NO_USER_RULES` | `1` skips `~/.rcc/rules.json` without reading it | unset (on) |
+| `RCC_AUDIT_ROTATE_BYTES` | Rotate `--rules-audit FILE` to `FILE.1` before exceeding this size, `1024..=1073741824` | unset (off) |
+
+Exit codes: `0` success · `2` arguments / configuration / authorization (incl. `doctor`) · `3` protocol · `4` budget, context or output limit · `5` HTTP, timeout or request failure · `130` cancelled.
+
+State lives in `%LOCALAPPDATA%\.rcc\` on Windows and `$HOME/.rcc/` elsewhere: `sessions/` (JSONL, plaintext), `checkpoints/`, `skills/`, `rules.json`, `commit.lock`. Project-level files under `<DIR>/.rcc/` (`skills/`, `hooks.json`, `rules.json`) are only read through `--trust-skills` / `--trust-hooks` / `--trust-rules`.
 
 ## 📚 Documentation
 
 The detailed design, acceptance and review documents are currently **Chinese-first**; this English README is the English entry point for the project. Key starting points:
 
+- [docs/README.md](docs/README.md) — documentation map (authoritative layer, design docs, stage records, review index)
 - [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md) — open items and known boundaries
 - [docs/41-roadmap.md](docs/41-roadmap.md) — roadmap and version strategy
+- [docs/QUALITY.md](docs/QUALITY.md) — quality gates and release conventions
 - [docs/19-source-guide.md](docs/19-source-guide.md) — source guide
 - [docs/review/00-index.md](docs/review/00-index.md) — review index
 - [docs/03-acceptance.md](docs/03-acceptance.md) — acceptance cases
@@ -130,8 +160,13 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.30` run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.30` run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
+- **Shell output and side effects**: each stream keeps at most 32 KiB and stdin is null; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
+- **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP` or delete them by hand.
+- **`--root` sends `RCC.md`**: when `--root DIR` is given and `DIR/RCC.md` exists (UTF-8, ≤16 KiB), it is sent to the provider as project preferences; `RCC_NO_RCC=1` disables this.
+- **No automatic retry**: non-2xx responses, timeouts and broken streams fail the request; errors show the status code only and never the response body.
+- **Token figures are local estimates**: `/usage` and `/context` approximate tokens from UTF-8 bytes (about 3 bytes per token for ASCII, about 1 token per CJK character); they are not billing data.
 - **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on HyperAI `gpt-6-astra` over the OpenAI-compatible protocol (`0.3.2` previously recorded 8/8). A HyperAI key probed at `0.3.26` works for OpenAI endpoints but `/v1/messages` returns 403; real Anthropic acceptance is not yet verified.
 - **Release assets**: third-party notices and signed release artifacts are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
 
