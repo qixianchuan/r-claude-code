@@ -83,7 +83,7 @@
 - [65-hooks-truncation-marker.md](65-hooks-truncation-marker.md) — HOOK-02 第三批：`clamp` 超限追加 `…[truncated]`、env 1024 / stdin 3800 共用、未超限不变与边界
 - [66-read-deny-filter-search.md](66-read-deny-filter-search.md) — PERM-03 第六批：`Read` Deny 自动过滤 `Glob`/`Grep` 候选路径、Read Allow 不充当白名单与边界
 - [67-github-actions-matrix.md](67-github-actions-matrix.md) — REL-01 跨平台验证基座：GitHub Actions Ubuntu/macOS 矩阵、`verify.py` + Ubuntu coverage、跨平台测试 `close_stdin` 修复与 CI 实测
-- [68-real-acceptance-rerun.md](68-real-acceptance-rerun.md) — REL-01 真实模型验收重跑：HyperAI OpenAI 兼容协议 R1–R11 全量 11/11（含 R9/R10/R11 首次通过）、边界与密钥脱敏
+- [68-real-acceptance-rerun.md](68-real-acceptance-rerun.md) — REL-01 真实模型验收重跑：第三方中转（One-API 兼容）端点 OpenAI 兼容协议 R1–R11 全量 11/11（含 R9/R10/R11 首次通过）、边界与密钥脱敏
 - [69-shell-sandbox.md](69-shell-sandbox.md) — SH-01 Shell 沙箱第一批：`--sandbox`、Windows Job Object（512 MiB/32 进程/无竞态启动）、Linux Landlock 写隔离、平台边界与测试
 - [70-low-integrity-sandbox.md](70-low-integrity-sandbox.md) — SH-01 Shell 沙箱第二批：Windows Low 完整性写隔离（受限令牌 + `CreateProcessAsUserW`、root 标签降 / 还原、`TEMP` 重定向）、实测事实与已知边界
 - [71-linux-sandbox-tmpdir.md](71-linux-sandbox-tmpdir.md) — SH-01 Shell 沙箱第三批：Linux 沙箱临时目录（平台无关 `Guard`、`TMPDIR` / `TMP` / `TEMP` 指进 root）、本机容器实测与未实测项、已知边界

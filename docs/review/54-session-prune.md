@@ -37,7 +37,7 @@
 - 3 个有效会话 + `/sessions prune 1`：删除 2 个旧会话，保留最新 `newest`；输出 `Removed 2 sessions (kept 1, skipped 0 busy)`。
 - 当前会话存在时 `/sessions prune 0`：当前会话不被删除，其它当前目录旧会话被清理；`/sessions` 只剩当前会话。
 - 用排他锁持有旧会话 `.lock` 时 `/sessions prune 1`：输出 `Removed 0 sessions (kept 2, skipped 1 busy)`，两文件仍在；释放锁后重试删除旧会话，输出 `Removed 1 sessions (kept 1, skipped 0 busy)`，剩 1 个。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.11`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.11`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

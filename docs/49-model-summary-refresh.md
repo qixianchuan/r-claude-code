@@ -42,7 +42,7 @@
 | `src/context.rs` | `Stats.summary`、`Selection.model`、`History::select` 标记模型摘要分支、`preview`/`fit` 填入、单测断言 | `Stats`、`Selection`、`History::select`、`History::preview`、`fit` |
 | `src/repl.rs` | `fresh_summary` 复用首次摘要 prompt+调用；`/compact model refresh` 分支（成功刷新/失败保留旧摘要/无旧 pair 不调用）；`show_context` 追加 `summary_pairs/summary_tokens/summary_used`；帮助文案 | `fresh_summary`、`/compact model refresh`、`show_context` |
 | `tests/session.py` | refresh 成功替换与下一请求使用新摘要、refresh HTTP 500 保留旧摘要、`/context` 摘要字段与默认无字段断言 | `test_compact_model_refresh_*`、`test_context_no_model` |
-| `scripts/accept_real.py` | 新增 `R11_compact_model_summary_refresh` 真实刷新用例（本机无 key，未实跑） | `R11_compact_model_summary_refresh` |
+| `scripts/accept_real.py` | 新增 `R11_compact_model_summary_refresh` 真实刷新用例（凭据不入库，未实跑） | `R11_compact_model_summary_refresh` |
 | `Cargo.toml` / `Cargo.lock` | 版本 `0.3.7` → `0.3.8`（纯数字递增） | — |
 
 ## 测试与验收
@@ -56,7 +56,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **107 单测 + 11 离线集成 = 118**，Python 各 **205**，合计 **323**；Python inventory：`edit29 hooks12 mcp9 mcp_stdio9 network40 providers16 rules9 search6 session41 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**8007/8648 = 92.59%**（`0.3.7` 为 7953/8587 = 92.62%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.8`，`rcc.exe` **10,628,096 字节（10.14 MB）**（`0.3.7` 10,642,944 字节，-14,848 / -0.14%）。
-- 真实模型：本机无可用 key，`0.3.8` 未运行 `accept_real.py`（含 R9/R10/R11）；最近真实记录仍为 `0.3.2` 的 8/8；R11 只是脚本用例，不写成已通过。
+- 真实模型：`0.3.8` 未运行 `accept_real.py`（含 R9/R10/R11；凭据不入库）；最近真实记录仍为 `0.3.2` 的 8/8；R11 只是脚本用例，不写成已通过。
 
 ## 已知边界
 

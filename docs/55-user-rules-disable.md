@@ -39,7 +39,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **108 单测 + 11 离线集成 = 119**，Python 各 **215**，合计 **334**；Python inventory：`edit32 hooks12 mcp9 mcp_stdio10 network40 providers16 rules10 search6 session46 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**8216/8870 = 92.63%**（`0.3.13` 为 8209/8863 = 92.62%；`permissions.rs` 1254 行/31 未覆盖 = 97.53%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.14`，`rcc.exe` **10,780,672 字节（10.28 MB）**（`0.3.13` 10,727,936 字节，+52,736 / +0.49%）。
-- 真实模型：本机 Moonshot 余额为 0，Anthropic 真实验收仍返回 HTTP 429；最近真实通过记录仍为 OpenAI 协议 `0.3.2` 的 8/8。
+- 真实模型：验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库；最近真实通过记录仍为 OpenAI 协议 `0.3.2` 的 8/8。
 
 ## 已知边界（PERM-03 残留）
 

@@ -51,7 +51,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **107 单测 + 11 离线集成 = 118**，Python 各 **208**，合计 **326**；Python inventory：`edit32 hooks12 mcp9 mcp_stdio9 network40 providers16 rules9 search6 session41 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**8031/8676 = 92.57%**（`0.3.8` 为 8007/8648 = 92.59%；`edit.rs` 377 行/30 未覆盖=92.04%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.9`，`rcc.exe` **10,689,024 字节（10.19 MB）**（`0.3.8` 10,628,096 字节，+60,928 / +0.57%）。
-- 真实模型：本机无可用 key，未运行 `accept_real.py`；最近真实记录仍为 `0.3.2` 的 8/8。
+- 真实模型：未运行 `accept_real.py`（凭据不入库）；最近真实记录仍为 `0.3.2` 的 8/8。
 
 ## 已知边界（FS-01 残留）
 

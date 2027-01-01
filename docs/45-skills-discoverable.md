@@ -76,7 +76,7 @@
 - `scripts/coverage.py` 门限通过：**7421/8014 = 92.60%**（`0.3.3` 为 7102/7681 = 92.46%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.4`，`rcc.exe` **10,410,496 字节（9.93 MB）**。
 - 验收对照：未信任目录不出现索引（Python 模型索引测试 + `--root` 读模式对照）；展开受预算约束（索引 4 KiB、正文 32 KiB 工具结果、上下文截断三层）；`/skills` 行为不变（离线目录/来源/引用 14 项原测试）；子代理内不开放（Rust `skill_catalog_trust_and_edit_shell_gates` + Python 子代理内外请求断言）；按调用加载正文（请求前后 body 不出现、调用后 tool 结果出现）。
-- 真实模型：本机无可用 key，`0.3.4` 未重跑 `accept_real.py`；本地回环覆盖 OpenAI 与 Anthropic 两种请求形态。
+- 真实模型：`0.3.4` 未重跑 `accept_real.py`（凭据不入库，验收受外部条件阻塞：HTTP 429/403）；本地回环覆盖 OpenAI 与 Anthropic 两种请求形态。
 
 ## 已知边界
 

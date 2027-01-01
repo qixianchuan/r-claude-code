@@ -40,7 +40,7 @@
 - 再次导出到同一路径：stderr 含 `Export destination already exists`，原文件字节不变。
 - 空路径：stderr 含 `Usage: /export PATH`；缺失父目录：`Export failed` 且不创建目录；含控制字符/NUL：`Invalid export path`（由 Rust 单测或 Python 覆盖，Python 输入含 NUL 可能受限，至少空路径与缺失父目录）。
 - `--no-save` 会话可导出：`Session: (new)`，不生成 `sessions/*.jsonl`；降级内存会话导出不影响降级状态。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.10`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.10`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

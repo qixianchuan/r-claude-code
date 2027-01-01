@@ -27,4 +27,4 @@
 - 全量 `python scripts/verify.py`（Debug/Release）通过：Rust **119（108 单测 + 11 离线集成）+ Python 219 = 338**（总数不变）。
 - `python scripts/coverage.py`：LLVM 行覆盖 **8418/9095 = 92.56%**（门槛 85% 通过）。
 - Release `rcc.exe` **10,714,112 字节（10.22 MB）**，`rcc --version` = `0.3.24`。
-- 真实模型未重跑（Moonshot 余额 0，Anthropic `R2` 返回 HTTP 429；最近真实通过仍为 `0.3.2` 8/8）。
+- 真实模型未重跑（验收受外部条件阻塞：HTTP 429/403；凭据与采购信息不入库；最近真实通过仍为 `0.3.2` 8/8）。

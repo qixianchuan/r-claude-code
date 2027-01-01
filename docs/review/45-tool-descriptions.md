@@ -24,7 +24,7 @@
 - `tests/edit.py::test_agent_edit_requires_fresh_read_after_apply`（276）：`Read` → `Edit`（`Applied`）→ 未重新 `Read` 再 `Edit` → `Read the authorized file first`；磁盘只应用第一次，确认码只出现一次。文案新公开的行为从此有测试。
 - **验证**：`cargo fmt`、`cargo clippy --offline --locked --all-targets -- -D warnings` 通过；`python scripts/verify.py` Rust 单测 88（+2）+ 离线集成 11，Python Debug/Release 各 193（+1），合计 **292**；`python scripts/coverage.py` 门限通过（**7003/7572 = 92.49%**，`0.3.1` 为 92.41%）；Release `rcc 0.3.2` 10,352,640 字节（9.87 MB）。
 - **尺寸实测**：顶层描述 2844 B（原 542 B），参数说明 940 B；按授权模式折合每个请求 +97（只建新文件）到 +626（只读 + `Subagent`）估算 token，改前风险 1 的估算已按此更正。
-- **真实模型验收（提交前实跑）**：`python scripts/accept_real.py --env-file <临时文件>` 对 HyperAI（`gpt-6-astra`，OpenAI Chat Completions 兼容中转）**8/8 通过**——`doctor` 离线解析；`-p` 纯文本回 `蓝色`；`--allow-read` 单工具 4.7 s 回 `蓝色`；双工具 7.5 s 严格输出 `a=蓝色,b=红色`，与 `0.3.0` 基线逐字相同，即 R4 格式遵循不低于改前；`chat` 两问落盘 3 行、`--resume` 回忆 `甲乙`；错 key → `HTTP 401` 退出码 5 且诊断不含 key；不可达端点 → `RequestFailed` 退出码 5；`/usage` 记 `reported_tokens=4100 missing_requests=0`。key 从本机 `~/.codex/config.toml` 读入临时 env 文件，跑完即删；没有运行所有者的 Sub2API `.bat`。
+- **真实模型验收（提交前实跑）**：`python scripts/accept_real.py --env-file <临时文件>` 对第三方中转（One-API 兼容）端点（`gpt-6-astra`）**8/8 通过**——`doctor` 离线解析；`-p` 纯文本回 `蓝色`；`--allow-read` 单工具 4.7 s 回 `蓝色`；双工具 7.5 s 严格输出 `a=蓝色,b=红色`，与 `0.3.0` 基线逐字相同，即 R4 格式遵循不低于改前；`chat` 两问落盘 3 行、`--resume` 回忆 `甲乙`；错 key → `HTTP 401` 退出码 5 且诊断不含 key；不可达端点 → `RequestFailed` 退出码 5；`/usage` 记 `reported_tokens=4100 missing_requests=0`。凭据不入库：只经临时 env 文件注入子进程，跑完即删。
 
 ## 非阻塞观察
 

@@ -1,8 +1,8 @@
 # 68 · REL-01 真实模型验收重跑（OpenAI 协议 R1–R11）
 
-日期：2026-12-31 · 版本：`0.3.27` · 平台：Windows x86_64 MSVC + HyperAI OpenAI 兼容端点
+日期：2026-12-31 · 版本：`0.3.27` · 平台：Windows x86_64 MSVC + 第三方中转（One-API 兼容）OpenAI 端点
 
-本批无产品代码改动。`0.3.26` 的跨平台 CI 已通过，但真实模型验收记录仍停留在 `0.3.2` 的 8/8，且 `R9`/`R10`/`R11` 这三个模型摘要用例从未实跑。本批用可用的 HyperAI OpenAI 兼容 key 对当前 release 二进制补跑 `scripts/accept_real.py` 全量 11 项，刷新 REL-01 证据。
+本批无产品代码改动。`0.3.26` 的跨平台 CI 已通过，但真实模型验收记录仍停留在 `0.3.2` 的 8/8，且 `R9`/`R10`/`R11` 这三个模型摘要用例从未实跑。本批用第三方中转（One-API 兼容）端点的凭据对当前 release 二进制补跑 `scripts/accept_real.py` 全量 11 项，刷新 REL-01 证据。
 
 ## 范围
 
@@ -34,7 +34,7 @@ R11_compact_model_summary_refresh  PASS   24.4s  summary_refreshed=true summary_
 ## 边界
 
 - 这是单次真实运行记录，模型按 ID 路由到上游，输出仍有随机性；不保证每次运行时间与文本一致。
-- 仅覆盖 OpenAI 兼容协议；同一 HyperAI key 的 Anthropic `/v1/messages` 返回 403（该分组不允许 `/v1/messages` dispatch），不能替代 Anthropic 协议验收。
+- 仅覆盖 OpenAI 兼容协议；Anthropic 协议验收受外部条件阻塞（HTTP 429/403），不能由本批替代；凭据与采购信息不入库。
 - `accept_real.py` 不进 CI、真实 key 不进仓库；工程回归仍以回环模拟为主。
 - 真实模型摘要质量、费用与长会话压缩效果仍未做系统评估；`R9`–`R11` 只验证流程、状态与用量归属。
 - 远程 Gitee CI 结果仍未核对（REL-01 剩余项）。

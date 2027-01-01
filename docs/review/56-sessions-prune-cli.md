@@ -33,7 +33,7 @@
 - 创建 3 个会话后 `rcc sessions prune 1` 退出码 0，stdout 含 `Removed 2 sessions (kept 1, skipped 0 busy)`，只剩最新日志。
 - `rcc sessions prune x` / `rcc sessions prune 100001` / `rcc sessions prune` 退出码 2，stderr 含 `rcc sessions prune KEEP`，不删除任何日志。
 - 既有 REPL `/sessions prune`、导出、保存/恢复测试全部回归通过。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.13`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.13`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

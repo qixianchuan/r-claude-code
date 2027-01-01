@@ -36,7 +36,7 @@
 - 假服务器 `fail_stdio` 写 5000 个 `x` + `server-tail-marker` 后退出：`rcc mcp --config ... status` 退出码 3，stderr 含 `MCP stderr:`、`server-tail-marker`，不含连续超过 600 个 `x`（摘要 ≤512 字符）。
 - `noisy` 服务器启动时写 `noisy warning` 后正常 discover/list：`list` 退出码 0、stdout 含 `demo.echo`，stderr 不含 `MCP stderr`/`noisy warning`。
 - 既有 stdio 测试（list/schema/status、审批 call、agent 工具、规则、超时取消等）全部回归通过。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.12`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.12`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

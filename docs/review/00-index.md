@@ -74,11 +74,11 @@
 
 ## REL-01 真实模型验收重跑 · 0.3.27
 
-基线 `7ebbb9e9`（`0.3.26`）。REL-01 真实模型验收：用 HyperAI OpenAI 兼容 key 对当前 release 二进制运行 `scripts/accept_real.py` 全量 `R1`–`R11`，`R9`/`R10`/`R11` 首次真实通过；产品源码零改动，仅版本号 `0.3.26` → `0.3.27` 与文档同步。
+基线 `7ebbb9e9`（`0.3.26`）。REL-01 真实模型验收：用第三方中转（One-API 兼容）端点凭据对当前 release 二进制运行 `scripts/accept_real.py` 全量 `R1`–`R11`，`R9`/`R10`/`R11` 首次真实通过；产品源码零改动，仅版本号 `0.3.26` → `0.3.27` 与文档同步。
 
 | 专题 | 结论 |
 |---|---|
-|[70 REL-01 真实模型验收重跑复核](70-real-acceptance-rerun.md)|`accept_real.py` **11/11 passed**（R1–R11；R9 `summary_ready=true mode=compact+model`、R10 `summary_merged=true mode=compact+model`、R11 `summary_refreshed=true summary_used=true`）；本地 Rust 119 + Python 220 = 339、覆盖率 8424/9102 = 92.55%、release 10,777,600 字节；Anthropic `/v1/messages` 403 与 Gitee CI 未核对列为边界|
+|[70 REL-01 真实模型验收重跑复核](70-real-acceptance-rerun.md)|`accept_real.py` **11/11 passed**（R1–R11；R9 `summary_ready=true mode=compact+model`、R10 `summary_merged=true mode=compact+model`、R11 `summary_refreshed=true summary_used=true`）；本地 Rust 119 + Python 220 = 339、覆盖率 8424/9102 = 92.55%、release 10,777,600 字节；Anthropic 协议验收受外部条件阻塞（HTTP 429/403）与 Gitee CI 未核对列为边界|
 
 ## GitHub Actions 跨平台验证基座 · 0.3.26
 
@@ -230,7 +230,7 @@
 
 | 专题 | 结论 |
 |---|---|
-|[51 模型摘要刷新复核](51-model-summary-refresh.md)|Rust 118（107 单测 + 11 离线集成）+ Python 205（+2 = session 41）= 323 测试通过，LLVM 行覆盖 92.59%（8007/8648）；`refresh` 成功替换下一请求生效、HTTP 500 保留旧摘要、无旧 pair/无 key 不请求、`/context` 摘要字段与默认输出兼容、`Selection.model`/`Stats.summary` 均有断言；默认路径与 `0.3.7` 全部回归通过；真实模型本机无 key 未重跑，刷新为“重做”语义、失败保留旧摘要与 `summary_tokens` 本地估算列为非阻塞观察|
+|[51 模型摘要刷新复核](51-model-summary-refresh.md)|Rust 118（107 单测 + 11 离线集成）+ Python 205（+2 = session 41）= 323 测试通过，LLVM 行覆盖 92.59%（8007/8648）；`refresh` 成功替换下一请求生效、HTTP 500 保留旧摘要、无旧 pair/无 key 不请求、`/context` 摘要字段与默认输出兼容、`Selection.model`/`Stats.summary` 均有断言；默认路径与 `0.3.7` 全部回归通过；真实模型未重跑（凭据不入库），刷新为“重做”语义、失败保留旧摘要与 `summary_tokens` 本地估算列为非阻塞观察|
 
 ## 模型摘要增量合并 · 0.3.7
 
@@ -238,15 +238,15 @@
 
 | 专题 | 结论 |
 |---|---|
-|[50 模型摘要增量合并复核](50-model-summary-merge.md)|Rust 118（107 单测 + 11 离线集成）+ Python 203 = 321 测试通过，LLVM 行覆盖 92.62%；合并 prompt 预算/上一摘要截断/newer 省略单测、首次/合并成功与 HTTP 500 保留旧摘要/无新 pair 不调用回环均有断言；默认路径与 `0.3.6` 全部回归通过；真实模型本机无 key 未重跑，真实长会话保真度与强制刷新入口列为非阻塞观察|
+|[50 模型摘要增量合并复核](50-model-summary-merge.md)|Rust 118（107 单测 + 11 离线集成）+ Python 203 = 321 测试通过，LLVM 行覆盖 92.62%；合并 prompt 预算/上一摘要截断/newer 省略单测、首次/合并成功与 HTTP 500 保留旧摘要/无新 pair 不调用回环均有断言；默认路径与 `0.3.6` 全部回归通过；真实模型未重跑（凭据不入库），真实长会话保真度与强制刷新入口列为非阻塞观察|
 
 ## 级联压缩 · 0.3.6
 
-基线 `47cc6f7`（`0.3.5`）。`context::fit` 旧工具输出截短保持原行为；本地模板在第一条 `Q` 完整时省略重复 `Objective`、长 `Q` 截断仍保留短 `Objective`；新增显式 `/compact model`：一次无工具模型摘要（OpenAI/Anthropic 共用 `Provider::roundtrip`、输入/输出有界），缓存于 REPL `Scope`，摘要用量并入下一 Pair，失败/无 key/超时/空响应/Ctrl+C 回退本地模板；`/context` 摘要生效时显示 `mode=compact+model`；`accept_real.py` 新增 R9（本机无 key 未实跑）。
+基线 `47cc6f7`（`0.3.5`）。`context::fit` 旧工具输出截短保持原行为；本地模板在第一条 `Q` 完整时省略重复 `Objective`、长 `Q` 截断仍保留短 `Objective`；新增显式 `/compact model`：一次无工具模型摘要（OpenAI/Anthropic 共用 `Provider::roundtrip`、输入/输出有界），缓存于 REPL `Scope`，摘要用量并入下一 Pair，失败/无 key/超时/空响应/Ctrl+C 回退本地模板；`/context` 摘要生效时显示 `mode=compact+model`；`accept_real.py` 新增 R9（凭据不入库，未实跑）。
 
 | 专题 | 结论 |
 |---|---|
-|[49 级联压缩复核](49-cascade-compaction.md)|Rust 117（106 单测 + 11 离线集成）+ Python 201 = 318 测试通过，LLVM 行覆盖 92.62%；三级级联各级单测、`/compact model` OpenAI/Anthropic 回环、HTTP 500 回退本地、无 key 零请求均有断言；默认 `/compact` / overflow / 小预算 / 恢复保持通过；真实模型本机无 key 未重跑，摘要质量、增量合并与级别 1 既有优先级列为非阻塞观察|
+|[49 级联压缩复核](49-cascade-compaction.md)|Rust 117（106 单测 + 11 离线集成）+ Python 201 = 318 测试通过，LLVM 行覆盖 92.62%；三级级联各级单测、`/compact model` OpenAI/Anthropic 回环、HTTP 500 回退本地、无 key 零请求均有断言；默认 `/compact` / overflow / 小预算 / 恢复保持通过；真实模型未重跑（凭据不入库），摘要质量、增量合并与级别 1 既有优先级列为非阻塞观察|
 
 ## 搜索并行化 · 0.3.5
 
@@ -254,7 +254,7 @@
 
 | 专题 | 结论 |
 |---|---|
-|[48 搜索并行化复核](48-search-parallel.md)|Rust 110（99 单测 + 11 离线集成）+ Python 198 = 308 测试通过，LLVM 行覆盖 92.46%；三组同 corpus 直调扫描 4.44× / 4.13× / 4.55×，五条 CLI 命令与 `0.3.4` 逐字节一致；取消、`.gitignore` 规则栈、64 层深度与常量守卫均有断言；CLI 墙钟受约 40 ms 启动开销稀释、线程上限 8 为实测选择列为非阻塞观察；真实模型本机无 key 未重跑|
+|[48 搜索并行化复核](48-search-parallel.md)|Rust 110（99 单测 + 11 离线集成）+ Python 198 = 308 测试通过，LLVM 行覆盖 92.46%；三组同 corpus 直调扫描 4.44× / 4.13× / 4.55×，五条 CLI 命令与 `0.3.4` 逐字节一致；取消、`.gitignore` 规则栈、64 层深度与常量守卫均有断言；CLI 墙钟受约 40 ms 启动开销稀释、线程上限 8 为实测选择列为非阻塞观察；真实模型未重跑（凭据不入库）|
 
 ## Skills 模型可发现 · 0.3.4
 
@@ -262,7 +262,7 @@
 
 | 专题 | 结论 |
 |---|---|
-|[47 Skills 模型可发现复核](47-skills-discoverable.md)|Rust 106（95 单测 + 11 离线集成）+ Python 198 = 304 测试通过，LLVM 行覆盖 92.60%；索引不预注入正文、未信任目录隔离、歧义/未知/非法正文、32 KiB 结果与 1024 窗口截断、OpenAI/Anthropic 回环、编辑/Shell 关闭与子代理不开放均有断言；真实模型本机无 key 未重跑|
+|[47 Skills 模型可发现复核](47-skills-discoverable.md)|Rust 106（95 单测 + 11 离线集成）+ Python 198 = 304 测试通过，LLVM 行覆盖 92.60%；索引不预注入正文、未信任目录隔离、歧义/未知/非法正文、32 KiB 结果与 1024 窗口截断、OpenAI/Anthropic 回环、编辑/Shell 关闭与子代理不开放均有断言；真实模型未重跑（凭据不入库）|
 
 ## RCC.md 默认注入 · 0.3.3
 
@@ -270,7 +270,7 @@
 
 | 专题 | 结论 |
 |---|---|
-|[46 RCC.md 默认注入复核](46-rcc-md-default.md)|Rust 100（89 单测 + 11 离线集成）+ Python 193 = 293 测试通过，LLVM 行覆盖 92.46%；自动加载 / 关闭 / 拒绝 / `--allow-edit` 组合 / `/doctor` 来源与大小 / 日志不外泄均有回环断言；真实模型本机无 key 未重跑；直接文件 symlink 等列为非阻塞观察|
+|[46 RCC.md 默认注入复核](46-rcc-md-default.md)|Rust 100（89 单测 + 11 离线集成）+ Python 193 = 293 测试通过，LLVM 行覆盖 92.46%；自动加载 / 关闭 / 拒绝 / `--allow-edit` 组合 / `/doctor` 来源与大小 / 日志不外泄均有回环断言；真实模型未重跑（凭据不入库）；直接文件 symlink 等列为非阻塞观察|
 
 ## 工具描述能力化 · 0.3.2
 

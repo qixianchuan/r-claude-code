@@ -11,7 +11,7 @@
   1. 每级单独可测：旧工具输出裁剪（现有 `fit` 第一段）→ 本地模板摘录（现有 `render_compact`）→ opt-in 模型摘要（新增，默认关闭）。
   2. 关闭模型摘要时行为与 `0.3.5` 一致（除观察 1 拍板的本地模板 `Objective` 去重，见下）。
   3. 模型摘要失败回退到上一级（本地模板摘录；本地模板也放不下则最近完整 pair 回退），不改变退出码，交互继续。
-  4. `scripts/accept_real.py` 增加一例真实摘要用例（本机无 key，不宣称实跑）。
+  4. `scripts/accept_real.py` 增加一例真实摘要用例（凭据不入库，不宣称实跑）。
 - **决策 1：opt-in 入口用显式命令 `/compact model`，不做隐式触发**。默认 `/compact` 仍只是本地模板、不额外调用模型；只有用户输入 `/compact model` 才发生一次模型请求。理由：符合 [21](../21-harness-5-rounds.md) “必须 opt-in：明确命令 + 明确费用/失败回退，不能悄悄来”，也保证无 API key 的 `/context`、`/compact`、`/compact off` 路径仍零网络请求。
 - **决策 2：摘要缓存到 REPL 的 `Scope`，覆盖 `pairs[..len-2]`**。命令成功时记录 `upto = pairs.len() - 2`（保留最后两对完整 pair 不被摘要代表）与渲染后的摘要文本；后续新增 pair 仍完整加入，不自动重摘。若摘要 + 新完整对放不下，当前请求自动按级联退回本地模板（再从本地模板回退最近完整对），不强制使用过期摘要。`/compact`、`/compact off`、`/clear`、`/model`、`/resume` 清掉摘要缓存；再次 `/compact model` 重新摘要当前旧前缀。
 - **决策 3：模型摘要输入/输出有界且不发明事实**。prompt 由 `context::summary_prompt(pairs, budget)` 构造：预算为 `capacity(window).saturating_sub(256).clamp(128, 4096)`（`SUMMARY_INPUT_TOKENS=4096`），按最新旧对倒序装入，每条 `Q`/`A` 各截到 256 估算 token，至少装入一对才发起；装不下更多旧对时在正文前注明 `(showing the latest X of Y older pairs; other older pairs omitted)`。指令要求按 `Objective / Details / Completed / Active / Blocked / Next Move / Relevant Files` 输出纯文本摘要并禁止编造。输出必须是 `finish_reason=stop` 的纯文本，空文本/含 NUL/工具调用按失败处理；截到 `SUMMARY_OUTPUT_TOKENS = 1024`，加 `History summary (model-generated; older pairs summarized; one model call):` 头，避免与本地模板的 `local excerpts only; no model call` 混淆。摘要请求不带 `tools`，OpenAI/Anthropic 共用同一条流式往返路径，遵守现有鉴权/重定向/大小/超时边界。
@@ -25,7 +25,7 @@
 - **风险 5：摘要输入超过上下文窗口或成本无界**。决策：`summary_prompt` 总预算取 `capacity(window).saturating_sub(256).min(4096).max(128)`，并在构造后用 `estimate` 再校验；单对 `Q/A` 各 256，输出 1024；`/context` 预览按同一预算估算摘要成本。
 - **风险 6：`History` 新增字段破坏现有字面量与测试**。决策：新增 `summary: Option<SummaryRef<'a>>` 均实现 `Default`；更新 `context.rs` / `repl.rs` 的结构字面量并保留 `History::default()` 行为（`summary=None`）；单测参数化验证关闭摘要时选择结果与原逻辑一致。
 - **风险 7：`/context` 输出格式影响既有断言**。决策：默认（无摘要）仍为 `mode=auto|compact`；仅摘要生效时显示 `mode=compact+model`，其余字段名/顺序不变；`/compact model` 成功和失败都打印同一状态行便于核对。
-- **风险 8：真实摘要用例无法在本机验证**。决策：`accept_real.py` 新增 R9（opt-in 摘要、请求成功且结果被使用、摘要失败回退本地）；本机无 key，只能在文档明确标注“已加入未实跑”，不把未跑写成通过。
+- **风险 8：真实摘要用例无法在本机验证**。决策：`accept_real.py` 新增 R9（opt-in 摘要、请求成功且结果被使用、摘要失败回退本地）；凭据不入库，只能在文档明确标注“已加入未实跑”，不把未跑写成通过。
 - **验收口径**：Rust 单测覆盖摘要 prompt 边界、输出校验、摘要选择胜出/过期/过大回退、`Objective` 去留、旧工具输出裁剪后不触发摘录；Python 回环覆盖 `/compact model` 成功（请求无 tools、摘要头进入下一请求、旧 pair 被替换、`/context` mode）、模型 HTTP 失败回退本地、无 key 不崩溃；默认 `/compact`、overflow、小预算、恢复等既有测试不变；`verify.py` Debug/Release、`coverage.py`、版本/体积/指标按实际输出回填文档；两个英文提交（feat + docs）并 push。
 
 ## 改后复核
@@ -48,7 +48,7 @@
   - 默认 `/compact`、overflow、`--history-budget 11` 小预算回退、长历史 `--resume`、`/context` 无 key 零请求与既有 `test_compact_is_local_and_reversible` / `test_compact_small_budget_fallback` / `test_overflow_extracts_old_history` 全部保持通过；本地模板仅按决策 5 去掉完整 Q 时重复的 `Objective`，Python 断言同步验证。
   - `tests/session.py` 新增 2 项：成功路径验证摘要请求 `messages` 仅 1 条、无 `tools`、包含旧对与 `Earlier conversation:`、不包含最近两对；下一请求首条内容以 `History summary (model-generated; older pairs summarized; one model call):` 开头、含摘要与保留 pair、不再含已被摘要的旧问；`/context` 显示 `mode=compact+model`/`excerpts=1`；`missing_requests=5` 证明摘要用量待记并并入下一 pair。失败路径验证 HTTP 500 后 stderr 提示 `Model summary failed` / `using local excerpts`，下一请求回到 `History summary (local excerpts only` 且含原问与长答案被截断。
   - `tests/providers.py` 新增 `test_anthropic_compact_model_summary`：验证摘要请求走 `/v1/messages`、无 `tools`、`x-api-key` 与 `anthropic-version` 头、摘要进入下一请求首条 user 内容。
-- `scripts/accept_real.py` 新增 `R9_compact_model_summary`：真实模型下输入三问后 `/compact model`，断言 `Model summary ready: 1 older pairs summarized` 与 `mode=compact+model`。本机无 key，`accept_real.py` 未执行；不把 R9 记作已通过。
+- `scripts/accept_real.py` 新增 `R9_compact_model_summary`：真实模型下输入三问后 `/compact model`，断言 `Model summary ready: 1 older pairs summarized` 与 `mode=compact+model`。凭据不入库，`accept_real.py` 未执行；不把 R9 记作已通过。
 - **测试与指标**：`python scripts/verify.py` Debug/Release 双通过——Rust **106 单测（+7）+ 11 离线集成 = 117**，Python 各 **201（+3）**，合计 **318**；`cargo fmt --check`、`cargo clippy --offline --locked --all-targets -- -D warnings` 通过；`python scripts/coverage.py` **7877/8505 = 92.62%**（`0.3.5` 为 7606/8226 = 92.46%，门限 85%）；Release `rcc 0.3.6` **10,614,784 字节（10.12 MB）**，较 `0.3.5` 10,632,192 字节减少 17,408 字节（-0.16%）。
 - **验收对照**：级别 1/2/3 各有独立单测（`cascade_level1_*`、既有 `selector_*`/`compact_*`、`model_summary_*` 与 Python `/compact model` 成功用例）；模型摘要在无 key、HTTP 500、空/无效输出、协议错误/工具调用分支均回退本地模板并继续交互；默认 `/compact` / `model` 关闭时除 `Objective` 去重外行为不变；`accept_real.py` 已加入真实摘要用例（未实跑）。
 
@@ -60,10 +60,10 @@
 4. **摘要请求错误路径的用量口径**：HTTP/协议/流错误拿不到 usage 时按一次 missing 处理（HTTP 失败不记 tokens）；HTTP 成功且 `Stop::End` 但文本无效时 tokens 仍记入待记用量并回退本地模板，避免隐藏已发生的调用成本；已在 [47](../47-cascade-compaction.md) 写明。
 5. **`fit` 级别 1 的既有优先级未改**：本轮工具输出与历史争抢预算时仍优先保留当前工具输出（必要时截短），旧历史回退到更少完整 pair；这是 `0.3.5` 已有行为，`cascade_level1_prunes_tool_output_before_history_selection` 只钉住“工具输出裁剪后不触发历史摘录”，未改变 fit 的优先级策略。
 6. **Release 体积反而减少**：10,632,192 → 10,614,784 字节（-17,408，-0.16%），新增代码量与优化/对齐变化未逐项归因，只记录实际产物大小，不据此下“更小代码”结论。
-7. **真实模型未重跑**：本机无可用 key；`0.3.6` 只做离线回环与单测验收，最近真实模型记录仍为 `0.3.2` 的 8/8；新增 `R9_compact_model_summary` 需有 key 时补跑。
+7. **真实模型未重跑**：凭据不入库；`0.3.6` 只做离线回环与单测验收，最近真实模型记录仍为 `0.3.2` 的 8/8；新增 `R9_compact_model_summary` 需有 key 时补跑。
 8. **`/compact model` 用量展示**：摘要 tokens 先暂存在 `Scope.pending_usage`，下一次 `ask` 才进入 Pair 的 `Usage`；期间 `/usage` 会额外算入待记值，但 `last_request_estimate` / `/context` 仍只反映已保存 Pair 的 `usage.last`，与原设计一致。
 
 ## 结论
 
-**通过，可提交。** 三级级联边界清晰：级别 1 旧工具输出裁剪与级别 2 本地模板保持既有行为（仅按观察 1 在完整 Q 时省略重复 `Objective`），级别 3 为显式 `/compact model` 的一次无工具模型摘要，带输入/输出边界、REPL 缓存、用量待记、Ctrl+C 取消与失败回退本地模板；默认路径不额外调用模型。Rust 106 单测 + 11 离线集成与 Python 201 项测试全绿，LLVM 行覆盖 92.62%，版本 `0.3.6` 纯数字递增；`accept_real.py` 已加 R9（本机无 key 未实跑）。真实模型摘要质量、增量合并、摘要输入采样与级别 1 既有优先级列为非阻塞观察。
+**通过，可提交。** 三级级联边界清晰：级别 1 旧工具输出裁剪与级别 2 本地模板保持既有行为（仅按观察 1 在完整 Q 时省略重复 `Objective`），级别 3 为显式 `/compact model` 的一次无工具模型摘要，带输入/输出边界、REPL 缓存、用量待记、Ctrl+C 取消与失败回退本地模板；默认路径不额外调用模型。Rust 106 单测 + 11 离线集成与 Python 201 项测试全绿，LLVM 行覆盖 92.62%，版本 `0.3.6` 纯数字递增；`accept_real.py` 已加 R9（凭据不入库，未实跑）。真实模型摘要质量、增量合并、摘要输入采样与级别 1 既有优先级列为非阻塞观察。
 

@@ -40,7 +40,7 @@
 - **回环验证明细**：
   - `test_compact_model_merge_updates_summary`（`tests/session.py`）：首次 `/compact model` 请求无 `tools`、无 `Previous summary:`、含 `Earlier conversation:` 与 `- Q: first`；`fourth` 后再次 `/compact model` 的合并请求含 `Previous summary:`、`Objective: initial pass`、`Newer conversation to merge:`、`- Q: second`，不含 `- Q: third`/`- Q: fourth` 且无 `tools`；连续第三次 `/compact model` 输出 `Model summary already covers all older pairs` 且总请求数仍为 7；`fifth` 请求首条以模型摘要头开头、含 `Objective: merged pass`，保留 `third`/`fourth`、不含 `second`；`excerpts=2`、`mode=compact+model`、`missing_requests=7`；第 5 条日志 `compressed=true`。
   - `test_compact_model_merge_failure_keeps_previous_summary`：合并请求返回 HTTP 500，stderr 含 `Model summary update failed` 与 `keeping previous model summary`；下一请求仍以模型摘要头开头并含旧摘要 `Objective: initial pass` 与保留的 `second`，不含已被摘要的 `first`；`/context` 保持 `mode=compact+model`；请求总数 7。
-- **验收对照**：首次生成/失败回退/无 key/Anthropic 路径与 0.3.6 测试全过；增量合并成功、无新 pair 不调用、合并失败保留旧摘要均有单测或回环断言；`accept_real.py` 新增 `R10_compact_model_summary_merge`（本机无 key 未实跑），R9 保持未实跑；版本 `0.3.7` 纯数字递增。
+- **验收对照**：首次生成/失败回退/无 key/Anthropic 路径与 0.3.6 测试全过；增量合并成功、无新 pair 不调用、合并失败保留旧摘要均有单测或回环断言；`accept_real.py` 新增 `R10_compact_model_summary_merge`（凭据不入库，未实跑），R9 保持未实跑；版本 `0.3.7` 纯数字递增。
 
 ## 非阻塞观察
 
@@ -49,10 +49,10 @@
 3. **合并失败保留旧摘要而非本地模板**：这是对 `0.3.6` “失败回退上一级”的细化；如果旧摘要已经过期或加上最近完整对后放不下，下一次请求仍由 `History::select` 自动回退本地模板（单测 `oversized_model_summary_falls_back_to_local_template` 覆盖），不会硬塞过期摘要。
 4. **合并输入无效但 HTTP 成功时仍记 tokens**：`Stop::End` 返回后先 `pending_usage.record(tokens)` 再校验 `model_excerpt`，空/含 NUL/超长截断结果无效时旧摘要保持不变但费用如实并入下一 Pair；HTTP 失败无 usage 计 missing；与 0.3.6 一致。
 5. **Provider 方法签名变化仅限内部**：`Provider` 位于 binary crate 的 `provider` 模块，不对外暴露库 API；`ChatProvider` trait 未改，`Provider::request` 与 `roundtrip` 行为未改，既有 providers/network/session 全部通过。
-6. **真实模型未重跑**：本机无可用 key；`0.3.7` 只做离线回环与单测验收，最近真实模型记录仍为 `0.3.2` 的 8/8；R9/R10 需有 key 时补跑。
+6. **真实模型未重跑**：凭据不入库；`0.3.7` 只做离线回环与单测验收，最近真实模型记录仍为 `0.3.2` 的 8/8；R9/R10 需有 key 时补跑。
 7. **覆盖率与体积**：行覆盖率仍为 92.62%（分子分母同步增加 76/82 行），Release 体积 +28,160 字节（+0.27%），未逐项归因。
 
 ## 结论
 
-**通过，可提交。** `0.3.7` 把 `/compact model` 从一次性摘要推进为可增量合并的会话内摘要状态：已有摘要只合并 `upto..old_count` 的新旧 pair，合并 prompt 有界并保留上一摘要；无新 pair 不调用模型；合并失败保留旧摘要，首次失败仍回退本地模板；`Provider::summarize` 职责收窄、OpenAI/Anthropic 共用路径未改。Rust 107 单测 + 11 离线集成与 Python 203 项测试全绿，LLVM 行覆盖 92.62%，版本 `0.3.7` 纯数字递增；`accept_real.py` 新增 R10（本机无 key 未实跑）。真实长会话保真度、强制刷新入口与体积变化列为非阻塞观察。
+**通过，可提交。** `0.3.7` 把 `/compact model` 从一次性摘要推进为可增量合并的会话内摘要状态：已有摘要只合并 `upto..old_count` 的新旧 pair，合并 prompt 有界并保留上一摘要；无新 pair 不调用模型；合并失败保留旧摘要，首次失败仍回退本地模板；`Provider::summarize` 职责收窄、OpenAI/Anthropic 共用路径未改。Rust 107 单测 + 11 离线集成与 Python 203 项测试全绿，LLVM 行覆盖 92.62%，版本 `0.3.7` 纯数字递增；`accept_real.py` 新增 R10（凭据不入库，未实跑）。真实长会话保真度、强制刷新入口与体积变化列为非阻塞观察。
 

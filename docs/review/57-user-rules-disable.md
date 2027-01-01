@@ -37,7 +37,7 @@
 - 用户规则文件为非法 JSON 且 `RCC_NO_USER_RULES=1`：不因用户规则失败，正常进入模型请求并退出码 0。
 - `RCC_NO_USER_RULES=2`：退出码 2，stderr 含 `RCC_NO_USER_RULES must be 0 or 1`，不发模型请求。
 - 既有用户规则/项目规则/审计测试全部回归通过。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.14`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.14`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

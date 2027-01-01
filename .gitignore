@@ -1,6 +1,9 @@
 /target/
 __pycache__/
-# 签名材料：私钥只放 %USERPROFILE%\.rcc\signing\，本地签名产物随 target/dist 一起不入库。
+# 凭据与签名材料：私钥只放 %USERPROFILE%\.rcc\signing\，本地签名产物随 target/dist 一起不入库。
+.env
+*.pem
 *.key
+*.p12
 *.minisig
 signing/

@@ -55,7 +55,7 @@
 | `src/context.rs` / `src/provider.rs` / `src/repl.rs` 单测 | 摘要 prompt 边界/省略说明/输出校验、摘要选择与过大回退、`Objective` 去留、级别 1 裁剪 | `#[cfg(test)] mod tests` |
 | `tests/session.py` | OpenAI 回环：`/compact model` 成功（摘要请求无 tools、下一请求用摘要、旧 pair 被替换、`/context` mode、用量待记）、HTTP 500 回退本地、无 key 不崩溃 | `Session.test_compact_model_*` |
 | `tests/providers.py` | Anthropic 回环 `/compact model` 摘要（`/v1/messages`、无 tools、鉴权头、摘要进入下一请求） | `Providers.test_anthropic_compact_model_summary` |
-| `scripts/accept_real.py` | 新增 `R9_compact_model_summary` 真实摘要用例（本机无 key，未实跑） | `R9_compact_model_summary` |
+| `scripts/accept_real.py` | 新增 `R9_compact_model_summary` 真实摘要用例（凭据不入库，未实跑） | `R9_compact_model_summary` |
 | `Cargo.toml` / `Cargo.lock` | 版本 `0.3.5` → `0.3.6`（纯数字递增） | — |
 
 ## 测试与验收
@@ -66,7 +66,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **106 单测 + 11 离线集成 = 117**，Python 各 **201**，合计 **318**；Python inventory：`edit29 hooks12 mcp9 mcp_stdio9 network40 providers16 rules9 search6 session37 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**7877/8505 = 92.62%**（`0.3.5` 为 7606/8226 = 92.46%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.6`，`rcc.exe` **10,614,784 字节（10.12 MB）**（`0.3.5` 10,632,192 字节，-17,408 / -0.16%）。
-- 真实模型：本机无可用 key，`0.3.6` 未运行 `accept_real.py`（含新增 R9）；最近真实记录仍为 `0.3.2` 的 8/8。R9 只是脚本用例，不写成已通过。
+- 真实模型：`0.3.6` 未运行 `accept_real.py`（含新增 R9；凭据不入库）；最近真实记录仍为 `0.3.2` 的 8/8。R9 只是脚本用例，不写成已通过。
 
 ## 已知边界
 

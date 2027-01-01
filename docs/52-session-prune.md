@@ -47,7 +47,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **108 单测 + 11 离线集成 = 119**，Python 各 **212**，合计 **331**；Python inventory：`edit32 hooks12 mcp9 mcp_stdio9 network40 providers16 rules9 search6 session45 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**8127/8778 = 92.58%**（`0.3.10` 为 8098/8746 = 92.59%；`session.rs` 736 行/32 未覆盖 = 95.65%，`repl.rs` 505 行/65 未覆盖 = 87.13%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.11`，`rcc.exe` **10,700,288 字节（10.20 MB）**（`0.3.10` 10,693,632 字节，+6,656 / +0.06%）。
-- 真实模型：本机无可用 key，未运行 `accept_real.py`；最近真实记录仍为 `0.3.2` 的 8/8。
+- 真实模型：未运行 `accept_real.py`（凭据不入库）；最近真实记录仍为 `0.3.2` 的 8/8。
 - 全量验证波动：本批全量 `verify.py` 首跑时既有 `shell::tests::timeout_stops_blocking_command` 与 `cancel_stops_blocking_command` 因机器负载触发 `elapsed < 4s` 断言失败；单独重跑 `shell::tests` 4/4 通过，随后完整 `verify.py` 与 `coverage.py` 全绿。本批未改动 `shell.rs` 或 shell 测试。
 
 ## 已知边界（STORE-02 残留）

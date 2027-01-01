@@ -35,5 +35,5 @@
 - 只验证 `verify.py`（fmt、clippy、cargo test、Debug/Release 构建、Python 回归）与 Ubuntu coverage；不跑 `accept_real.py`、`pty_smoke.py`、`soak.py`、打包与变异脚本。
 - GitHub-hosted runner 是非交互 CI 环境，不等同于人工桌面终端；Unix Shell 取消测试通过 `SIGINT` 验证进程组清理，不覆盖 Windows ConPTY。
 - Windows CI job 尚未加入矩阵，Windows 继续由本机验收；Gitee CI 结果仍未核对（REL-01 剩余）。
-- 真实 Anthropic 协议验收仍被外部条件阻塞；HyperAI 新 key 仅验证 OpenAI 协议端点可用（`/v1/messages` 返回 403）。
+- 真实模型验收仍受外部条件阻塞（HTTP 429/403）；凭据与采购信息不入库。
 - **macOS job 可能因 runner 容量被取消，不是测试失败**：文档提交 `73e5cfd`（run `53004100764`）与 `e0ad340`（run `53062650117`）的 `verify (macos-latest)` 排队约 15 分钟后被标记 Cancelled，注解为 `The job was not acquired by Runner of type hosted even after multiple attempts` 与 `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times`；job 没有 runner、没有任何步骤执行。两次的代码分别与两平台通过的 run `53003345666`、`53061354542` 相同。读到红叉先看 job 的注解与步骤列表：步骤为空且注解如上，选 Re-run failed jobs 重跑即可；有步骤执行且失败才是真实的回归。

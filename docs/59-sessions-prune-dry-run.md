@@ -51,4 +51,4 @@ fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usiz
 - 全量 `python scripts/verify.py`（Debug/Release）通过：Rust **119（108 单测 + 11 离线集成）+ Python 216 = 335**。
 - `python scripts/coverage.py`：LLVM 行覆盖 **8302/8968 = 92.57%**（门槛 85% 通过）。
 - Release `rcc.exe` **10,701,824 字节（10.21 MB）**，`rcc --version` = `0.3.18`。
-- 真实模型未重跑（Moonshot 余额 0，Anthropic `R2` 返回 HTTP 429；最近真实通过仍为 `0.3.2` 8/8）。
+- 真实模型未重跑（验收受外部条件阻塞：HTTP 429/403；凭据与采购信息不入库；最近真实通过仍为 `0.3.2` 8/8）。

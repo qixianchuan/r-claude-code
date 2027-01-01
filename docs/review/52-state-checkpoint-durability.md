@@ -30,7 +30,7 @@
 - `Plan::save` 只产生 `rcc-` + 16 位字母数字最终名；正常提交后检查点可预览/恢复，损坏与旧格式测试保持通过。
 - 预先在检查点目录放置 `.rcc-stage-stale` 与一个合法命名 `rcc-` 检查点，提交后 staging 被清理、已有合法检查点保留、新检查点生成并可恢复。
 - Python 新增：只读目标拒绝且无检查点/原文件不变；独立持锁进程被强杀后 `commit.lock` 释放，下一次提交成功且不留 staging。
-- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.9`、真实模型未重跑（本机无 key）按实际输出回填；feat + docs 两个英文提交并 push。
+- `verify.py` Debug/Release、`coverage.py`、版本 `0.3.9`、真实模型未重跑（凭据不入库）按实际输出回填；feat + docs 两个英文提交并 push。
 
 ## 改后复核
 

@@ -44,7 +44,7 @@
 | `src/provider.rs` | `Provider::summarize(prompt: &str)` 改为接收调用方构造的 prompt，仍无 `tools`、`Stop::End` 校验、共用 `roundtrip` | `Provider::summarize` |
 | `src/repl.rs` | `/compact model` 区分首次生成、已覆盖短路径、增量合并、合并失败保留旧摘要；`summarize` 接收 prompt；`pending_usage` 记账不变 | `summarize`、`/compact model` 分支 |
 | `tests/session.py` | OpenAI 回环：合并成功与合并 HTTP 500 保留旧摘要；首次路径与失败回退本地保持 | `test_compact_model_merge_*` |
-| `scripts/accept_real.py` | 新增 `R10_compact_model_summary_merge` 真实合并用例（本机无 key，未实跑） | `R10_compact_model_summary_merge` |
+| `scripts/accept_real.py` | 新增 `R10_compact_model_summary_merge` 真实合并用例（凭据不入库，未实跑） | `R10_compact_model_summary_merge` |
 | `Cargo.toml` / `Cargo.lock` | 版本 `0.3.6` → `0.3.7`（纯数字递增） | — |
 
 ## 测试与验收
@@ -57,7 +57,7 @@
 - `scripts/verify.py` Debug 与 Release 双通过：Rust **107 单测 + 11 离线集成 = 118**，Python 各 **203**，合计 **321**；Python inventory：`edit29 hooks12 mcp9 mcp_stdio9 network40 providers16 rules9 search6 session39 shell9 skills19 subagent6`。
 - `scripts/coverage.py` 门限通过：**7953/8587 = 92.62%**（`0.3.6` 为 7877/8505 = 92.62%）。
 - Release `cargo build --release --offline --locked` 通过，`rcc --version` = `0.3.7`，`rcc.exe` **10,642,944 字节（10.15 MB）**（`0.3.6` 10,614,784 字节，+28,160 / +0.27%）。
-- 真实模型：本机无可用 key，`0.3.7` 未运行 `accept_real.py`（含 R9/R10）；最近真实记录仍为 `0.3.2` 的 8/8；R10 只是脚本用例，不写成已通过。
+- 真实模型：`0.3.7` 未运行 `accept_real.py`（含 R9/R10；凭据不入库）；最近真实记录仍为 `0.3.2` 的 8/8；R10 只是脚本用例，不写成已通过。
 
 ## 已知边界
 
