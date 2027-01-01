@@ -220,9 +220,27 @@ async fn request<T, E>(
     ms: u64,
     future: impl Future<Output = std::result::Result<T, E>>,
     failure: Error,
+    interactive: bool,
+) -> Result<T> {
+    let cancel = async move {
+        if interactive {
+            crate::editor::cancel().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+    request_cancelable(ms, future, failure, cancel).await
+}
+
+async fn request_cancelable<T, E>(
+    ms: u64,
+    future: impl Future<Output = std::result::Result<T, E>>,
+    failure: Error,
+    cancel: impl Future<Output = ()>,
 ) -> Result<T> {
     tokio::select! {
         biased;
+        _=cancel=>Err(Error::Cancelled),
         _=tokio::signal::ctrl_c()=>Err(Error::Cancelled),
         result=tokio::time::timeout(Duration::from_millis(ms),future)=>result.map_err(|_|Error::Timeout)?.map_err(|_|failure),
     }
@@ -232,6 +250,7 @@ async fn list_tools<S: rmcp::Service<rmcp::RoleClient>>(
     client: &mut RunningService<rmcp::RoleClient, S>,
     server: &Server,
     timeout: u64,
+    interactive: bool,
 ) -> Result<Vec<Tool>> {
     let version = server.mode.version();
     let info = client.peer_info().ok_or(Error::Protocol)?;
@@ -242,6 +261,7 @@ async fn list_tools<S: rmcp::Service<rmcp::RoleClient>>(
         timeout,
         client.list_all_tools_with_max_pages(8),
         Error::Protocol,
+        interactive,
     )
     .await?
     .items;
@@ -268,7 +288,7 @@ async fn run_action<S: rmcp::Service<rmcp::RoleClient>>(
     action: &Action<'_>,
     approve: &dyn Fn(&str) -> Result<()>,
 ) -> Result<Vec<Value>> {
-    let tools = list_tools(client, server, timeout).await?;
+    let tools = list_tools(client, server, timeout, false).await?;
     let result = match action {
         Action::Status => vec![json!(format!(
             "{}  {}  {}  ready  tools={}",
@@ -306,7 +326,7 @@ async fn run_action<S: rmcp::Service<rmcp::RoleClient>>(
             let params = CallToolRequestParams::new(tool.to_string()).with_arguments(
                 serde_json::Map::from_iter([("text".to_string(), json!(text))]),
             );
-            let outcome = request(timeout, client.call_tool(params), Error::Tool).await;
+            let outcome = request(timeout, client.call_tool(params), Error::Tool, false).await;
             if matches!(outcome, Err(Error::Timeout | Error::Cancelled)) {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
@@ -345,11 +365,12 @@ async fn perform(
             .with_protocol_version(version)
             .serve_with_lifecycle(transport, lifecycle),
         Error::Protocol,
+        false,
     )
     .await?;
     let result = run_action(&mut client, server, timeout, action, approve).await;
     if result.is_ok() {
-        request(timeout, client.close(), Error::Protocol).await?;
+        request(timeout, client.close(), Error::Protocol, false).await?;
     }
     result
 }
@@ -584,11 +605,12 @@ async fn perform_stdio(
                 .with_protocol_version(version)
                 .serve_with_lifecycle((stdout, stdin), lifecycle),
             Error::Protocol,
+            false,
         )
         .await?;
         let result = run_action(&mut client, server, timeout, action, approve).await;
         if result.is_ok() {
-            let _ = request(timeout, client.close(), Error::Protocol).await;
+            let _ = request(timeout, client.close(), Error::Protocol, false).await;
         }
         result
     }
@@ -763,10 +785,11 @@ async fn list_stdio(server: &Server, timeout: u64) -> Result<Vec<Tool>> {
                 .with_protocol_version(version)
                 .serve_with_lifecycle((stdout, stdin), lifecycle),
             Error::Protocol,
+            false,
         )
         .await?;
-        let tools = list_tools(&mut client, server, timeout).await?;
-        let _ = request(timeout, client.close(), Error::Protocol).await;
+        let tools = list_tools(&mut client, server, timeout, false).await?;
+        let _ = request(timeout, client.close(), Error::Protocol, false).await;
         Ok(tools)
     }
     .await;
@@ -824,14 +847,15 @@ async fn call_stdio(
                 .with_protocol_version(version)
                 .serve_with_lifecycle((stdout, stdin), lifecycle),
             Error::Protocol,
+            interactive,
         )
         .await
         .map_err(map_error)?;
-        let tools = list_tools(&mut client, server, timeout_ms)
+        let tools = list_tools(&mut client, server, timeout_ms, interactive)
             .await
             .map_err(map_error)?;
         if !tools.iter().any(|t| t.name.as_ref() == tool) {
-            let _ = request(timeout_ms, client.close(), Error::Protocol).await;
+            let _ = request(timeout_ms, client.close(), Error::Protocol, false).await;
             return Err(CallFailure::Failed("MCP tool is not configured".into()));
         }
         let params = CallToolRequestParams::new(tool.to_string()).with_arguments(arguments);
@@ -850,7 +874,7 @@ async fn call_stdio(
             // Let rmcp's cancel-on-drop notification flush before closing.
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        let _ = request(timeout_ms, client.close(), Error::Protocol).await;
+        let _ = request(timeout_ms, client.close(), Error::Protocol, false).await;
         let result = result?;
         let text = result_text(&result);
         if result.is_error == Some(true) {
@@ -994,6 +1018,25 @@ mod tests {
                 .unwrap(),
             ["server/discover", "tools/list"]
         );
+    }
+    #[tokio::test(flavor = "current_thread")]
+    async fn request_cancellation_preempts_handshake_and_list_waits() {
+        let cancelled: Result<()> = request_cancelable(
+            30_000,
+            std::future::pending::<std::result::Result<(), ()>>(),
+            Error::Protocol,
+            std::future::ready(()),
+        )
+        .await;
+        assert_eq!(cancelled, Err(Error::Cancelled));
+        let ok: Result<u8> = request_cancelable(
+            30_000,
+            std::future::ready(Ok::<u8, ()>(7)),
+            Error::Protocol,
+            std::future::pending::<()>(),
+        )
+        .await;
+        assert_eq!(ok, Ok(7));
     }
     #[test]
     fn name_boundaries() {
