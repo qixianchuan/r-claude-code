@@ -1,5 +1,8 @@
 """Synchronous read-only subagent contracts: fresh context, shared snapshot, 8 KiB summary."""
 import json
+import re
+import subprocess
+import threading
 import unittest
 
 import network as mock
@@ -135,6 +138,65 @@ class Subagent(unittest.TestCase):
             text='ask\n/usage\n')
         self.assertIn('reported_tokens=70 missing_requests=1', out)
         self.assertEqual(len(self.server.requests), 4)
+
+    def test_subagent_ask_rule_requires_confirmation(self):
+        rules = self.root / 'rules.json'
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Subagent', 'match': 'summarize *', 'decision': 'ask'},
+        ]}), encoding='utf-8')
+        args = [
+            str(mock.BIN), '-p', 'ask', '--root', str(self.root),
+            '--allow-read', 'a.txt', '--allow-subagent', '--rules', str(rules),
+        ]
+
+        def run(responses, reply):
+            self.server.responses = responses
+            before = len(self.server.requests)
+            with subprocess.Popen(
+                args, cwd=self.root, env=self.env, stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            ) as p:
+                timer = threading.Timer(8, p.kill)
+                timer.start()
+                try:
+                    preview = b''
+                    token = None
+                    for line in p.stderr:
+                        preview += line
+                        match = re.match(rb'^Confirm (\d{6}) ', line)
+                        if match:
+                            token = match[1]
+                            break
+                    self.assertIsNotNone(token, preview)
+                    self.assertIn(b'SUBAGENT', preview)
+                    self.assertIn(b'summarize a.txt', preview)
+                    answer = token if reply else b'no'
+                    out, err = p.communicate(answer + b'\n', timeout=5)
+                    self.assertEqual(p.returncode, 0, err)
+                    return out.decode(), self.server.requests[before:]
+                finally:
+                    timer.cancel()
+                    if p.poll() is None:
+                        p.kill()
+
+        out, requests = run([
+            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, answer('inner summary')),
+            (200, answer('outer final')),
+        ], True)
+        self.assertEqual(out, 'outer final\n')
+        self.assertEqual(len(requests), 3)
+        self.assertEqual(requests[1][2]['messages'], [
+            {'role': 'user', 'content': 'summarize a.txt'},
+        ])
+
+        out, requests = run([
+            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, answer('outer final')),
+        ], False)
+        self.assertEqual(out, 'outer final\n')
+        self.assertEqual(len(requests), 2)
+        self.assertIn('Declined', json.dumps(requests[1][2]['messages'], ensure_ascii=False))
 
     def test_chat_accepts_allow_subagent(self):
         self.server.responses = [(200, mock.ANSWER)]

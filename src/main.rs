@@ -315,21 +315,28 @@ fn ask(
                         .collect();
                 }
                 let call = &calls[0];
+                let decision = registry.decision_call(call);
                 let outcome = match registry.precheck(call) {
                     Err(outcome) => outcome,
-                    Ok(()) => {
-                        let child = registry.readonly_child();
-                        let mut usage = usage.borrow_mut();
-                        subagent::run(
-                            call,
-                            runtime,
-                            provider,
-                            child,
-                            live,
-                            &stop,
-                            usage.as_deref_mut(),
-                        )
-                    }
+                    Ok(()) => match registry
+                        .prepare_subagent(calls, decision != permissions::Decision::Allow)
+                    {
+                        Err(e) if e == crate::approval::CANCELLED => Outcome::Cancelled,
+                        Err(e) => Outcome::Failed(e.into()),
+                        Ok(()) => {
+                            let child = registry.readonly_child();
+                            let mut usage = usage.borrow_mut();
+                            subagent::run(
+                                call,
+                                runtime,
+                                provider,
+                                child,
+                                live,
+                                &stop,
+                                usage.as_deref_mut(),
+                            )
+                        }
+                    },
                 };
                 registry.finish(call, &outcome);
                 vec![outcome]
@@ -447,9 +454,9 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --trust-skills DIR exposes DIR/.rcc/skills to the model for this chat: the system prompt lists names and descriptions, and the Skill tool loads one body on demand (max 32 KiB). Untrusted project dirs are not indexed; skills are unavailable with --allow-edit or --allow-shell.
 --root DIR auto-sends DIR/RCC.md as project preferences when present (1..16384 bytes UTF-8 regular file); set RCC_NO_RCC=1 to disable. A deny-only DIR/.rcc/rules.json is also discovered automatically for --root runs unless --trust-rules is given; allow or ask rules there require --trust-rules, and RCC_NO_PROJECT_RULES=1 skips the discovery (0/1; other values rejected before any model request). --trust-rcc is accepted as a compatibility flag. RCC.md does not grant tool permissions and may be combined with --allow-edit.
 --trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 caps one hook chain; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
---allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals.
+--allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals. The flag alone runs without a prompt, while an ask rule for Subagent previews the prompt and requires six-digit approval before the child starts.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB.
---rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
+--rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval for Edit/Write/Shell/Mcp, and Ask adds approval for Edit/Write/Shell/Mcp/Subagent (Read/Glob/Grep/Skill still reject ask); Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.
 User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when present, validated strictly and merged with CLI/project rules under the same precedence; set RCC_NO_USER_RULES=1 to skip it (0/1; other values rejected before any model request).
 --rules-audit FILE appends one JSONL precheck record plus one result record per tool call (phase/tool/bounded target/base/decision/repeated_denial/status; a failed call adds its bounded reason as message); rejects links/non-files; precheck write failure fails closed, result write failure warns only. Appends hold an exclusive <FILE>.lock sidecar; set RCC_AUDIT_ROTATE_BYTES=1024..=1073741824 to rotate FILE before a write that would exceed the limit (0/unset disables; other values rejected before any model request), and RCC_AUDIT_ROTATE_GENERATIONS=1..=16 (default 1) to keep that many numbered backups FILE.1..FILE.N; other values rejected before any model request.

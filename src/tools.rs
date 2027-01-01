@@ -584,6 +584,27 @@ impl Registry {
             pending_approval: Default::default(),
         }
     }
+    pub fn prepare_subagent(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
+        if calls.len() != 1 || calls[0].kind() != Kind::Subagent {
+            return Err("Submit Subagent alone");
+        }
+        if !approve {
+            return Ok(());
+        }
+        let ToolInput::Subagent(prompt) = &calls[0].input else {
+            return Err("Requires approval");
+        };
+        let mut shown = crate::edit::visible(&prompt.replace(['\n', '\r'], " "));
+        if shown.chars().count() > 512 {
+            shown = format!(
+                "{}... ({} bytes)",
+                shown.chars().take(512).collect::<String>(),
+                prompt.len()
+            );
+        }
+        eprintln!("SUBAGENT\nprompt {shown}");
+        crate::approval::confirm(&format!("subagent:{prompt}"))
+    }
     pub fn prepare_mcp(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
         if calls.len() != 1 || calls[0].kind() != Kind::Mcp {
             return Err("Submit MCP call alone");
