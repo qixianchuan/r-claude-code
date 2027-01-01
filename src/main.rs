@@ -457,7 +457,7 @@ User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when prese
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
 --share-project shares a read-only snapshot. --allow-edit shares one file and prompts before each change.
---allow-shell [--sandbox] runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream). Without --sandbox there is no OS sandbox; --sandbox uses a Windows Job Object (512 MiB job memory, 32 processes, kill-on-close) plus Low integrity (writes outside DIR denied; TEMP/TMP redirected to DIR\\.rcc-sandbox-tmp; msys/Cygwin programs and HKCU writes do not work) or Linux Landlock (writes restricted to DIR).
+--allow-shell [--sandbox] runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream). Without --sandbox there is no OS sandbox; --sandbox uses a Windows Job Object (512 MiB job memory, 32 processes, kill-on-close) plus Low integrity (writes outside DIR denied; TEMP/TMP redirected to DIR\\.rcc-sandbox-tmp; msys/Cygwin programs and HKCU writes do not work) or Linux Landlock (writes restricted to DIR; TMPDIR redirected to DIR\\.rcc-sandbox-tmp).
 Local edit/write/restore preview only unless --apply is given.";
 fn print_safe(text: &str) {
     let safe: String = text

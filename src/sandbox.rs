@@ -3,8 +3,10 @@
 //! Windows: Job Object with kill-on-close, active-process and job-memory limits, plus
 //! Low integrity level so that writes outside the authorized root are denied by the kernel.
 //! Linux: Landlock ruleset restricting filesystem writes to the authorized root.
+//! Both: sandboxed commands get their temp directory inside the root, because the system
+//! one is not writable under either sandbox.
 //! Other platforms: unsupported and fail closed when `--sandbox` is requested.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Child;
 use std::process::Command;
@@ -13,6 +15,8 @@ use std::process::Command;
 pub const MEMORY_LIMIT_BYTES: usize = 512 * 1024 * 1024;
 #[cfg(windows)]
 pub const ACTIVE_PROCESS_LIMIT: u32 = 32;
+/// The sandbox's temporary directory inside the authorized root; rcc's own scratch space.
+pub const TEMP_DIR_NAME: &str = ".rcc-sandbox-tmp";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -102,9 +106,6 @@ mod platform {
 
     pub const SUPPORTED: bool = true;
     pub const NAME: &str = "job-object+low-integrity";
-
-    /// The sandbox's temporary directory inside the authorized root; inherits the Low label.
-    pub const TEMP_DIR_NAME: &str = ".rcc-sandbox-tmp";
 
     type Handle = *mut c_void;
     const CREATE_SUSPENDED: u32 = 0x0000_0004;
@@ -412,7 +413,7 @@ mod platform {
     /// `path` without the `\\?\` verbatim prefix that `canonicalize` adds, when the plain
     /// form still fits MAX_PATH. cmd.exe mistakes a verbatim working directory for a UNC
     /// share and retreats to the Windows directory, so this is what the child is given.
-    fn plain(path: &Path) -> PathBuf {
+    pub(super) fn plain(path: &Path) -> PathBuf {
         const VERBATIM: [u16; 4] = [0x5c, 0x5c, 0x3f, 0x5c];
         let text: Vec<u16> = path.as_os_str().encode_wide().collect();
         match text.strip_prefix(&VERBATIM) {
@@ -885,8 +886,6 @@ mod platform {
     pub struct Label {
         root: PathBuf,
         restore: Restore,
-        /// The sandbox's `TEMP` / `TMP`, inside the root and removed on drop.
-        temp: PathBuf,
     }
 
     impl Label {
@@ -904,35 +903,15 @@ mod platform {
                 }
                 Some(_) => return Err(Error::Failed),
             };
-            // From here on the guard puts the label back on every failure.
-            let label = Self {
+            Ok(Self {
                 root: root.to_path_buf(),
                 restore,
-                temp: plain(&root.join(TEMP_DIR_NAME)),
-            };
-            // Created after the label so the directory inherits Low. A leftover from a
-            // killed session is still rcc's own scratch space: it is reused, then removed.
-            match std::fs::create_dir(&label.temp) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if !label.temp.is_dir() {
-                        return Err(Error::Failed);
-                    }
-                }
-                Err(_) => return Err(Error::Failed),
-            }
-            Ok(label)
-        }
-
-        /// Where the sandboxed command finds a writable `TEMP` / `TMP`.
-        pub fn temp_dir(&self) -> Option<&Path> {
-            Some(&self.temp)
+            })
         }
     }
 
     impl Drop for Label {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.temp);
             let restore = match self.restore {
                 Restore::Nothing => return,
                 Restore::Clear => None,
@@ -1096,7 +1075,7 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::sandbox::Sandbox;
+        use crate::sandbox::Guard;
 
         #[test]
         fn label_classification_only_lowers_medium_or_low() {
@@ -1115,13 +1094,10 @@ mod platform {
             std::fs::create_dir(&root).unwrap();
             assert_eq!(read_label(&root).unwrap(), None);
             {
-                let label = Label::acquire(&root).unwrap();
+                let _label = Label::acquire(&root).unwrap();
                 assert_eq!(read_label(&root).unwrap(), Some(low_ace()));
-                let temp_dir = label.temp_dir().unwrap();
-                assert!(temp_dir.starts_with(&root) && temp_dir.is_dir());
             }
             assert_eq!(read_label(&root).unwrap(), None, "label cleared");
-            assert!(!root.join(TEMP_DIR_NAME).exists(), "temp removed");
 
             // Pre-existing explicit Medium labels come back exactly, including the
             // non-inheritable NO_WRITE_UP form `icacls /setintegritylevel M` writes.
@@ -1151,16 +1127,6 @@ mod platform {
                 let _label = Label::acquire(&root).unwrap();
             }
             assert_eq!(read_label(&root).unwrap(), Some(low_ace()));
-
-            // A temp directory left behind by a killed session is reused, then removed.
-            let leftover = root.join(TEMP_DIR_NAME).join("stale");
-            std::fs::create_dir_all(&leftover).unwrap();
-            {
-                let label = Label::acquire(&root).unwrap();
-                assert_eq!(label.temp_dir(), Some(root.join(TEMP_DIR_NAME).as_path()));
-                assert!(leftover.is_dir());
-            }
-            assert!(!root.join(TEMP_DIR_NAME).exists(), "leftover temp removed");
         }
 
         #[test]
@@ -1178,7 +1144,6 @@ mod platform {
             write_label(&root, Some(untrusted)).unwrap();
             assert!(matches!(Label::acquire(&root), Err(Error::Failed)));
             assert_eq!(read_label(&root).unwrap(), Some(untrusted));
-            assert!(!root.join(TEMP_DIR_NAME).exists());
         }
 
         #[test]
@@ -1251,8 +1216,9 @@ mod platform {
             let root = temp.path().join("root").canonicalize().unwrap();
             assert!(root.to_str().unwrap().starts_with(r"\\?\"));
             let outside = temp.path().join("outside.txt");
-            let label = Label::acquire(&root).unwrap();
-            let temp_dir = label.temp_dir().unwrap().to_str().unwrap().to_string();
+            let guard = Guard::acquire(&root).unwrap();
+            let temp_dir = guard.temp_dir().to_str().unwrap().to_string();
+            let temp_path = guard.temp_dir().to_path_buf();
             let sandbox = Sandbox::prepare(&root).unwrap();
             let run = |command: &str| {
                 // Same shape as shell::build_command: cmd /S strips the outer quotes only.
@@ -1293,7 +1259,7 @@ mod platform {
                 plain(&root).to_str().unwrap(),
                 "working directory is the root, not the Windows directory cmd retreats to"
             );
-            assert!(label.temp_dir().unwrap().join("t.txt").is_file());
+            assert!(guard.temp_dir().join("t.txt").is_file());
 
             // Outside the root: no-write-up denies the file, and cmd aborts the rest of
             // the line on a failed redirection, so the exit code carries the verdict.
@@ -1311,11 +1277,12 @@ mod platform {
                     ..low_ace()
                 })
             );
-            drop(label);
+            // Dropping the guard removes the temp directory (it held a file written at
+            // Low; Medium takes it down) and clears the label on the root and its files.
+            drop(guard);
             assert_eq!(read_label(&root.join("inside.txt")).unwrap(), None);
             assert_eq!(read_label(&root).unwrap(), None);
-            // The temp directory held a file written at Low; Medium takes it down.
-            assert!(!root.join(TEMP_DIR_NAME).exists(), "temp removed");
+            assert!(!temp_path.exists(), "temp removed");
         }
     }
 }
@@ -1499,34 +1466,89 @@ mod platform {
     }
 }
 
-/// Windows lowers the authorized root's mandatory label for the lifetime of this guard;
-/// elsewhere it is an empty guard and `temp_dir` is `None`.
-pub struct Label {
+/// Per-question sandbox state, acquired before the first sandboxed command and released
+/// when the question ends: the temporary directory every sandboxed command uses, plus on
+/// Windows the lowered root label.
+///
+/// Both sandboxes deny writes to the system temp directory (Low integrity on Windows,
+/// Landlock on Linux), and the usual tools expect one: `mktemp`, compilers and build
+/// tools stashing intermediate files, Python's `tempfile`. The directory lives inside
+/// the root and is rcc's own scratch space: a leftover from a killed session is reused,
+/// then removed with the guard.
+pub struct Guard {
+    /// Declared first so it is removed before `label` puts the root back.
+    temp: PathBuf,
+    /// Never read: it is the lowered root label itself, and its `Drop` restores it.
     #[cfg(windows)]
-    inner: platform::Label,
+    #[allow(dead_code)]
+    label: platform::Label,
 }
 
-impl Label {
+impl Guard {
     pub fn acquire(root: &Path) -> Result<Self, Error> {
+        // The label goes first: on Windows the temp directory then inherits Low.
         #[cfg(windows)]
-        {
-            platform::Label::acquire(root).map(|inner| Self { inner })
+        let label = platform::Label::acquire(root)?;
+        let temp = root.join(TEMP_DIR_NAME);
+        // cmd.exe and most tools want the plain form of a verbatim root.
+        #[cfg(windows)]
+        let temp = platform::plain(&temp);
+        match std::fs::create_dir(&temp) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !temp.is_dir() {
+                    return Err(Error::Failed);
+                }
+            }
+            Err(_) => return Err(Error::Failed),
         }
-        #[cfg(not(windows))]
-        {
-            let _ = root;
-            Ok(Self {})
-        }
+        Ok(Self {
+            temp,
+            #[cfg(windows)]
+            label,
+        })
     }
 
-    pub fn temp_dir(&self) -> Option<&Path> {
-        #[cfg(windows)]
+    /// Where the sandboxed command finds its writable temp directory.
+    pub fn temp_dir(&self) -> &Path {
+        &self.temp
+    }
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.temp);
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
+mod guard_tests {
+    use super::{Error, Guard, TEMP_DIR_NAME};
+
+    #[test]
+    fn guard_lends_a_temp_dir_inside_the_root_and_removes_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("root");
+        std::fs::create_dir(&root).unwrap();
         {
-            self.inner.temp_dir()
+            let guard = Guard::acquire(&root).unwrap();
+            assert_eq!(guard.temp_dir(), root.join(TEMP_DIR_NAME));
+            assert!(guard.temp_dir().is_dir());
         }
-        #[cfg(not(windows))]
+        assert!(!root.join(TEMP_DIR_NAME).exists(), "temp removed");
+
+        // A leftover from a killed session is reused, then removed as well.
+        let leftover = root.join(TEMP_DIR_NAME).join("stale");
+        std::fs::create_dir_all(&leftover).unwrap();
         {
-            None
+            let _guard = Guard::acquire(&root).unwrap();
+            assert!(leftover.is_dir());
         }
+        assert!(!root.join(TEMP_DIR_NAME).exists(), "leftover removed");
+
+        // A file squatting on the name is refused.
+        std::fs::write(root.join(TEMP_DIR_NAME), "x").unwrap();
+        assert!(matches!(Guard::acquire(&root), Err(Error::Failed)));
+        assert!(root.join(TEMP_DIR_NAME).is_file(), "not ours, left alone");
     }
 }

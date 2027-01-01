@@ -221,9 +221,9 @@ pub struct Registry {
     pub target: Option<Target>,
     pub shell: Option<PathBuf>,
     pub sandbox: bool,
-    /// Root label for sandboxed Shell commands: lowered on first use, restored when the
-    /// registry (one question) is dropped.
-    pub label: Mutex<Option<crate::sandbox::Label>>,
+    /// Sandbox state for sandboxed Shell commands (temp directory, Windows root label):
+    /// acquired on first use, released when the registry (one question) is dropped.
+    pub guard: Mutex<Option<crate::sandbox::Guard>>,
     pub hooks: crate::hooks::Hooks,
     pub mcp: crate::mcp::Bridge,
     pub skills: Option<crate::skills::Catalog>,
@@ -491,16 +491,16 @@ impl Registry {
             return Outcome::Failed("Invalid Shell timeout".into());
         }
         let result = if self.sandbox {
-            // The root label is lowered once per registry (one question), not once per command.
+            // Sandbox state is set up once per registry (one question), not once per command.
             let temp = {
-                let mut label = self.label.lock().unwrap_or_else(|e| e.into_inner());
-                if label.is_none() {
-                    match crate::sandbox::Label::acquire(root) {
-                        Ok(acquired) => *label = Some(acquired),
+                let mut guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
+                if guard.is_none() {
+                    match crate::sandbox::Guard::acquire(root) {
+                        Ok(acquired) => *guard = Some(acquired),
                         Err(_) => return Outcome::Failed("Cannot enforce shell sandbox".into()),
                     }
                 }
-                label.as_ref().and_then(|l| l.temp_dir()).map(PathBuf::from)
+                guard.as_ref().map(|g| PathBuf::from(g.temp_dir()))
             };
             shell::run_sandboxed(root, &args.command, timeout, stop, temp.as_deref())
         } else {
@@ -543,7 +543,7 @@ impl Registry {
             target: None,
             shell: None,
             sandbox: false,
-            label: Default::default(),
+            guard: Default::default(),
             hooks: crate::hooks::Hooks::empty(),
             mcp: crate::mcp::Bridge::empty(),
             skills: None,

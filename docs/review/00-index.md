@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell 沙箱第三批 · 0.3.30
+
+基线 `676d4a2`（`0.3.29`）。SH-01 第三批：Linux 的 Landlock 沙箱里 `/tmp` 不可写，沙箱命令的 `TMPDIR` / `TMP` / `TEMP` 指到 `<root>\.rcc-sandbox-tmp`（每问题创建、结束移除、残留复用）；守卫升为平台无关的 `sandbox::Guard`，Windows 行为不变。
+
+| 专题 | 结论 |
+|---|---|
+|[73 Shell 沙箱第三批复核](73-linux-sandbox-tmpdir.md)|Windows 本地回归通过（17 项沙箱 / Shell / Guard 单测、4 项端到端）；Linux 本机 Docker 容器实测 `mktemp` 被拒、`$TMPDIR` 可写、`Guard` 生命周期通过，逐工具失败程度未实测；实现期修出 `Guard.label` 的 `dead_code` 与未使用导入；Rust 129 + Python 225 = 354、覆盖率 9212/9959 = 92.50%、release 10,752,000 字节；SH-01 仍剩网络 / 读隔离 / seccomp / macOS 等|
+
 ## Shell 沙箱第二批 · 0.3.29
 
 基线 `52cfc62`（`0.3.28`）。SH-01 第二批：Windows 的 `--sandbox` 命令改以 Low 完整性运行（`CreateRestrictedToken` + `CreateProcessAsUserW`，非提权），root 外写入被内核拒绝；root 标签每问题降一次、结束原样还原；`TEMP`/`TMP` 指进 root；Linux / macOS 不变。

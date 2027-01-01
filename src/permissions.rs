@@ -874,7 +874,7 @@ pub fn registry(
         target,
         shell: shell_root,
         sandbox,
-        label: Default::default(),
+        guard: Default::default(),
         hooks,
         mcp,
         skills,

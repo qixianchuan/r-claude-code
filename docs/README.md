@@ -8,7 +8,7 @@
 |---|---|
 | [../README.md](../README.md) | 用户入口：功能、三步上手、命令、环境变量、已知限制 |
 | [OPEN-ITEMS.md](OPEN-ITEMS.md) | 当前未结事项唯一清单（CR-008 / REL-01/02 / FS-01 / STORE-02 / RUN-01 / MCP-02 / TERM-01 / SH-01 / PERM-03 / CTX-01 / HOOK-02 / SUBAGENT-01） |
-| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)、[55](55-user-rules-disable.md)、[56](56-permission-result-audit.md)、[57](57-export-streaming.md)、[58](58-rule-source-audit.md)、[59](59-sessions-prune-dry-run.md)、[60](60-interactive-prune-dry-run.md)、[61](61-audit-rotation.md)、[62](62-approval-audit.md)、[63](63-mcp-stderr-head-tail.md)、[64](64-mcp-stderr-timeout.md)、[65](65-hooks-truncation-marker.md)、[66](66-read-deny-filter-search.md)、[67](67-github-actions-matrix.md)、[68](68-real-acceptance-rerun.md)、[69](69-shell-sandbox.md)、[70](70-low-integrity-sandbox.md)） |
+| [19-source-guide.md](19-source-guide.md) | 源码导读：模块地图、主调用链、Rust 语言点、不变量与读码练习（行号基线 `c49f2ca`；Shell v0、权限内核、上下文模板、会话元数据、Hooks、子代理、MCP stdio、权限规则、搜索路径过滤、项目规则、Hooks v0.2、用户规则、会话保存降级、审计日志、输入改写、子代理用量、链总预算、会话保存重试、压缩摘录保真、工具描述能力化、`RCC.md` 默认注入、Skills 模型可发现、搜索并行化、级联压缩与摘要增量合并改动见 [22](22-shell-v0.md)、[23](23-permission-kernel.md)、[24](24-context-hints-template.md)、[25](25-session-metadata.md)、[26](26-hooks-v0.md)、[27](27-subagent-v0.md)、[28](28-mcp-stdio.md)、[29](29-permission-rules.md)、[30](30-permission-path-filter.md)、[31](31-project-rules.md)、[32](32-hooks-stdin-timeout.md)、[33](33-user-rules.md)、[34](34-session-save-fallback.md)、[35](35-rules-audit.md)、[36](36-hook-input-rewrite.md)、[37](37-subagent-usage.md)、[38](38-hook-total-timeout.md)、[39](39-session-save-retry.md)、[42](42-compact-user-words.md)、[43](43-tool-descriptions.md)、[44](44-rcc-md-default.md)、[45](45-skills-discoverable.md)、[46](46-search-parallel.md)、[47](47-cascade-compaction.md)、[48](48-model-summary-merge.md)、[49](49-model-summary-refresh.md)、[50](50-state-checkpoint-durability.md)、[51](51-session-export.md)、[52](52-session-prune.md)、[53](53-mcp-stderr.md)、[54](54-sessions-prune-cli.md)、[55](55-user-rules-disable.md)、[56](56-permission-result-audit.md)、[57](57-export-streaming.md)、[58](58-rule-source-audit.md)、[59](59-sessions-prune-dry-run.md)、[60](60-interactive-prune-dry-run.md)、[61](61-audit-rotation.md)、[62](62-approval-audit.md)、[63](63-mcp-stderr-head-tail.md)、[64](64-mcp-stderr-timeout.md)、[65](65-hooks-truncation-marker.md)、[66](66-read-deny-filter-search.md)、[67](67-github-actions-matrix.md)、[68](68-real-acceptance-rerun.md)、[69](69-shell-sandbox.md)、[70](70-low-integrity-sandbox.md)、[71](71-linux-sandbox-tmpdir.md)） |
 | [QUALITY.md](QUALITY.md) | 质量检查与发布约定（verify / 覆盖率 / 并发 / 打包 / 变异） |
 | [03-acceptance.md](03-acceptance.md) | 验收案例 A01–A12 与各阶段验收结论 |
 | [02-plan.md](02-plan.md) | 分阶段实施计划 M0–M4 与执行状态 |
@@ -85,6 +85,7 @@
 - [68-real-acceptance-rerun.md](68-real-acceptance-rerun.md) — REL-01 真实模型验收重跑：HyperAI OpenAI 兼容协议 R1–R11 全量 11/11（含 R9/R10/R11 首次通过）、边界与密钥脱敏
 - [69-shell-sandbox.md](69-shell-sandbox.md) — SH-01 Shell 沙箱第一批：`--sandbox`、Windows Job Object（512 MiB/32 进程/无竞态启动）、Linux Landlock 写隔离、平台边界与测试
 - [70-low-integrity-sandbox.md](70-low-integrity-sandbox.md) — SH-01 Shell 沙箱第二批：Windows Low 完整性写隔离（受限令牌 + `CreateProcessAsUserW`、root 标签降 / 还原、`TEMP` 重定向）、实测事实与已知边界
+- [71-linux-sandbox-tmpdir.md](71-linux-sandbox-tmpdir.md) — SH-01 Shell 沙箱第三批：Linux 沙箱临时目录（平台无关 `Guard`、`TMPDIR` / `TMP` / `TEMP` 指进 root）、本机容器实测与未实测项、已知边界
 
 ## 4. 审查与复核（review/）
 
@@ -143,10 +144,11 @@
 | REL-01 真实模型验收重跑 `0.3.27` | OpenAI 兼容协议 R1–R11 11/11（含 R9/R10/R11 首次通过）、密钥脱敏、本地回归与覆盖率不变 | [70-real-acceptance-rerun.md](review/70-real-acceptance-rerun.md) |
 | Shell 沙箱第一批 `0.3.28` | `--sandbox` Windows Job Object 内存/进程/清理、Linux Landlock 写隔离、macOS 拒绝、345 测试与 92.44% 覆盖 | [71-shell-sandbox.md](review/71-shell-sandbox.md) |
 | Shell 沙箱第二批 `0.3.29` | Windows Low 完整性写隔离（root 外写入拒绝、`TEMP` 重定向、标签降 / 还原）、实现期修正的 verbatim 工作目录 / 规范 SID / 属性列表、353 测试与 92.48% 覆盖 | [72-low-integrity-sandbox.md](review/72-low-integrity-sandbox.md) |
+| Shell 沙箱第三批 `0.3.30` | Linux 沙箱临时目录（`TMPDIR` 重定向、平台无关 `Guard`、Windows 行为不变）、本机容器实测与未实测项、354 测试与 92.50% 覆盖 | [73-linux-sandbox-tmpdir.md](review/73-linux-sandbox-tmpdir.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.29` / 353 测试 / LLVM 行覆盖 92.48%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.30` / 354 测试 / LLVM 行覆盖 92.50%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

@@ -406,14 +406,22 @@ class Shell(unittest.TestCase):
             expected = 'landlock'
         else:
             expected = 'job-object+low-integrity'
-        script = ("from pathlib import Path\n"
+        # Both sandboxes deny the system temp directory, so the command's temp directory
+        # is redirected into the root; the comparison is on resolved paths because rcc
+        # canonicalizes the root.
+        script = ("import tempfile\n"
+                  "from pathlib import Path\n"
                   "Path('inside.txt').write_text('ok')\n"
                   "try:\n"
                   "    Path('../outside.txt').write_text('bad')\n"
                   "    print('outside=written')\n"
                   "except PermissionError:\n"
                   "    print('outside=blocked')\n"
-                  "print('inside=ok')\n")
+                  "print('inside=ok')\n"
+                  "expected = Path.cwd().resolve() / '.rcc-sandbox-tmp'\n"
+                  "print('tmp_in_root=' + str(Path(tempfile.gettempdir()).resolve() == expected))\n"
+                  "Path(tempfile.gettempdir(), 'scratch.txt').write_text('ok')\n"
+                  "print('tmp_writable=ok')\n")
         (self.root / 'sandbox_check.py').write_text(script)
         command = f'"{sys.executable}" sandbox_check.py'
         self.server.responses = [
@@ -443,6 +451,9 @@ class Shell(unittest.TestCase):
         self.assertTrue((self.root / 'inside.txt').exists())
         self.assertIn('outside=blocked', result)
         self.assertFalse((self.home / 'outside.txt').exists())
+        self.assertIn('tmp_in_root=True', result)
+        self.assertIn('tmp_writable=ok', result)
+        self.assertFalse((self.root / '.rcc-sandbox-tmp').exists(), 'temp removed with the registry')
 
     @unittest.skipUnless(mock.WIN, 'Windows Low integrity write isolation')
     def test_sandbox_low_integrity_temp_and_label_restore(self):

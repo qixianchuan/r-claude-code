@@ -61,7 +61,7 @@
 ## 边界（仍属 SH-01 后续）
 
 - Windows 只有 Job Object 的资源/进程清理，不含文件系统写隔离、读隔离、网络限制与 AppContainer。
-- Linux 只有 Landlock 写隔离，不含读取隔离、网络限制与 seccomp；`/tmp` 不可写；Landlock ABI 1+ 才支持。
+- Linux 只有 Landlock 写隔离，不含读取隔离、网络限制与 seccomp；`/tmp` 不可写（`0.3.30` 起经 `TMPDIR` 重定向绕开，见 [71](71-linux-sandbox-tmpdir.md)）；Landlock ABI 1+ 才支持。
 - macOS 不支持沙箱（拒绝 `--sandbox`），不是完整跨平台安全边界。
 - 仍只支持单条前台命令，不能与文件工具组合，stdin 为 null，不流式、不后台；输出仍每流 32 KiB、超时仍 100..60000 ms。
 - hooks 继续使用既有 `run_with_env_input`（无沙箱）；沙箱子代理/组合文件授权未做。

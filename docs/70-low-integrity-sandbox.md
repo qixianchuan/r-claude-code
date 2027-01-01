@@ -90,4 +90,4 @@
 - **`%TEMP%` 被重定向**：依赖 `%TEMP%` 位于 root 外的工具（例如与另一个非沙箱进程通过临时文件通信）行为改变。
 - **stderr 编码**：`cmd.exe` 自己的消息（如"拒绝访问"）是 OEM 代码页，`shell.rs` 一直按 `from_utf8_lossy` 处理，本批不改（候选：OPEN-ITEMS）。
 - hooks 仍走无沙箱执行；仍只支持单条前台命令，不能与文件授权组合。
-- Linux 的 `/tmp` 不可写问题（第一批已记录）本批不处理：Landlock 路径的 `TMPDIR` 重定向需要 CI 实测，另立批次。
+- Linux 的 `/tmp` 不可写问题（第一批已记录）本批不处理：Landlock 路径的 `TMPDIR` 重定向需要 CI 实测，另立批次（`0.3.30` 已落地，见 [71](71-linux-sandbox-tmpdir.md)；`Label` 自该批起升为平台无关的 `Guard`，本文的 `Label` 指当时的名字）。

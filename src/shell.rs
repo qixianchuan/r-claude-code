@@ -247,7 +247,8 @@ pub fn run(
 }
 
 /// Same bounded foreground execution under the OS sandbox (SH-01). `temp_dir` is a
-/// writable directory inside the root that becomes the command's `TEMP` / `TMP`.
+/// writable directory inside the root that becomes the command's temp directory:
+/// `TEMP` / `TMP` / `TMPDIR`, so the Unix and the Windows conventions both find it.
 pub fn run_sandboxed(
     root: &Path,
     command_text: &str,
@@ -256,7 +257,7 @@ pub fn run_sandboxed(
     temp_dir: Option<&Path>,
 ) -> Result<Output, Error> {
     let envs: Vec<(&str, &str)> = match temp_dir.and_then(Path::to_str) {
-        Some(temp) => vec![("TEMP", temp), ("TMP", temp)],
+        Some(temp) => vec![("TEMP", temp), ("TMP", temp), ("TMPDIR", temp)],
         None => Vec::new(),
     };
     run_inner(root, command_text, timeout_ms, stop_flag, &envs, None, true)
@@ -440,13 +441,13 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("root");
         std::fs::create_dir(&root).unwrap();
-        let label = crate::sandbox::Label::acquire(&root).unwrap();
+        let guard = crate::sandbox::Guard::acquire(&root).unwrap();
         let output = run_sandboxed(
             &root,
             "echo sandboxed",
             5_000,
             &AtomicBool::new(false),
-            label.temp_dir(),
+            Some(guard.temp_dir()),
         )
         .unwrap();
         assert_eq!(output.code, Some(0));
@@ -464,20 +465,28 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("root");
         std::fs::create_dir(&root).unwrap();
+        let guard = crate::sandbox::Guard::acquire(&root).unwrap();
+        // The system temp directory is denied like any other path outside the root; the
+        // guard's temp directory is writable and is what TMPDIR points at.
         let output = run_sandboxed(
             &root,
-            "echo ok > inside.txt; if echo bad > ../outside.txt 2>/dev/null; then echo wrote; else echo blocked; fi",
+            "echo ok > inside.txt; if echo bad > ../outside.txt 2>/dev/null; then echo wrote; else echo blocked; fi; \
+             if mktemp >/dev/null 2>&1; then echo tmp_writable; else echo tmp_denied; fi; \
+             echo t > \"$TMPDIR/t.txt\" && echo guard_tmp_ok",
             5_000,
             &AtomicBool::new(false),
-            None,
+            Some(guard.temp_dir()),
         )
         .unwrap();
         assert_eq!(output.code, Some(0));
         let text = output.format();
         assert!(text.starts_with("sandbox: landlock\n"), "{text}");
         assert!(text.contains("blocked"), "{text}");
+        assert!(text.contains("tmp_denied"), "{text}");
+        assert!(text.contains("guard_tmp_ok"), "{text}");
         assert!(root.join("inside.txt").exists());
         assert!(!temp.path().join("outside.txt").exists());
+        assert!(guard.temp_dir().join("t.txt").is_file());
     }
 
     #[cfg(not(any(windows, target_os = "linux")))]
