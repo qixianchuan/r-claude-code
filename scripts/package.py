@@ -26,7 +26,9 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
     # A local scratch script or review note must not silently enter a distribution.
     tracked=subprocess.check_output(['git','ls-files','-z','--','docs','src','tests','scripts','skills','examples']).decode('utf8')
     sources=[Path(s) for s in tracked.split('\0') if s.endswith(('.md','.rs','.py')) or s=='examples/mcp-memory.json']
-    files=[binary,Path('README.md'),Path('Cargo.toml'),Path('Cargo.lock'),*sorted(sources,key=Path.as_posix)]
+    # Root files the READMEs link to: a missing license or translated README fails the link check below.
+    roots=[Path(name) for name in ('README.md','README.en.md','LICENSE-MIT','LICENSE-APACHE','THIRD-PARTY.md','Cargo.toml','Cargo.lock')]
+    files=[binary,*roots,*sorted(sources,key=Path.as_posix)]
     with zipfile.ZipFile(tmp,'w') as z:
         for file in files:
             if not file.is_file() or file.is_symlink():
@@ -40,7 +42,8 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
             raise SystemExit('Archive verification failed')
         z.extractall(temp)
     for md in Path(temp).rglob('*.md'):
-        for link in re.findall(r'\]\((?!https?:)([^)]+)\)',md.read_text(encoding='utf8')):
+        # In-page anchors point at the same document, not at a packaged file.
+        for link in re.findall(r'\]\((?!https?:|#)([^)]+)\)',md.read_text(encoding='utf8')):
             destination=(md.parent/link).resolve()
             if not destination.is_relative_to(Path(temp).resolve()) or not destination.is_file():
                 raise SystemExit(f'Broken archive link: {link}')

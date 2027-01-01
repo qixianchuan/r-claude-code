@@ -73,9 +73,11 @@ SH-01 第三批 `0.3.30`：Linux 的 Landlock 沙箱里 `/tmp` 不可写，本�
 
 REL-01 进展（2026-12-31）：Moonshot 模型列表可用（`kimi-k2.6` 等），但账户余额为 0，`accept_real.py` 的 `R1` 通过、`R2` 返回 `HTTP 429: rate limit or quota reached`；外部 HyperAI 新 key 探测 OpenAI `/v1/models`、`/v1/chat/completions`、`/v1/responses` 可用，但 `/v1/messages` 返回 403；`0.3.27` 用该 key 全量 R1–R11 **11/11 passed**（含 R9/R10/R11 首次通过）。`0.3.26` 已通过 GitHub Actions Linux/macOS `verify.py`（含 Ubuntu coverage 92.55%），Gitee CI 结果仍未核对；Anthropic 真实验收仍被外部余额阻塞。0.4.0 触发条件未变。
 
+REL-01 进展（2027-01-01）：Anthropic 协议真实验收打通，`scripts/accept_real.py` 全量 **R1–R11 11/11 passed**（模型 `claude-sonnet-5-5`，经第三方中转端点接入；R1–R8 为基础协议用例，R9–R11 为模型摘要用例），结论为「Anthropic 协议实现已验证（第三方中转端点）」，见 [03](03-acceptance.md)。凭据与端点地址不入库、不入包。REL-01 整体仍不关闭：仅剩 Gitee 流水线结果核对。
+
 穿插（不占批次号）：
 
-- **REL-01 剩余**：Moonshot 充值或另找 Anthropic key 后补 Anthropic 协议 8 例；Gitee CI 结果核对。（OpenAI 真实 R1–R11 已由 `0.3.27` 通过；Linux / macOS 已由 `0.3.26` GitHub Actions `verify.py` 覆盖。）
+- **REL-01 剩余**：仅剩 Gitee CI 结果核对。（OpenAI 真实 R1–R11 已由 `0.3.27` 通过；Anthropic 协议 R1–R11 已于 2027-01-01 用 `claude-sonnet-5-5` 经第三方中转端点 **11/11 通过**，协议实现已验证，见 [03](03-acceptance.md)；Linux / macOS 已由 `0.3.26` GitHub Actions `verify.py` 覆盖。整体仍不关闭。）
 - **REL-02**：许可证已由项目所有者确定为 MIT OR Apache-2.0（`LICENSE-MIT` / `LICENSE-APACHE`）；剩余第三方声明、签名与发行附件。
 - **SH-01（部分落地）**：`0.3.28` 完成 Shell 沙箱第一批（`--sandbox`：Windows Job Object / Linux Landlock 写隔离，见 [69](69-shell-sandbox.md)），`0.3.29` 完成第二批 Windows 低完整性写隔离（见 [70](70-low-integrity-sandbox.md)），`0.3.30` 完成第三批 Linux 沙箱临时目录（见 [71](71-linux-sandbox-tmpdir.md)）；仍缺 Linux seccomp/网络限制、读隔离、macOS 沙箱、后台/流式/会话命令、输出总量预算与文件授权组合。
 - **FS-01（P1）**：同一状态目录的 RCC 写入增加提交锁，需断电/强杀恢复测试。`0.3.9` 已落地检查点 staging 原子发布、提交锁内遗留 staging 清理、强杀锁释放/只读目标回归（见 [50](50-state-checkpoint-durability.md)）；剩余外部非协作竞态、真实断电与 Windows 目录项持久性。
