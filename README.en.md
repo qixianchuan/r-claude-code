@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-354%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.50%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.30-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-360%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.58%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.33-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -85,13 +85,13 @@ cargo build --locked --release   # output: target/release/rcc (rcc.exe on Window
 cargo test --locked              # 118 Rust unit tests (111 on Linux/macOS) + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.30`; `rcc demo` prints `蓝色`.
+`rcc --version` prints `rcc 0.3.33`; `rcc demo` prints `蓝色`.
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (225 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.50%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (227 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 92.58%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -109,13 +109,13 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
-| ✅ **Quality** | 354 tests (Rust 129 + Python 225) · 92.50% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 360 tests (Rust 133 + Python 227) · 92.58% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.30` | `354` (Rust 129 + Python 225) | `8` / `17` | `2` | `92.50%` (9212/9959) | `10.26 MB` |
+| `0.3.33` | `360` (Rust 133 + Python 227) | `8` / `17` | `2` | `92.58%` (9401/10155) | `10.32 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -160,9 +160,9 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 
 ## 🧱 Known boundaries
 
-- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 225 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.30` run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
+- **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`, 227 tests, 3 Windows-only skips on Ubuntu and 4 on macOS; `0.3.30` run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
-- **Shell output and side effects**: each stream keeps at most 32 KiB and stdin is null; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
+- **Shell output and side effects**: each stream keeps at most 32 KiB and stdin is null; stdout/stderr that is not UTF-8 is decoded with the console output code page, then the OEM and ANSI ones (`0.3.31`), and only falls back to replacement characters when none of them maps the bytes; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
 - **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP` or delete them by hand.
 - **`--root` sends `RCC.md`**: when `--root DIR` is given and `DIR/RCC.md` exists (UTF-8, ≤16 KiB), it is sent to the provider as project preferences; `RCC_NO_RCC=1` disables this.
 - **No automatic retry**: non-2xx responses, timeouts and broken streams fail the request; errors show the status code only and never the response body.

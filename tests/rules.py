@@ -306,6 +306,24 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[1]['approval'], 'confirm')
         self.assertEqual(self.tool_results(self.server.requests[-1]), ['Declined'])
 
+    def test_rules_audit_records_failure_reason(self):
+        audit = self.dir / 'fail-audit.jsonl'
+        self.server.responses = [
+            (200, tools(frame('Skill', dict(name='missing-skill')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        self.assertEqual(records[1]['tool'], 'Skill')
+        self.assertEqual(records[1]['status'], 'failed')
+        self.assertIn('Unknown skill', records[1]['message'])
+        self.assertNotIn('content', records[1])
+
     def test_rules_audit_rotation_and_lock_sidecar(self):
         (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
         audit = self.dir / 'audit.jsonl'

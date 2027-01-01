@@ -1,5 +1,37 @@
 # 代码审查索引
 
+## 三轮集中审查 · 0.3.31–0.3.33
+
+基线 `71ce845`（`0.3.30`）。`verify.py` + `coverage.py` 完整验证（Rust 133 + Python 227 = 360 测试、LLVM 行覆盖 92.58%、release `rcc 0.3.33` / 10.32 MB），按文件行号列出 16 条问题（2 阻断、4 中、10 低）并给出后续四轮（`0.3.34`–`0.3.37`）的具体做法。
+
+| 专题 | 结论 |
+|---|---|
+|[78 三轮批次集中审查](78-batch-review.md)|阻断 D1/D2（README 与 `docs/README.md` 的版本 / 测试数 / 覆盖率口径过期）已在本批修正并同步中英文；中 4 条（英文代码页静默乱码、侧车回收缺链接预检、`read_dir` 失败静默、`denied` 判定重复）不影响已交付行为，按序排入后续四轮|
+
+## 审计失败原因 · 0.3.33
+
+基线 `71ce845`（`0.3.30`，本轮工作树基于 `0.3.32`）。PERM-03 第七批：结果审计记录在 `status=failed` 时多一个 `message`（`audit_clamp` 截 256 字符 + `…`），`ok` / `denied` / `declined` / `cancelled` / `invalid_stop` / `budget_exhausted` 不带该字段；拒绝判定提成 `denied(msg)`，`status`、`approval`、写失败告警、轮转与锁不变。
+
+| 专题 | 结论 |
+|---|---|
+|[77 结果审计记录失败原因复核](77-audit-failure-message.md)|Windows 本地通过：Rust 122 单测（+1）+ 11 离线集成、Python `rules.py` 14 项（+1，未知技能 → `status=failed` + `message` 含 `Unknown skill`）；300 汉字截到 257 字符；实现期修出单测里 `crate::Shell` 应写作 `rcc::Shell`；拒绝原因、外部工具 stderr 与脱敏口径列为边界|
+
+## 会话清理回收侧车 · 0.3.32
+
+基线 `71ce845`（`0.3.30`，本轮工作树基于 `0.3.31`）。STORE-02 第七批：`prune_mode` 删掉 `<id>.jsonl` 后连带删 `<id>.lock`（持锁先试删、关句柄失败再删一次，均 best-effort），真实清理末尾回收"合法 id + 无日志 + `try_lock` 成功"的无主侧车；`--dry-run`、`/sessions`、`--resume` 不动文件；输出文案与返回三元组不变。
+
+| 专题 | 结论 |
+|---|---|
+|[76 会话清理回收 `.lock` 侧车复核](76-prune-lock-reclaim.md)|Windows 本地通过：Rust 121 单测（+1）+ 11 离线集成、Python `session.py` 48 项；单测覆盖 `(3,3) → dry-run 不动 → prune 后 (1,1)`、无主侧车被回收、被持锁的同形侧车不删；实现期修出伪造 id 少一位与子进程失败无输出两个问题；解锁窗口、仅清理时回收、不计数列为边界|
+
+## Shell 沙箱第四批 · 0.3.31
+
+基线 `71ce845`（`0.3.30`）。SH-01 第四批：`shell.rs` 的 `Output::format` 不再一律 `from_utf8_lossy`——合法 UTF-8 走快路径，其余按控制台输出代码页 → `GetOEMCP` → `GetACP` 严格解码（`MB_ERR_INVALID_CHARS`），都失败才 lossy；`Output` 原始字节、截断计数与 Unix 路径不变。
+
+| 专题 | 结论 |
+|---|---|
+|[75 Windows Shell 输出代码页解码复核](75-windows-output-codepage.md)|Windows 本地通过：Rust 120 单测（+2）+ 11 离线集成、Python `shell.py` 15 项（+1，GBK 字节端到端解出 `拒绝访问` 且无 `U+FFFD`）；实现期只修出"版本号先改导致 `--locked` 拒绝"；"控制台代码页本身为 936"的首选分支仅单测覆盖、子进程自行 `chcp` 与同流混编列为边界|
+
 ## 文档轮 2 · 0.3.30
 
 基线 `e0ad340`。纯文档轮：README 中英文提升——测试数字、沙箱名、Hooks 截断标记、MCP stderr、`Read` Deny 传播、审计字段、`prune --dry-run`、目录锚点、导航、架构图，以及英文 README 的环境变量 / 退出码 / 已知边界；同时把「macOS job 因 runner 容量被取消」的判读写进 [67](../67-github-actions-matrix.md)。不改源码与版本号。
