@@ -378,20 +378,39 @@ pub fn list() -> Result<Vec<Summary>> {
 }
 
 pub fn prune(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)> {
-    prune_mode(keep, current, false)
+    prune_mode(keep, current, false, None)
 }
 
 pub fn prune_dry_run(keep: usize, current: Option<&str>) -> Result<(usize, usize, usize)> {
-    prune_mode(keep, current, true)
+    prune_mode(keep, current, true, None)
 }
 
-fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usize, usize, usize)> {
+/// Prune sessions whose last recorded pair is strictly older than `days` 24-hour periods.
+pub fn prune_older(
+    keep: usize,
+    current: Option<&str>,
+    days: u64,
+    dry_run: bool,
+) -> Result<(usize, usize, usize)> {
+    let cutoff = now().saturating_sub(days.saturating_mul(86_400_000));
+    prune_mode(keep, current, dry_run, Some(cutoff))
+}
+
+fn prune_mode(
+    keep: usize,
+    current: Option<&str>,
+    dry_run: bool,
+    cutoff: Option<u64>,
+) -> Result<(usize, usize, usize)> {
     let entries = list()?;
     let total = entries.len();
     let mut removed = 0;
     let mut skipped = 0;
     for (index, entry) in entries.iter().enumerate() {
-        if index < keep || Some(entry.1.as_str()) == current {
+        if index < keep
+            || Some(entry.1.as_str()) == current
+            || cutoff.is_some_and(|cutoff| entry.0 >= cutoff)
+        {
             continue;
         }
         match Log::lock(&entry.1) {
@@ -1082,6 +1101,80 @@ mod tests {
         assert!(!orphan.exists());
         assert!(busy.exists());
         drop(held);
+    }
+    #[test]
+    fn prune_older_respects_age_cutoff_and_keep() {
+        // Same child-process isolation as `prune_reclaims_lock_sidecars`.
+        if std::env::var_os("RCC_PRUNE_AGE_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::tests::prune_older_respects_age_cutoff_and_keep",
+                ])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_PRUNE_AGE_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+            return;
+        }
+        let identity = ("mock", "m");
+        let base = now();
+        let mut ids = vec![];
+        for name in ["newest", "second", "third", "oldest"] {
+            let mut s = Session::default();
+            s.remember(
+                name.into(),
+                "answer".into(),
+                Usage::default(),
+                true,
+                identity,
+            )
+            .unwrap();
+            ids.push(s.id().to_owned());
+            drop(s);
+        }
+        let age = |id: &str, at: u64| {
+            let path = dir_path(id).unwrap();
+            let text = fs::read_to_string(&path).unwrap();
+            let mut lines = text.lines().map(str::to_owned).collect::<Vec<_>>();
+            for line in lines.iter_mut().skip(1) {
+                let mut pair: Pair = serde_json::from_str(line).unwrap();
+                pair.at = at;
+                *line = serde_json::to_string(&pair).unwrap();
+            }
+            fs::write(&path, lines.join("\n") + "\n").unwrap();
+        };
+        age(&ids[0], base);
+        age(&ids[1], base - 2 * 86_400_000);
+        age(&ids[2], base - 4 * 86_400_000);
+        age(&ids[3], base - 10 * 86_400_000);
+        let found = list().unwrap().into_iter().map(|e| e.1).collect::<Vec<_>>();
+        assert_eq!(found, ids);
+
+        // The current session is protected; an aged session beyond KEEP is removed in preview.
+        assert_eq!(prune_older(0, Some(&ids[3]), 3, true), Ok((1, 3, 0)));
+        assert_eq!(prune_older(1, None, 3, true), Ok((2, 2, 0)));
+        assert_eq!(list().unwrap().len(), 4);
+
+        // KEEP protects an aged session: only the oldest of the four is removed.
+        assert_eq!(prune_older(3, None, 3, false), Ok((1, 3, 0)));
+        assert_eq!(list().unwrap().len(), 3);
+
+        // With KEEP=1 the aged `third` goes, while `second` survives because it is younger.
+        assert_eq!(prune_older(1, None, 3, false), Ok((1, 2, 0)));
+        assert_eq!(list().unwrap().len(), 2);
+        // A one-day cutoff removes `second`; `newest` remains.
+        assert_eq!(prune_older(0, None, 1, false), Ok((1, 1, 0)));
+        assert_eq!(list().unwrap()[0].1, ids[0]);
     }
     /// A link at `link` pointing at `target`: `remove_file` on it would unlink only the link,
     /// but it is still not a sidecar rcc wrote. File symlinks need developer mode / admin on

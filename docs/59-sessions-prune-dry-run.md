@@ -2,6 +2,8 @@
 
 日期：2026-12-31 · 版本：`0.3.18` · 平台：Windows x86_64 MSVC
 
+> 后续变更（`0.3.46`）：`--dry-run` 可与 `--older-than DAYS` 组合（KEEP 后任意顺序）按最后一条记录时间预览；详见 [87](87-session-prune-older-than.md)。
+
 `rcc sessions prune KEEP`（`0.3.13`）已可脚本化清理旧会话，但调用即删除。本批增加 `--dry-run` 预览：与真实清理使用同一套选择/加锁逻辑，只统计将删除、保留、跳过的数量，不删除 `.jsonl`。
 
 ## 用法

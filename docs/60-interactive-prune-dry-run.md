@@ -2,6 +2,8 @@
 
 日期：2026-12-31 · 版本：`0.3.19` · 平台：Windows x86_64 MSVC
 
+> 后续变更（`0.3.46`）：支持 `--older-than DAYS`（与 `--dry-run` 任意顺序）按最后一条记录时间过滤/预览；详见 [87](87-session-prune-older-than.md)。
+
 `0.3.18` 给非交互 `rcc sessions prune KEEP --dry-run` 加了计数预览；交互 `/sessions prune KEEP` 仍只能直接删除。本批补齐交互侧：`/sessions prune KEEP --dry-run` 只输出将删除/保留/跳过的数量，不删除 `.jsonl`。
 
 ## 用法
