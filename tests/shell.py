@@ -341,6 +341,28 @@ class Shell(unittest.TestCase):
         self.assertIn('timed out after 600 ms', result)
         self.assertIn('process tree terminated', result)
 
+    @unittest.skipUnless(mock.WIN, 'console windows are a Windows behaviour')
+    def test_background_children_never_open_a_console_window(self):
+        """A host that runs rcc without a console must not get one window per command.
+
+        `cmd` and the cleanup `taskkill` are background children: created without
+        CREATE_NO_WINDOW each of them allocates a console of its own, and Windows shows
+        that console as a window for about a tenth of a second. The timeout covers both.
+        """
+        rules = self.root / 'rules.json'
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'ping*', 'decision': 'allow'}]}), encoding='utf-8')
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='ping -n 20 127.0.0.1', timeout_ms=300)))),
+            (200, mock.ANSWER),
+        ]
+        with mock.ConsoleWatch() as watch:
+            p = subprocess.run(self.command('--rules', str(rules)), env=self.env, input=b'',
+                               capture_output=True, timeout=20,
+                               creationflags=mock.DETACHED_PROCESS)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(watch.appeared, [])
+
     def test_cancel_kills_process_tree(self):
         if mock.WIN and '--isolated' not in sys.argv:
             # Never deliver a console signal to the developer's terminal.

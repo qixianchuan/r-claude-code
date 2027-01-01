@@ -11,6 +11,12 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 pub const MIN_TIMEOUT_MS: u64 = 100;
 pub const MAX_TIMEOUT_MS: u64 = 60_000;
 pub const MAX_STREAM_BYTES: usize = 32 * 1024;
+/// Windows creation flag for every background child (shell command, process-tree cleanup,
+/// MCP server). A console child created without it allocates a console of its own whenever
+/// rcc itself has none — one visible console window per command. `rcc` is a console
+/// application on purpose (the interactive UI needs a console); its children never are.
+#[cfg(windows)]
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
@@ -223,9 +229,11 @@ fn kill_tree(tree: &mut dyn Tree) {
     let pid = tree.id();
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let pid = pid.to_string();
         let _ = Command::new("taskkill")
             .args(["/PID", pid.as_str(), "/T", "/F"])
+            .creation_flags(CREATE_NO_WINDOW)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -251,6 +259,7 @@ fn build_command(command_text: &str) -> Command {
         let mut command = Command::new("cmd");
         command.args(["/D", "/S", "/C"]);
         command.raw_arg(format!("\"{command_text}\""));
+        command.creation_flags(CREATE_NO_WINDOW);
         command
     }
     #[cfg(not(windows))]

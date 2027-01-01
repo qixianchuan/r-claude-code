@@ -237,6 +237,23 @@ class McpStdio(unittest.TestCase):
         self.assertIn('MCP stdio demo.echo', err)
         self.assertIn('call:echo', self.log_text())
 
+    @unittest.skipUnless(mock.WIN, 'console windows are a Windows behaviour')
+    def test_stdio_child_never_opens_a_console_window(self):
+        """A stdio server is a background child: it must not allocate its own console.
+
+        With rcc started without a console every server process would otherwise flash a
+        console window — once per list / call, because each request spawns its own child.
+        """
+        cfg = self.config()
+        env = dict(os.environ, LOCALAPPDATA=str(self.home), HOME=str(self.home))
+        with mock.ConsoleWatch() as watch:
+            p = subprocess.run([str(mock.BIN), 'mcp', '--config', cfg, 'list'], env=env,
+                               cwd=self.root, capture_output=True, timeout=20,
+                               creationflags=mock.DETACHED_PROCESS)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(b'demo.echo', p.stdout)
+        self.assertEqual(watch.appeared, [])
+
     def test_stdio_stderr_is_captured_and_bounded(self):
         cfg = self.config(script_mode='fail_stdio')
         out,err = self.mcp_cli('--config', cfg, 'status', code=3)
