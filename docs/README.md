@@ -1,4 +1,4 @@
-﻿# 文档分层导航
+# 文档分层导航
 
 > **先看这一条**：当前“还有什么没解决 / 边界在哪”只以 [OPEN-ITEMS.md](OPEN-ITEMS.md) 为准；其它阶段文档与审查记录是当时快照，正文保留不删。使用说明以 [../README.md](../README.md) 为准。
 
@@ -95,6 +95,7 @@
 - [77-code-page-fallback-policy.md](77-code-page-fallback-policy.md) — SH-01 第五批：代码页回退策略定稿（截断的 UTF-8 仍按 UTF-8、回退候选只留 `cmd.exe` 写出的代码页与双字节 OEM / ANSI、单字节代码页附说明行、末尾半个字符不丢整段）、实测事实与已知边界
 - [78-test-suite-console-window.md](78-test-suite-console-window.md) — TERM-01 第二批：测试套件不再开控制台窗口（5 个取消用例改用无窗口的私有控制台、会启动进程的 9 个脚本经共用模块 `scripts/windowless.py` 在无控制台宿主下重启、标准流显式传递）
 - [79-mcp-stdout-bound.md](79-mcp-stdout-bound.md) — MCP-02 第四批：stdio 响应读取上限（每个服务器进程 4 MiB、越界即协议错误、上限加在启动处覆盖三处调用点）
+- [80-windows-checkpoint-dir-sync.md](80-windows-checkpoint-dir-sync.md) — FS-01 第二批：Windows 检查点目录同步（`FILE_FLAG_BACKUP_SEMANTICS` 打开目录句柄 + `sync_all`、`sync_dir` 返回是否成功并由单测覆盖、不加 FFI 与依赖）
 
 ## 4. 审查与复核（review/）
 
@@ -164,10 +165,11 @@
 | 测试套件不再开控制台窗口 `0.3.37` | 5 个取消用例改用无窗口的私有控制台并断言窗口数为 0；会启动进程的 9 个脚本经共用模块 `scripts/windowless.py` 在无控制台宿主下以无窗口方式重启；标准流显式传递 | [81-test-suite-console-window.md](review/81-test-suite-console-window.md) |
 | 测试可维护性 `0.3.37` | 侧车回收断言拆成独立用例（D3）；两个隔离单测改为带子进程输出的断言（D4）；审查记录 78 第四节的四轮至此全部落地 | [82-test-maintainability.md](review/82-test-maintainability.md) |
 | MCP stdio 响应读取上限 `0.3.38` | stdio 服务器一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝；上限加在 `spawn_stdio` 上覆盖三处调用点；修前 6 MiB 回复被整包接受 | [83-mcp-stdout-bound.md](review/83-mcp-stdout-bound.md) |
+| Windows 检查点目录同步 `0.3.39` | Windows 以 `FILE_FLAG_BACKUP_SEMANTICS` 打开检查点目录句柄并 `sync_all`（`FlushFileBuffers`）；`sync_dir` 返回是否成功并由单测覆盖；修前 Windows 分支为空实现 | [84-windows-checkpoint-dir-sync.md](review/84-windows-checkpoint-dir-sync.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.38` / 376 测试 / LLVM 行覆盖 92.78%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.39` / 377 测试 / LLVM 行覆盖 92.80%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-376%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-92.78%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.38-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-377%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-92.80%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.39-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -53,13 +53,13 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 单 hook 默认 5 s 超时（可选链总预算 `total_timeout_ms`）· 每流 32 KiB · `PreToolUse` 可带 `updated_input` 改写参数 |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 376 项测试（Rust 132 单测 + 11 离线集成 + 233 Python）· LLVM 行覆盖 92.78% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 377 项测试（Rust 133 单测 + 11 离线集成 + 233 Python）· LLVM 行覆盖 92.80% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| 当前版本 | 测试（Rust 143 + Python 233） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 144 + Python 233） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.38` | `376` | `8` / `17` | `2` | `92.78%` | `10.33 MB` |
+| `0.3.39` | `377` | `8` / `17` | `2` | `92.80%` | `10.33 MB` |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [模块地图](docs/19b-module-map.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.38` · 376 项测试（Rust 132 单测 + 11 离线集成 + 233 Python）· LLVM 行覆盖 92.78%（9721/10478）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
+> **项目状态**：`0.3.39` · 377 项测试（Rust 133 单测 + 11 离线集成 + 233 Python）· LLVM 行覆盖 92.80%（9733/10490）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码模块地图见 [19b-module-map](docs/19b-module-map.md)。
 
 ## 功能一览
@@ -90,7 +90,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 376 项测试 · LLVM 行覆盖 92.78% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）与 Windows 控制台窗口（75 号）；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 377 项测试 · LLVM 行覆盖 92.80% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）与 Windows 控制台窗口（75 号）；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -195,10 +195,10 @@ git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 132 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
+cargo test --locked              # Rust 单测 133 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
 ```
 
-`rcc --version` 输出 `rcc 0.3.38`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.39`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -816,12 +816,14 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - 测试套件不再开控制台窗口（`0.3.37`）：[81 测试套件不再开控制台窗口复核](docs/review/81-test-suite-console-window.md) — 5 个取消用例每轮弹 5 个窗口的来源、无窗口的私有控制台、标准流显式传递（实现期发现输出丢失）、会启动进程的 9 个脚本经共用模块在无控制台宿主下不再开窗，实测全程窗口数 0
 - 测试可维护性（`0.3.37`）：[82 测试可维护性复核](docs/review/82-test-maintainability.md) — 侧车回收断言拆成独立用例（D3），两个隔离单测改为带子进程输出的断言（D4）；[审查 78](docs/review/78-batch-review.md) 第四节的四轮至此全部落地
 - MCP stdio 响应读取上限（`0.3.38`）：[83 MCP stdio 响应读取上限复核](docs/review/83-mcp-stdout-bound.md) — 修前 6 MiB 回复被整包接受；4 MiB 上限加在启动服务器的函数上覆盖三处调用点；Rust 132 单测 + 11 集成、Python 233、覆盖率 92.78%
+- 检查点目录同步（`0.3.39`）：[84 Windows 检查点目录同步复核](docs/review/84-windows-checkpoint-dir-sync.md) — 修前 Windows 下检查点目录项从未刷新；本机 NTFS 探测确认目录句柄刷新被接受；std `custom_flags` 实现不加 FFI；Rust 133 单测 + 11 集成、Python 233、覆盖率 92.80%；真实掉电未实测
 
 ---
 
 ## 路线图
 
-- **0.3.38（当前）**: MCP-02 第四批（stdio 响应读取上限，见 [79](docs/79-mcp-stdout-bound.md)）：每个 stdio 服务器进程一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝并结束子进程；此前"结果截到 16 KiB"发生在整条回复读入之后，一个出错或恶意的服务器可以让 rcc 缓冲任意多的数据
+- **0.3.39（当前）**: FS-01 第二批（Windows 检查点目录同步，见 [80](docs/80-windows-checkpoint-dir-sync.md)）：Windows 下以 `FILE_FLAG_BACKUP_SEMANTICS` 打开检查点目录句柄并 `sync_all`（映射 `FlushFileBuffers`），发布检查点后目录项与数据本体落在同一持久性层级；`sync_dir` 返回是否成功，`Plan::save` 调用语义不变
+- **0.3.38**: MCP-02 第四批（stdio 响应读取上限，见 [79](docs/79-mcp-stdout-bound.md)）：每个 stdio 服务器进程一次运行最多读入 4 MiB 标准输出，超出即按协议错误拒绝并结束子进程；此前"结果截到 16 KiB"发生在整条回复读入之后，一个出错或恶意的服务器可以让 rcc 缓冲任意多的数据
 - **0.3.37**: SH-01 第五批 + TERM-01 第二批。代码页回退策略定稿（[审查 78](docs/review/78-batch-review.md) 的 A4 / D5，见 [77](docs/77-code-page-fallback-policy.md)）：只在末尾一个字符不完整时仍按 UTF-8 处理，超过 32 KiB 被截断的中文输出不再整段变成乱码；回退候选只保留 `cmd.exe` 写出的控制台输出代码页（无控制台时为 OEM）和双字节的 OEM / ANSI 代码页，单字节代码页解出的文本后附一行说明；全部候选失败时去掉最后一个字节重试。测试套件不再开控制台窗口（[78](docs/78-test-suite-console-window.md)）：5 个取消用例改用无窗口的私有控制台并断言窗口数为 0，会启动进程的 9 个脚本在无控制台宿主下以无窗口方式重启（共用 `scripts/windowless.py`）。测试可维护性（[审查 78](docs/review/78-batch-review.md) 的 D3 + D4）：侧车回收断言拆成独立用例，两个隔离单测改为带子进程输出的断言
 - **0.3.36**: STORE-02 第八批（侧车回收预检与错误可见性，[78](docs/review/78-batch-review.md) 的 B1 + B2）：无主 `.lock` 侧车回收前先 `symlink_metadata` + `files::linked` 预检，被换成链接或目录就跳过（不再只靠 `open()` 失败兜底）；`read_dir` 失败（除"目录还不存在"）改为返回 `Err(IO)`，不再"清理报告成功、残留没回收"；补两条隔离单测
 - **0.3.35**: PERM-03 第八批（拒绝判定收敛，[78](docs/review/78-batch-review.md) 的 C1）：`finish` 里重复的 denied 判定收敛为唯一的 `failure(msg) -> { status, message, counter }`，审计状态与重复拒绝计数读同一处；`Tool denied: repeated …` 仍是"审计记 `denied`、计数既不加也不清"；补表驱动与审计文件两条单测
