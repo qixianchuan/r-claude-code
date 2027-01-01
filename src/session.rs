@@ -710,15 +710,20 @@ mod tests {
         // A child test process keeps HOME and cwd isolated from parallel tests.
         if std::env::var_os("RCC_RESUME_CHILD").is_none() {
             let temp = tempfile::tempdir().unwrap();
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "session::tests::isolated_resume_contract"])
                 .current_dir(temp.path())
                 .env("HOME", temp.path())
                 .env("LOCALAPPDATA", temp.path())
                 .env("RCC_RESUME_CHILD", "1")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success());
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
             return;
         }
         let temp = tempfile::tempdir().unwrap();
@@ -757,15 +762,20 @@ mod tests {
         // Same child-process isolation as `isolated_resume_contract`.
         if std::env::var_os("RCC_RESUME_CHILD").is_none() {
             let temp = tempfile::tempdir().unwrap();
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", "session::tests::save_retry_contract"])
                 .current_dir(temp.path())
                 .env("HOME", temp.path())
                 .env("LOCALAPPDATA", temp.path())
                 .env("RCC_RESUME_CHILD", "1")
-                .status()
+                .output()
                 .unwrap();
-            assert!(status.success());
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
             return;
         }
         let home = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());

@@ -7,6 +7,11 @@ import subprocess as sp
 import tempfile
 import sys
 
+# A host without a console would give every process started below a window of its own.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import windowless
+windowless.restart_hidden_console()
+
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 host = next(line.split()[1] for line in sp.check_output(['rustc','-Vv'],text=True).splitlines() if line.startswith('host:'))

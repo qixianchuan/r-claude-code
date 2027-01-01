@@ -9,17 +9,28 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::{HashSet, VecDeque},
+    io,
     io::Read,
+    pin::Pin,
     process::Stdio,
     sync::atomic::{AtomicBool, Ordering},
+    task::{Context, Poll},
     time::Duration,
 };
-use tokio::{io::AsyncReadExt, process::Command};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, ReadBuf},
+    process::Command,
+};
 
 const VERSION: &str = "2026-07-28";
 pub const MAX_ARGS_BYTES: usize = 16 * 1024;
 pub const MAX_RESULT_BYTES: usize = 16 * 1024;
 const MAX_TOOL_SCHEMA_BYTES: usize = 16 * 1024;
+/// The most an MCP server may write to stdout over one run. A `tools/list` reply can hold
+/// 64 tools with a 16 KiB schema each; this leaves room for several of those. The 16 KiB
+/// result budget applies only once a reply is in memory, so without this bound a server
+/// could make rcc buffer any amount.
+const MAX_STDOUT_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_STDERR_BYTES: usize = 2048;
 const MAX_STDERR_HEAD: usize = 1024;
 const MAX_STDERR_TAIL: usize = MAX_STDERR_BYTES - MAX_STDERR_HEAD;
@@ -347,7 +358,7 @@ async fn spawn_stdio(
     server: &Server,
 ) -> Result<(
     tokio::process::Child,
-    tokio::process::ChildStdout,
+    BoundedStdout<tokio::process::ChildStdout>,
     tokio::process::ChildStdin,
     tokio::process::ChildStderr,
 )> {
@@ -368,7 +379,36 @@ async fn spawn_stdio(
     let stdin = child.stdin.take().ok_or(Error::Protocol)?;
     let stdout = child.stdout.take().ok_or(Error::Protocol)?;
     let stderr = child.stderr.take().ok_or(Error::Protocol)?;
-    Ok((child, stdout, stdin, stderr))
+    Ok((child, BoundedStdout::new(stdout), stdin, stderr))
+}
+
+/// A server's stdout, which fails once more than `MAX_STDOUT_BYTES` came through.
+struct BoundedStdout<R> {
+    inner: R,
+    seen: u64,
+}
+
+impl<R> BoundedStdout<R> {
+    fn new(inner: R) -> Self {
+        Self { inner, seen: 0 }
+    }
+}
+
+impl<R: AsyncRead + Unpin> AsyncRead for BoundedStdout<R> {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let filled = buf.filled().len();
+        std::task::ready!(Pin::new(&mut this.inner).poll_read(cx, buf))?;
+        this.seen += (buf.filled().len() - filled) as u64;
+        if this.seen > MAX_STDOUT_BYTES {
+            return Poll::Ready(Err(io::Error::other("MCP server wrote more than 4 MiB")));
+        }
+        Poll::Ready(Ok(()))
+    }
 }
 
 #[derive(Default)]
@@ -1005,6 +1045,35 @@ mod tests {
         ] {
             assert!(!valid(bad.clone()), "{bad}");
         }
+    }
+
+    #[tokio::test]
+    async fn stdout_is_bounded() {
+        // An endless server: reading fails just past the limit, so never more than one
+        // buffer beyond it is held.
+        let mut reader = BoundedStdout::new(tokio::io::repeat(b'x'));
+        let mut chunk = vec![0u8; 256 * 1024];
+        let mut total = 0;
+        let failure = loop {
+            match reader.read(&mut chunk).await {
+                Ok(0) => panic!("an endless server must not look like a closed stream"),
+                Ok(count) => {
+                    total += count as u64;
+                }
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(failure.to_string(), "MCP server wrote more than 4 MiB");
+        // Everything up to the limit was delivered; the read that crossed it failed.
+        assert!(
+            MAX_STDOUT_BYTES - (chunk.len() as u64) < total && total <= MAX_STDOUT_BYTES,
+            "{total}"
+        );
+        // Below the limit everything passes through unchanged.
+        let mut small = BoundedStdout::new(&b"ok"[..]);
+        let mut out = Vec::new();
+        small.read_to_end(&mut out).await.unwrap();
+        assert_eq!(out, b"ok");
     }
 
     #[test]

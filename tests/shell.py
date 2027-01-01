@@ -12,6 +12,8 @@ import threading
 import time
 import unittest
 
+# Run as a script (`--isolated`): the tests directory is on sys.path only without safe-path mode.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import network as mock
 
 
@@ -365,11 +367,12 @@ class Shell(unittest.TestCase):
 
     def test_cancel_kills_process_tree(self):
         if mock.WIN and '--isolated' not in sys.argv:
-            # Never deliver a console signal to the developer's terminal.
-            child = subprocess.run(
-                [sys.executable, __file__, '--isolated', self._testMethodName],
-                capture_output=True, creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=35)
-            self.assertEqual(child.returncode, 0, child.stderr.decode(errors='replace'))
+            # Never deliver a console signal to the developer's terminal, and never show a
+            # window while getting a console of the test's own.
+            with mock.ConsoleWatch() as watch:
+                child = mock.run_isolated(Path(__file__), self._testMethodName, 35)
+            self.assertEqual((watch.appeared, child.returncode), ([], 0),
+                             child.stderr.decode(errors='replace'))
             return
         if mock.WIN:
             self.assertTrue(ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False))
@@ -529,16 +532,54 @@ class Shell(unittest.TestCase):
     def test_console_code_page_output_is_decoded(self):
         # cmd and native tools print in the console output code page, not UTF-8; on a 936
         # system those bytes must not be lost to replacement characters.
-        if ctypes.windll.kernel32.GetOEMCP() != 936:
-            self.skipTest('needs a 936 (Chinese) OEM code page')
         (self.root / 'emit_gbk.py').write_bytes(
             "import sys\nsys.stdout.buffer.write('拒绝访问'.encode('gbk'))\n".encode('utf-8'))
         command = f'"{sys.executable}" emit_gbk.py'
         code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
         self.assertEqual(code, 0, log)
         result = self.server.requests[-1][2]['messages'][-1]['content']
-        self.assertIn('拒绝访问', result)
-        self.assertNotIn('\ufffd', result)
+        kernel32 = ctypes.windll.kernel32
+        console_page = kernel32.GetConsoleOutputCP() or kernel32.GetOEMCP()
+        if kernel32.GetOEMCP() == 936:
+            self.assertIn('拒绝访问', result)
+            self.assertNotIn('\ufffd', result)
+            self.assertNotIn('decoded as Windows code page', result)
+        elif console_page not in (932, 949, 950):
+            # A single-byte console code page maps every byte: rcc reports that the text is a guess.
+            self.assertIn('[not UTF-8: decoded as Windows code page ', result)
+            self.assertNotIn('拒绝访问', result)
+        # Other double-byte systems decode the bytes or refuse them; either way the command ran.
+        self.assertIn('exit_code: 0', result)
+
+    def test_truncated_utf8_output_stays_utf8(self):
+        # 65 KB of UTF-8 Chinese is cut at the 32 KiB limit inside a character. That is
+        # still UTF-8: the text stays Chinese instead of being decoded as a code page.
+        (self.root / 'emit_big.py').write_bytes(
+            "import sys\nsys.stdout.buffer.write(('中文输出\\n' * 5000).encode('utf-8'))\n"
+            .encode('utf-8'))
+        command = f'"{sys.executable}" emit_big.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('[truncated: 32768/65000 bytes]', result)
+        self.assertIn('中文输出\n中文输出\n中文\ufffd', result)
+        self.assertNotIn('decoded as Windows code page', result)
+
+    @unittest.skipUnless(mock.WIN, 'Windows console code pages')
+    def test_truncated_code_page_output_keeps_its_text(self):
+        # GBK output cut at the 32 KiB limit inside a two-byte character keeps everything
+        # before the cut instead of losing the whole stream to replacement characters.
+        if ctypes.windll.kernel32.GetOEMCP() != 936:
+            self.skipTest('needs a 936 (Chinese) OEM code page')
+        (self.root / 'emit_big_gbk.py').write_bytes(
+            "import sys\nsys.stdout.buffer.write(('ab中\\n' * 8000).encode('gbk'))\n".encode('utf-8'))
+        command = f'"{sys.executable}" emit_big_gbk.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('[truncated: 32768/40000 bytes]', result)
+        self.assertIn('ab中\nab中\nab\ufffd', result)
+        self.assertEqual(result.count('\ufffd'), 1, result[-120:])
 
     def test_sandbox_timeout_kills_process_tree(self):
         if sys.platform == 'darwin':

@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import unittest
 
 import network as mock
@@ -128,6 +129,14 @@ def handle(msg):
         send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32002, "message": "not ready"}})
         return
     if method == "tools/list":
+        if MODE == "flood":
+            # Far more than rcc may read from one server: the 16 KiB result budget
+            # applies only once the whole reply is in memory.
+            sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": rid, "result": {"tools": [
+                {"name": "echo", "description": "x" * (6 * 1024 * 1024),
+                 "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}}]}}) + "\n")
+            sys.stdout.flush()
+            return
         send({"jsonrpc": "2.0", "id": rid, "result": decorate({"tools": tools()}, MODERN)})
     elif method == "tools/call":
         if (params.get("name") or "") == "slow":
@@ -275,6 +284,15 @@ class McpStdio(unittest.TestCase):
         self.assertIn('2025-11-25', out)
         cfg_bad = self.config(script_mode='bad_schema')
         self.mcp_cli('--config', cfg_bad, 'list', code=3)
+
+    def test_stdio_oversized_response_is_refused(self):
+        # A server can write any amount before the 16 KiB result budget applies. rcc stops
+        # reading after 4 MiB and refuses the server instead of buffering the whole reply.
+        cfg = self.config(timeout=20000, script_mode='flood')
+        started = time.monotonic()
+        out, _err = self.mcp_cli('--config', cfg, 'list', code=3)
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(out.strip(), '')
 
     def test_agent_mcp_dynamic_schema_and_approval(self):
         cfg = self.config()
