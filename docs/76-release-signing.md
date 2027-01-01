@@ -21,27 +21,28 @@
 - GitHub Releases 直连下载官方 Windows 二进制失败（`curl: (56) Recv failure: Connection was reset`）。
 - 等价离线方案：`cargo install rsign2` → `rsign 0.7.0`（纯 Rust，构建在 `minisign 0.11.0` 库之上，Ed25519 模式输出 minisign 格式密钥与签名）。本文件的命令与 `scripts/sign_release.py` 都以它跑通。
 - 两个 rsign 注意点：生成必须加 `-E`（默认是 SLH-DSA，不是 minisign 兼容的 Ed25519）；签名时**不能**再加 `-E`（与 `-s` 互斥，算法已写在私钥文件里）。
-- **待人工核对（未执行）**：本机没有官方 C 版 minisign，`minisign -V` 交叉验证需要在装有官方 minisign 的机器上补一次；在补完前，签名互操作只由 `rsign verify` 自证。命令与预期结果见第 2.1 节。
+- **已人工核对**：本机用官方 minisign **2.0.1**（官方 release 包解压到临时目录运行，未装系统级、未改 `PATH`）完成 `minisign -V` 交叉验证，两条签名均通过，命令与输出见第 2.1 节。
 
-### 2.1 交叉验证（官方 minisign ↔ rsign，未执行）
+### 2.1 交叉验证（官方 minisign ↔ rsign，已执行）
 
-在能装官方 minisign 的机器（`apt install minisign` / `brew install minisign` / 官方 release 二进制）上，取同一批产物执行：
+2027-01-01 在本机补做，结论：**互通**，不需要改用官方工具重签。
 
-```text
-# 1. 包本体
-minisign -V -p minisign.pub -m rcc-0.3.36-windows-x64.zip -x rcc-0.3.36-windows-x64.zip.minisig
-# 2. 校验和文件
-minisign -V -p minisign.pub -m rcc-0.3.36-windows-x64.zip.sha256 -x rcc-0.3.36-windows-x64.zip.sha256.minisig
-```
-
-预期输出（两条都应出现）：
+- 工具：官方 C 实现 minisign **2.0.1**，取自 `jedisct1/minisign` 的 release `minisign-2.0.1-win64.zip`（`x86_64/minisign.exe`）。**未装系统级、未改 `PATH`、未提权**：ZIP 解压到 `%TEMP%\minisign-2.0.1\` 后以绝对路径调用，用完即弃。
+- 安装路径尝试记录（供复现）：`winget install minisign` 报包名不存在（实际 ID 为 `jedisct1.minisign` / `aead.minisign`）；`winget install jedisct1.minisign` 在下载阶段失败（`InternetOpenUrl() failed. 0x80072efd`）；`choco` 与 `scoop` 本机均未安装。故改用官方 release 二进制直接解压运行。
 
 ```text
+> minisign.exe -V -p release\minisign.pub -m target\dist\rcc-0.3.36-windows-x64.zip -x target\dist\rcc-0.3.36-windows-x64.zip.minisig
 Signature and comment signature verified
-Trusted comment: timestamp:<秒级时间戳>	file:rcc-0.3.36-windows-x64.zip	prehashed
+Trusted comment: timestamp:1798775508	file:rcc-0.3.36-windows-x64.zip	prehashed
+
+> minisign.exe -V -p release\minisign.pub -m target\dist\rcc-0.3.36-windows-x64.zip.sha256 -x target\dist\rcc-0.3.36-windows-x64.zip.sha256.minisig
+Signature and comment signature verified
+Trusted comment: timestamp:1798775509	file:rcc-0.3.36-windows-x64.zip.sha256	prehashed
 ```
 
-判定口径：出现 `Signature and comment signature verified` 且退出码为 0 即为**互通**；若报 `Signature verification failed` 或 `Untrusted comment` 之外的格式错误，说明 rsign 与官方 minisign 的签名格式不兼容，此时必须改用官方 minisign 重新签名（密钥可继续用，签名工具换掉），并在本文件记录结论。反向（官方 minisign 生成的签名由 `rsign verify` 校验）可选，做一次可进一步确认双向兼容。
+两条均以退出码 0 结束，出现 `Signature and comment signature verified`，按判定口径即**互通**：`rsign 0.7.0` 生成的 minisign 格式签名可被官方 minisign 2.0.1 验证，签名工具与密钥无需更换。反向（官方 minisign 签名由 `rsign verify` 校验）本轮未做，仍为可选项。
+
+附带核对：`.sha256` 内声明的 `9377c9be0596dbf6e8691a8b93b03f738b7f8b34d1545ddc0d98d1cf1f8d6c32` 与 `Get-FileHash -Algorithm SHA256` 对 ZIP 的实算值逐字符一致，即校验和文件与包体对得上。
 
 ## 三、命令
 
@@ -90,6 +91,6 @@ Windows 无 `sha256sum` 时用 `Get-FileHash rcc-0.3.36-windows-x64.zip -Algorit
 
 ## 六、待办
 
-- [ ] **未执行**：在能装官方 minisign 的机器上做交叉验证（命令、预期输出与判定口径见 2.1 节）；结论回填本节。
+- [x] **已完成**：官方 minisign **2.0.1**（官方 release 解压到临时目录运行，未装系统级、未改 `PATH`）交叉验证通过——`rcc-0.3.36-windows-x64.zip` 与其 `.sha256` 两条签名均输出 `Signature and comment signature verified`、退出码 0，且 `.sha256` 声明值与 ZIP 实算哈希一致；命令与输出见 2.1 节。
 - [ ] `0.3.36` 打包后执行 `scripts/sign_release.py`，按第五节上传两个签名与公钥。
 - [x] `release/minisign.pub` 已加入 `scripts/package.py` 的根文件清单，随 ZIP 分发（包内路径 `release/minisign.pub`）；包本身的验签仍用外部取到的同一把公钥，见第一节。
