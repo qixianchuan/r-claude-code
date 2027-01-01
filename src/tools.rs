@@ -213,10 +213,46 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
     }
 }
 
-/// The failure messages that mean "the permission layer said no" rather than "the tool ran
-/// and failed"; the audit result record reports them as `denied` without a reason.
-fn denied(msg: &str) -> bool {
-    msg == "Tool denied" || msg == "Read denied" || msg.starts_with("Tool denied:")
+/// What a failure does to the repeated-denial counter.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Counter {
+    /// A refusal before the tool ran: counts toward `DENIAL_LIMIT`.
+    Record,
+    /// The escalation of a repeated denial: it neither counts nor clears, so the same call is
+    /// still refused instead of getting a fresh round of attempts.
+    Retain,
+    /// Nothing to count: either the tool ran, or the denial never reached the counter.
+    Clear,
+}
+
+/// One judgement per failure message: the `status` the audit result record reports, the bounded
+/// `message` it attaches, and what the counter does. `finish` reads both halves from here, so
+/// "audit says denied while the counter treats it as an ordinary failure" cannot happen.
+struct Failure<'a> {
+    status: &'static str,
+    message: Option<&'a str>,
+    counter: Counter,
+}
+
+fn failure(msg: &str) -> Failure<'_> {
+    // The failure messages that mean "the permission layer said no" rather than "the tool ran
+    // and failed" are spelled out once, here, instead of in a predicate plus a `match` guard.
+    let (status, counter, message) = match msg {
+        "Tool denied" | "Read denied" => ("denied", Counter::Record, None),
+        "Declined" => ("declined", Counter::Record, None),
+        _ if msg.starts_with("Tool denied: repeated ") => ("denied", Counter::Retain, None),
+        // A denial whose precheck could not write its own audit record: reported as denied, but
+        // it never reached the decision, so it clears the entry like any other failure.
+        _ if msg.starts_with("Tool denied:") => ("denied", Counter::Clear, None),
+        // Only a tool that ran and failed explains itself; denials and declines are already
+        // described by the status and the precheck record.
+        _ => ("failed", Counter::Clear, Some(msg)),
+    };
+    Failure {
+        status,
+        message,
+        counter,
+    }
 }
 
 pub struct Registry {
@@ -315,11 +351,10 @@ impl Registry {
         let approval = self.take_approval(call);
         let (status, message) = match outcome {
             Outcome::Content(_) => ("ok", None),
-            Outcome::Failed(msg) if denied(msg) => ("denied", None),
-            Outcome::Failed(msg) if msg == "Declined" => ("declined", None),
-            // Only a tool that ran and failed explains itself; denials and declines are
-            // already described by the status and the precheck record.
-            Outcome::Failed(msg) => ("failed", Some(msg.as_str())),
+            Outcome::Failed(msg) => {
+                let failure = failure(msg);
+                (failure.status, failure.message)
+            }
             Outcome::Cancelled => ("cancelled", None),
             Outcome::InvalidStop => ("invalid_stop", None),
             Outcome::BudgetExhausted => ("budget_exhausted", None),
@@ -331,13 +366,12 @@ impl Registry {
             eprintln!("Permission audit result failed");
         }
         match outcome {
-            Outcome::Failed(msg)
-                if msg == "Tool denied" || msg == "Read denied" || msg == "Declined" =>
-            {
-                self.denials.record(call)
-            }
-            Outcome::Failed(msg) if msg.starts_with("Tool denied: repeated ") => {}
-            Outcome::Failed(_) | Outcome::Content(_) => self.denials.reset(call),
+            Outcome::Failed(msg) => match failure(msg).counter {
+                Counter::Record => self.denials.record(call),
+                Counter::Retain => {}
+                Counter::Clear => self.denials.reset(call),
+            },
+            Outcome::Content(_) => self.denials.reset(call),
             Outcome::Cancelled | Outcome::InvalidStop | Outcome::BudgetExhausted => {}
         }
     }
@@ -790,6 +824,82 @@ mod tests {
             }
             other => panic!("expected repeated denial, got {other:?}"),
         }
+    }
+    #[test]
+    fn failure_status_and_counter_come_from_one_judgement() {
+        for (msg, status, counter, message) in [
+            ("Tool denied", "denied", Counter::Record, None),
+            ("Read denied", "denied", Counter::Record, None),
+            ("Declined", "declined", Counter::Record, None),
+            (
+                "Tool denied: repeated attempts for Read on the same target after 3 denials; \
+                 stop retrying this call",
+                "denied",
+                Counter::Retain,
+                None,
+            ),
+            (
+                "Tool denied: permission audit failed (denied)",
+                "denied",
+                Counter::Clear,
+                None,
+            ),
+            (
+                "Skill denied",
+                "failed",
+                Counter::Clear,
+                Some("Skill denied"),
+            ),
+        ] {
+            let judged = failure(msg);
+            assert_eq!(
+                (judged.status, judged.counter, judged.message),
+                (status, counter, message),
+                "{msg}"
+            );
+        }
+    }
+    #[test]
+    fn escalation_is_audited_as_denied_and_leaves_the_counter_alone() {
+        let temp = tempfile::tempdir().unwrap();
+        let audit = temp.path().join("audit.jsonl");
+        let mut registry = crate::permissions::registry(&[], &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let call = Call {
+            id: "c".into(),
+            input: ToolInput::Read("a.txt".into()),
+        };
+        // The escalation is the status and the counter disagreeing if the two halves of
+        // `finish` ever drift apart again: it must be audited as denied without counting.
+        let escalation = format!(
+            "Tool denied: repeated attempts for Read on the same target after {} denials; stop retrying this call",
+            crate::permissions::DENIAL_LIMIT
+        );
+        for _ in 0..crate::permissions::DENIAL_LIMIT {
+            registry.finish(&call, &Outcome::Failed("Tool denied".into()));
+        }
+        let full = registry.denials.clone();
+        assert!(registry.denials.blocked(&call));
+        registry.finish(&call, &Outcome::Failed(escalation));
+        assert_eq!(
+            registry.denials, full,
+            "the escalation must not count again"
+        );
+        assert!(registry.denials.blocked(&call), "nor clear the entry");
+        registry.finish(&call, &Outcome::Failed("permission check crashed".into()));
+        assert!(!registry.denials.blocked(&call));
+        let lines: Vec<serde_json::Value> = std::fs::read_to_string(&audit)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let statuses: Vec<&str> = lines
+            .iter()
+            .map(|line| line["status"].as_str().unwrap())
+            .collect();
+        assert_eq!(statuses, ["denied", "denied", "denied", "denied", "failed"]);
+        assert!(lines[3].get("message").is_none(), "{}", lines[3]);
+        assert_eq!(lines[4]["message"], "permission check crashed");
     }
     #[test]
     fn subagent_parse_and_batch_guard() {

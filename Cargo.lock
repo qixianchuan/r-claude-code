@@ -899,7 +899,7 @@ dependencies = [
 
 [[package]]
 name = "rcc"
-version = "0.3.34"
+version = "0.3.36"
 dependencies = [
  "crossterm",
  "globset",
