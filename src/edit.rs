@@ -403,12 +403,29 @@ fn cleanup_staging(dir: &Path) {
 }
 
 #[cfg(unix)]
-fn sync_dir(dir: &Path) {
-    let _ = fs::File::open(dir).and_then(|f| f.sync_all());
+fn sync_dir(dir: &Path) -> bool {
+    fs::File::open(dir).and_then(|f| f.sync_all()).is_ok()
 }
 
-#[cfg(not(unix))]
-fn sync_dir(_dir: &Path) {}
+#[cfg(windows)]
+fn sync_dir(dir: &Path) -> bool {
+    use std::os::windows::fs::OpenOptionsExt;
+    // Opening a directory needs FILE_FLAG_BACKUP_SEMANTICS; sync_all maps to
+    // FlushFileBuffers, which persists the new checkpoint directory entry.
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(dir)
+        .and_then(|f| f.sync_all())
+        .is_ok()
+}
+
+#[cfg(not(any(unix, windows)))]
+fn sync_dir(_dir: &Path) -> bool {
+    false
+}
 
 fn store() -> Result<PathBuf> {
     let home = env::var_os(if cfg!(windows) {
@@ -496,5 +513,12 @@ mod tests {
                 .unwrap(),
             "xa"
         );
+    }
+
+    #[test]
+    fn sync_dir_flushes_and_reports_failures() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(sync_dir(dir.path()));
+        assert!(!sync_dir(&dir.path().join("missing")));
     }
 }
