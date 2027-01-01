@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## MCP 握手与列表阶段 ESC 取消 · 0.3.49
+
+基线 `f2564bc`（`0.3.48`）。MCP-02：`request` 新增 `interactive` 开关并抽出 `request_cancelable`（`biased` 取消 → Ctrl+C → timeout）；在增强终端 `Bridge::call` 的 `call_stdio` 路径中，初始化握手与分页 `tools/list` 响应 ESC，取消返回 `CallFailure::Cancelled` 并以 130 退出、沿用 200 ms 后结束子进程树；CLI、启动期发现、`-p` 与非 TTY 保持非交互，`call_tool` 与 close 行为不变；握手/列表取消不发送 `notifications/cancelled`。
+
+| 专题 | 结论 |
+|---|---|
+|[95 MCP 握手与列表阶段 ESC 取消复核](95-mcp-handshake-esc.md)|Rust 145 单测 + 11 集成 = 156、Python 243、合计 399、覆盖率 10337/11101 = 93.12%、Release `rcc 0.3.49` 10,822,144 字节（10.32 MiB）；单测 `request_cancellation_preempts_handshake_and_list_waits` 锁定取消优先与完成优先；修前握手/列表仅监听 Ctrl+C 与 timeout；未新增 PTY e2e|
+
 ## F2 粘贴超限整笔回滚 · 0.3.48
 
 基线 `49d2985`（`0.3.47`）。TERM-01：进入 F2 粘贴模式时快照当前草稿；F2 内任一插入使 UTF-8 总字节超过 65536 时整笔恢复为进入前草稿并忽略后续插入，直到 Enter 清掉溢出提示（第一次 Enter 不提交不换行）；非 F2 括号粘贴保持原子拒绝并保留草稿。

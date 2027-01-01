@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-398%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.11%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.48-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-399%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.12%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.49-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -50,16 +50,16 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
 | 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴，超限整笔回滚）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
 | 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 三级级联压缩：旧工具输出截短 → 结构化本地摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`，长 Q 截断时保留短 `Objective`）→ opt-in `/compact model` 模型摘要（无工具一次调用，支持增量合并与显式刷新，失败自动回退/保留旧摘要；`/context` 显示 `summary_pairs/summary_tokens/summary_used`）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
-| 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知） |
+| 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知；增强终端握手/列表/调用响应 ESC） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 单 hook 默认 5 s 超时（可选链总预算 `total_timeout_ms`）· 每流 32 KiB · `PreToolUse` 可带 `updated_input` 改写参数 |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 398 项测试（Rust 144 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.11% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 399 项测试（Rust 145 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.12% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| 当前版本 | 测试（Rust 155 + Python 243） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 156 + Python 243） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.48` | `398` | `8` / `17` | `2` | `93.11%` | `10.35 MB` |
+| `0.3.49` | `399` | `8` / `17` | `2` | `93.12%` | `10.32 MB` |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [模块地图](docs/19b-module-map.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.48` · 398 项测试（Rust 144 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.11%（10297/11059）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
+> **项目状态**：`0.3.49` · 399 项测试（Rust 145 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.12%（10337/11101）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码模块地图见 [19b-module-map](docs/19b-module-map.md)。
 
 ## 功能一览
@@ -87,10 +87,10 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **上下文** | `RCC_CONTEXT_TOKENS` 预算 · 旧工具输出截短 · 结构化本地历史摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`）· 显式 `/compact model` opt-in 模型摘要（无工具一次调用，支持增量合并与 `/compact model refresh` 显式刷新，失败保留旧摘要/回退本地模板；`/context` 显示 `summary_pairs/summary_tokens/summary_used`）· `/context` 预算百分比与 60%/80% 提示 · `--history-budget` · `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
 | **安全与权限** | 默认不授权文件 · `--allow-read`（≤8 文件 × 64 KiB）· `--share-project` 快照 · `--allow-edit` 单文件 · `--allow-shell` 单条前台命令（需 `--root`，与文件模式互斥；可选 `--sandbox`：Windows Job Object 资源隔离 + Low 完整性写隔离，或 Linux Landlock 写隔离；临时目录指进 root）· 六位确认码 · Allow/Ask/Deny 判定内核（deny > ask > allow，默认拒绝；同工具同目标连续 3 次拒绝后直接拒绝并提示停止重试）· `--rules FILE` 参数级 glob 规则（Deny 优先、不越过 CLI 授权下限；Glob/Grep 按实际候选路径过滤）· `--trust-rules DIR` 显式信任项目 `.rcc/rules.json`（`--root` 下另有 deny-only 自动发现）· 用户级 `~/.rcc/rules.json` 自动加载 · `--rules-audit FILE` 权限审计 JSONL（写失败闭合）· 提交锁 · 检查点与 `restore` |
 | **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（模型可见名字 + 描述索引，`Skill` 工具按调用展开正文；保留显式 `/skill`）· 进程内 MCP 演示（`rmcp 3.17.1`）· `examples/mcp-memory.json` |
-| **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` |
+| **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` · 增强终端握手/列表/调用响应 ESC |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 398 项测试 · LLVM 行覆盖 93.11% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）、Windows 控制台窗口（75 号）及 76–94 号的逐批复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 399 项测试 · LLVM 行覆盖 93.12% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）、Windows 控制台窗口（75 号）及 76–95 号的逐批复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -195,10 +195,10 @@ git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 144 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
+cargo test --locked              # Rust 单测 145 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
 ```
 
-`rcc --version` 输出 `rcc 0.3.48`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.49`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -316,7 +316,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `--trust-hooks DIR` | 项目事件钩子 | 加载 `DIR/.rcc/hooks.json`（`PreToolUse` / `PostToolUse` / `Stop`）；仅显式传入才生效；与文件/Shell 授权独立；命令以当前用户权限在 `DIR` 执行，**无沙箱**；无效/缺失配置拒绝启动；`/clear`、成功切换模型或恢复会话撤销信任 |
 | `--trust-skills DIR` | 项目技能来源 | 显式信任 `DIR/.rcc/skills`（与 `--root` 独立）；系统提示索引只列 `source:name` + 描述（项目源仅此 flag 暴露），`Skill` 工具按名展开正文（≤32 KiB，按次读取，不预注入）；`--allow-edit` / `--allow-shell` 下模型技能关闭；`/clear`、成功切模型、`/resume` 撤销项目来源 |
 | `--allow-subagent` | 只读子代理 | 在 `--root` + `--share-project` 或 `--allow-read` 之上暴露同步只读 `Subagent`（默认关闭）；与 `--allow-edit` / `--allow-shell` 互斥；不新增文件/Shell 权限；内层 4 轮、摘要 ≤8 KiB；子请求 token/缺失计数计入父 `/usage`；`Subagent` 的 `ask` 规则命中时先打印有界转义 prompt 预览再要求六位确认（默认 `--allow-subagent` 的 `Allow` 不询问），`Read`/`Glob`/`Grep`/`Skill` 仍不支持 `ask` |
-| `--mcp-config FILE` | MCP stdio 服务器 | 显式加载仅含 `stdio` 服务器的配置，启动时发现并校验工具，注册为 `mcp__server__tool`；每次调用六位确认；结果 ≤16 KiB；超时/取消向远端发取消通知；支持与文件/Shell 参数组合，不持久化 |
+| `--mcp-config FILE` | MCP stdio 服务器 | 显式加载仅含 `stdio` 服务器的配置，启动时发现并校验工具，注册为 `mcp__server__tool`；每次调用六位确认；结果 ≤16 KiB；超时/取消向远端发取消通知；增强终端握手/列表/调用响应 ESC（0.3.49）；支持与文件/Shell 参数组合，不持久化 |
 | `--rules FILE` | 目标级权限规则 | 显式加载严格 JSON（≤16 KiB、1..64 条），按 `tool` + `match` glob + `decision`（allow/ask/deny）调整**已启用**工具的调用决策；CLI 授权是硬下限、Deny 优先；仅 `Edit`/`Write`/`Shell`/`Mcp` 的 `allow` 可跳过六位确认（仍显示预览）；`ask` 现支持 `Edit`/`Write`/`Shell`/`Mcp`/`Subagent`（`Subagent` 命中时先预览 prompt 再六位确认，`Read`/`Glob`/`Grep`/`Skill` 仍拒绝）；`Glob`/`Grep` 按**实际候选文件路径**过滤（Deny 隐藏，有 Allow 规则时充当白名单）；`chat` 中随 `/clear`、成功切模型、`/resume` 清空；详见 [29](docs/29-permission-rules.md) 与 [30](docs/30-permission-path-filter.md) |
 | `--trust-rules DIR` | 项目规则来源 | 显式信任 `DIR/.rcc/rules.json`（严格校验、拒绝链接/重解析点、≤16 KiB、1..64 条）；与 `--rules FILE` 合并后仍按 Deny > Ask > Allow 取最严格结果，CLI 授权是硬下限；`chat` 中随 `/clear`、成功切模型、`/resume` 撤销；未传本参数时 `--root` 运行另有 deny-only 自动发现（allow/ask 需显式信任）；详见 [31 · 项目权限规则文件](docs/31-project-rules.md) |
 | `~/.rcc/rules.json` | 用户规则来源 | 自动加载（Windows `%LOCALAPPDATA%\.rcc\rules.json`，Unix `$HOME/.rcc/rules.json`）；不存在视为无规则；`.rcc`/文件须为非链接真实目录/普通文件，严格校验 ≤16 KiB、1..64 条；与 CLI/项目规则合并后仍取最严格结果且受 CLI 硬下限约束；无效文件启动失败；详见 [33 · 用户级权限规则文件](docs/33-user-rules.md) |
@@ -568,7 +568,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **子代理 v0 只读同步且有预算** | 固定内层 4 轮；克隆父只读快照（内存复制）；子请求 token 与缺失计数计入父 `/usage`，但无流式预览、不注入 `RCC.md`、不注入技能索引、不开放 `Skill`/MCP、不跑项目 Hooks、不拆分输入/输出 token；不支持后台/异步/并发/worktree/模型或工具子集选择/结构化返回；仅工具级只读约束而非 OS 隔离 | `--allow-subagent` + 只读授权才暴露；子注册表只读三工具、无写/Shell/Skill/递归；摘要 ≤8 KiB；见 [SUBAGENT-01](docs/OPEN-ITEMS.md) 与 [27 · 只读同步子代理](docs/27-subagent-v0.md) |
 | **真实模型只验收了第三方中转（One-API 兼容）端点** | 其余供应商未验证 | `0.3.27` 用 `scripts/accept_real.py` 对第三方中转（One-API 兼容）端点（`gpt-6-astra`）全量 **11/11** 通过（R1–R11，含 R9/R10/R11；`0.3.0`/`0.3.2` 曾 8/8），见 [REL-01](docs/OPEN-ITEMS.md)；Anthropic 协议经同类端点亦 11/11，见 [03](docs/03-acceptance.md)；真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库；工程回归仍全部回环模拟；只支持普通文本与客户端工具块 |
 | **Windows x64 本机验收；Linux/macOS 仅 CI 验证** | 本地桌面/ConPTY 与 Gitee CI 未覆盖 | Windows x86_64 MSVC 本机验收；`0.3.26` 起 GitHub Actions 在 Ubuntu/macOS 跑通 `scripts/verify.py`（`0.3.30` 当时 229 tests：Ubuntu 跳过 6 个 Windows 专属用例、macOS 跳过 7 个，其中含 [75](docs/75-windows-console-window.md) 新增的 2 条控制台窗口用例，macOS 另跳过 Shell 沙箱的拒绝路径；Ubuntu 覆盖率 8663/9378 = 92.38%），见 [67](docs/67-github-actions-matrix.md)；Shell Unix 分支在 CI 用 SIGINT 验证；Gitee CI 结果仍未核对（REL-01） |
-| **MCP stdio v0 每次新建子进程且仅 stdio 传输** | Agent `--mcp-config` 启动/调用会以当前用户权限启动配置中的命令（无沙箱；stderr 后台采集前 1 KiB + 后 1 KiB，仅协议错误/调用失败/超时/取消时输出 ≤512 字符净化摘要）；每次 list/call 各启动一次子进程，无连接复用；不支持 HTTP/SSE、resources/prompts/tasks、OAuth；握手/列表阶段 ESC 取消未接入；结果截断前整包读入内存 | `--mcp-config FILE` 仅接受 stdio 配置，支持 `tools/list` 外部 schema 校验、`Kind::Mcp` Ask + 六位确认、16 KiB 结果预算、超时/取消发送 `notifications/cancelled`；见 [MCP-02](docs/OPEN-ITEMS.md) 与 [28 · MCP stdio](docs/28-mcp-stdio.md) |
+| **MCP stdio v0 每次新建子进程且仅 stdio 传输** | Agent `--mcp-config` 启动/调用会以当前用户权限启动配置中的命令（无沙箱；stderr 后台采集前 1 KiB + 后 1 KiB，仅协议错误/调用失败/超时/取消时输出 ≤512 字符净化摘要）；每次 list/call 各启动一次子进程，无连接复用；不支持 HTTP/SSE、resources/prompts/tasks、OAuth；增强终端中 `Bridge::call` 的初始化握手、工具列表与工具调用均响应 ESC（0.3.49，CLI/启动发现/非 TTY 仍只监听 Ctrl+C 与 timeout；握手/列表取消不发送 `notifications/cancelled`）；结果截断前整包读入内存 | `--mcp-config FILE` 仅接受 stdio 配置，支持 `tools/list` 外部 schema 校验、`Kind::Mcp` Ask + 六位确认、16 KiB 结果预算、超时/取消发送 `notifications/cancelled`；见 [MCP-02](docs/OPEN-ITEMS.md) 与 [28 · MCP stdio](docs/28-mcp-stdio.md) |
 | **token 用量是本地估算** | `/usage`、`/context` 不是账单 | 按 UTF-8 字节近似（ASCII 约 3 字节/token，中文约 1 字/token）；不接真实 tokenizer；上报值与估算分开计 |
 | **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
 | **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
@@ -830,12 +830,14 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - 会话按龄清理（`0.3.46`）：[92 会话按龄清理复核](docs/review/92-session-prune-older-than.md) — 修前 `sessions prune` 与交互 `/sessions prune` 只按 KEEP 清理；新增 `--older-than DAYS`（1..=36500，KEEP 后与 `--dry-run` 任意顺序），只删最后一条记录 `at < now - DAYS × 86_400_000` 的候选，仍保留最新 KEEP 与当前会话、忙碌跳过；非法值清理前退出 2，不引入自动过期；Rust 141 单测 + 11 集成、Python 242、覆盖率 93.15%
 - Subagent 规则审批（`0.3.47`）：[93 Subagent 规则 ask 审批复核](docs/review/93-subagent-ask-rules.md) — 修前 `Subagent` 写 `ask` 在规则加载时被拒（exit 2）；`ask` 现支持 `Subagent`，命中时启动前打印有界转义 prompt 预览（512 字符 + 原字节数）并复用六位确认，默认 `--allow-subagent` 仍是静默 `Allow`；批准后走只读子代理，拒绝返回 `Declined` 且零子请求，子代理仍不可递归；`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`；Rust 142 单测 + 11 集成、Python 243、覆盖率 93.08%
 - F2 粘贴超限回滚（`0.3.48`）：[94 F2 粘贴超限整笔回滚复核](docs/review/94-f2-paste-overflow.md) — 修前 F2 内逐键插入超限后保留 65534 字节前缀；进入 F2 快照草稿、超限恢复并忽略后续插入，非 F2 括号粘贴不变；Rust 144 单测 + 11 集成、Python 243、覆盖率 93.11%
+- MCP 握手/列表阶段 ESC 取消（`0.3.49`）：[95 MCP 握手与列表阶段 ESC 取消复核](docs/review/95-mcp-handshake-esc.md) — 修前握手/列表只监听 Ctrl+C 与 timeout，增强终端 ESC 只能等超时；增强终端 `Bridge::call` 中初始化握手与分页 `tools/list` 响应 ESC（`request_cancelable` 取消优先），`Cancelled` 经 `Bridge` 置 stop 并以 130 退出、沿用 200 ms 后结束子进程树；CLI/启动发现/非 TTY 保持非交互，`call_tool` 与 close 不变，握手/列表取消不发送 `notifications/cancelled`；Rust 145 单测 + 11 集成、Python 243、覆盖率 93.12%
 
 ---
 
 ## 路线图
 
-- **0.3.48（当前）**: TERM-01（F2 粘贴超限整笔回滚，见 [89](docs/89-f2-paste-overflow.md)）：修复 F2 逐键粘贴超限后保留前缀；进入 F2 时快照草稿，超限整笔恢复并忽略后续输入直到 Enter；非 F2 括号粘贴不变
+- **0.3.49（当前）**: MCP-02（MCP 握手与列表阶段 ESC 取消，见 [90](docs/90-mcp-handshake-esc.md)）：`request` 新增 `interactive` 开关并抽出 `request_cancelable`（取消 → Ctrl+C → timeout）；仅增强终端 `Bridge::call` 在 `Raw::enter` 后让 `call_stdio` 的初始化握手与分页 `tools/list` 响应 ESC，取消经 `CallFailure::Cancelled` 置 stop 并以 130 退出；握手/列表取消不发送 `notifications/cancelled`，CLI/启动发现/非 TTY 保持 false
+- **0.3.48**: TERM-01（F2 粘贴超限整笔回滚，见 [89](docs/89-f2-paste-overflow.md)）：修复 F2 逐键粘贴超限后保留前缀；进入 F2 时快照草稿，超限整笔恢复并忽略后续输入直到 Enter；非 F2 括号粘贴不变
 - **0.3.47**: PERM-03（Subagent 规则 `ask` 审批，见 [88](docs/88-subagent-ask-rules.md)）：`Subagent` 规则可用 `ask`；决策 `Ask` 时在子代理启动前打印有界转义 prompt 预览（最多 512 字符 + 原字节数）并复用六位确认；批准后才启动只读子代理，拒绝返回 `Declined` 且零子请求，默认 `--allow-subagent` 的 `Allow` 不询问；`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`
 - **0.3.46**: STORE-02（会话按龄手动清理，见 [87](docs/87-session-prune-older-than.md)）：CLI 与交互 `prune KEEP [--dry-run] [--older-than DAYS]`（DAYS 1..=36500，KEEP 后任意顺序）；只删最后一条记录 `at < now - DAYS×86_400_000` 的候选，仍保留最新 KEEP 个与当前会话、忙碌跳过；`--dry-run` 只计数，非法参数清理前拒绝（CLI 退出码 2）；不引入自动过期或压缩归档
 - **0.3.45**: PERM-03（审计日志多代轮转，见 [86](docs/86-audit-multi-generation-rotation.md)）：`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`（缺省 1 保持单备份）控制 `--rules-audit FILE` 备份代数，轮转前预校验 `FILE.1..FILE.N` 全部槽位（链接/非普通文件拒绝且不改动任何文件），删除 `.N` 后逆序改名保留 N 代；非法值 `0/17/x` 联网前退出 2；不做压缩
