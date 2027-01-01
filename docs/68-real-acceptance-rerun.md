@@ -6,7 +6,7 @@
 
 ## 范围
 
-- 命令：`python scripts/accept_real.py`，环境 `RCC_PROVIDER=openai`、`OPENAI_MODEL=gpt-6-astra`、`OPENAI_BASE_URL=https://code.hyperai.cc/v1`、`RCC_INCLUDE_USAGE=1`；脚本把 key 从所有输出中脱敏，不在仓库或文档中保存 key。
+- 命令：`python scripts/accept_real.py`，环境 `RCC_PROVIDER=openai`、`OPENAI_MODEL=gpt-6-astra`、`OPENAI_BASE_URL=https://<relay-host>/v1`（第三方中转端点，地址脱敏）、`RCC_INCLUDE_USAGE=1`；脚本把 key 从所有输出中脱敏，不在仓库或文档中保存 key。
 - 覆盖 `R1`–`R11`：配置解析、纯文本、单工具、双工具、会话恢复、错误 key 不泄露、不可达端点失败闭合、usage 捕获、`/compact model` 摘要、摘要增量合并、摘要刷新。
 - `Cargo.toml` / `Cargo.lock`：`0.3.26` → `0.3.27`；产品源码与测试源码零改动。
 - 文档：新增本记录与复核，更新 README、README.en、OPEN-ITEMS、路线图、验收、实施计划、源码导读、文档索引与 review 索引。

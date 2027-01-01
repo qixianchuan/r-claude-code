@@ -8,7 +8,7 @@
 
 ### 范围
 
-- 运行 `scripts/accept_real.py` 全量 `R1`–`R11`，使用 `RCC_PROVIDER=openai`、`OPENAI_MODEL=gpt-6-astra`、`OPENAI_BASE_URL=https://code.hyperai.cc/v1`、`RCC_INCLUDE_USAGE=1`。
+- 运行 `scripts/accept_real.py` 全量 `R1`–`R11`，使用 `RCC_PROVIDER=openai`、`OPENAI_MODEL=gpt-6-astra`、`OPENAI_BASE_URL=https://<relay-host>/v1`（第三方中转端点，地址脱敏）、`RCC_INCLUDE_USAGE=1`。
 - 不把 key 写入仓库、文档或日志；脚本自身将 key 与 `sk-...` 形态字符串脱敏。
 - `Cargo.toml` / `Cargo.lock`：`0.3.26` → `0.3.27`。
 - 文档：新增设计/复核记录，同步 README、README.en、OPEN-ITEMS、路线图、验收、实施计划、源码导读、文档索引与 review 索引。
