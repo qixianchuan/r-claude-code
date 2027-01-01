@@ -283,6 +283,80 @@ class Rules(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertFalse(self.server.requests)
 
+    def test_rules_audit_enumerates_all_matching_rules(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        user_state = self.home / '.rcc'
+        user_state.mkdir()
+        (user_state / 'rules.json').write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'echo *', 'decision': 'allow'},
+        ]}), encoding='utf-8')
+        project_state = self.root / '.rcc'
+        project_state.mkdir()
+        (project_state / 'rules.json').write_text(json.dumps({'rules': [
+            {'tool': 'Shell', 'match': 'echo *', 'decision': 'allow'},
+        ]}), encoding='utf-8')
+        rules = self.rules([
+            {'tool': 'Shell', 'match': 'echo multi', 'decision': 'allow'},
+            {'tool': 'Glob', 'match': '*', 'decision': 'deny'},
+        ])
+        audit = self.dir / 'all-hits-audit.jsonl'
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command='echo multi')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--allow-shell',
+            '--rules', rules, '--trust-rules', str(self.root),
+            '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [
+            json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()
+        ]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        shell = records[0]
+        self.assertEqual(shell['base'], 'ask')
+        self.assertEqual(shell['decision'], 'allow')
+        self.assertEqual(shell['rule_source'], 'user')
+        self.assertEqual(shell['rule_match'], 'echo *')
+        self.assertEqual(shell['rule_matches'], [
+            {'source': 'user', 'decision': 'allow', 'match': 'echo *'},
+            {'source': 'cli', 'decision': 'allow', 'match': 'echo multi'},
+            {'source': 'project', 'decision': 'allow', 'match': 'echo *'},
+        ])
+        self.assertIn('multi', self.tool_results(self.server.requests[-1])[0])
+        self.assertNotIn('rule_matches', records[1])
+
+        base_audit = self.dir / 'base-audit.jsonl'
+        self.server.requests.clear()
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, tools(frame('Glob', dict(pattern='*')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project',
+            '--rules', rules, '--trust-rules', str(self.root),
+            '--rules-audit', str(base_audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        base_records = [
+            json.loads(line) for line in base_audit.read_text(encoding='utf-8').splitlines()
+        ]
+        self.assertEqual([r['phase'] for r in base_records], ['precheck', 'result'] * 2)
+        read = base_records[0]
+        self.assertEqual(read['rule_source'], 'base')
+        self.assertIsNone(read['rule_match'])
+        self.assertEqual(read['rule_matches'], [])
+        glob = base_records[2]
+        self.assertEqual(glob['tool'], 'Glob')
+        # Glob rules filter candidate paths during search, never the call itself.
+        self.assertEqual(glob['decision'], 'allow')
+        self.assertEqual(glob['rule_source'], 'base')
+        self.assertEqual(glob['rule_matches'], [])
+        for result in (base_records[1], base_records[3]):
+            self.assertNotIn('rule_matches', result)
+
     def test_rules_audit_records_confirm_approval(self):
         rules = self.rules([
             {'tool': 'Shell', 'match': 'echo ask*', 'decision': 'ask'},
