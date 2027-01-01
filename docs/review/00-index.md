@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Subagent 规则 `ask` 审批 · 0.3.47
+
+基线 `a3ffdf2`（`0.3.46`）。PERM-03：`Subagent` 规则允许 `ask`；当 `decision_call` 为 `Ask` 时，主执行分支在子代理启动前打印有界、转义后的 prompt 预览（最多 512 字符，超出附原 UTF-8 字节数）并要求六位确认；默认 `--allow-subagent` 的 `Allow` 不打印也不询问；拒绝为 `Outcome::Failed("Declined")` 且不发出子请求，子代理仍不可递归；`Read`/`Glob`/`Grep`/`Skill` 继续拒绝 `ask`。
+
+| 专题 | 结论 |
+|---|---|
+|[93 Subagent 规则 ask 审批复核](93-subagent-ask-rules.md)|Rust 142 单测 + 11 集成 = 153、Python 243（`subagent` 7）、合计 396、覆盖率 10259/11022 = 93.08%、Release `rcc 0.3.47` 10,855,936 字节（10.35 MiB）；单测 `subagent_ask_rules_match_prompts_without_changing_the_child` 与 e2e `test_subagent_ask_rule_requires_confirmation` 锁定 Ask/Allow 匹配、批准三步请求与拒绝零子请求；首次 verify 因 fmt 失败，`cargo fmt` 后全绿|
+
 ## 会话按龄清理 --older-than DAYS · 0.3.46
 
 基线 `102aabc`（`0.3.45`）。STORE-02：`rcc sessions prune` 与交互 `/sessions prune` 新增可选 `--older-than DAYS`（`1..=36500`），与 `--dry-run` 在 KEEP 后任意顺序；只删最后一条记录 `at` 严格早于 `now - DAYS × 86_400_000` 的候选，仍保留最新 KEEP 个与当前会话、忙碌跳过；不传时行为不变，不引入自动过期。
