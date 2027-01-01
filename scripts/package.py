@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory(dir=folder) as temp:
     tracked=subprocess.check_output(['git','ls-files','-z','--','docs','src','tests','scripts','skills','examples']).decode('utf8')
     sources=[Path(s) for s in tracked.split('\0') if s.endswith(('.md','.rs','.py')) or s=='examples/mcp-memory.json']
     # Root files the READMEs link to: a missing license or translated README fails the link check below.
-    roots=[Path(name) for name in ('README.md','README.en.md','LICENSE-MIT','LICENSE-APACHE','THIRD-PARTY.md','Cargo.toml','Cargo.lock')]
+    # release/minisign.pub travels with the archive so the signature can be checked offline.
+    roots=[Path(name) for name in ('README.md','README.en.md','LICENSE-MIT','LICENSE-APACHE','THIRD-PARTY.md','release/minisign.pub','Cargo.toml','Cargo.lock')]
     files=[binary,*roots,*sorted(sources,key=Path.as_posix)]
     with zipfile.ZipFile(tmp,'w') as z:
         for file in files:

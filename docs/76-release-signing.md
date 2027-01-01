@@ -7,12 +7,13 @@
 | 项 | 位置 | 是否入库 |
 |---|---|---|
 | 私钥 | `%USERPROFILE%\.rcc\signing\rcc-minisign.key` | 否，绝不入库（`.gitignore` 已挡 `*.key`、`*.minisig`） |
-| 公钥（当前） | `release/minisign.pub`，key ID `F454117E6B6C8E1A` | 是 |
+| 公钥（当前） | `release/minisign.pub`，key ID `F454117E6B6C8E1A` | 是，且随 ZIP 一起分发（包内路径同为 `release/minisign.pub`） |
 | 签名产物 | `target/dist/rcc-<版本>-windows-x64.zip.minisig` 与其 `.sha256.minisig` | 否（`/target/` 已忽略），随发行附件上传 |
 
 - 签名对象是 ZIP 与其 `.sha256` 两个文件，不做归档内签名：先验签再解压，验签失败即可丢弃，不必先落盘解包。
 - 私钥目录已收紧 ACL：去掉继承，只保留当前用户 `(OI)(CI)(F)`，同机其他账户不可读。
 - 公钥文件内容就是 minisign 公钥（`untrusted comment` + base64），用户可直接用官方 `minisign` 校验。
+- `scripts/package.py` 的根文件清单已包含 `release/minisign.pub`，解压后包内就有同一份公钥，可按包内副本离线比对或校验其它已下载文件。注意**不能用包内的公钥验证这个包本身**：包与公钥同源，那样是循环论证。包本身的签名仍要用从仓库或发行页取到的公钥（先核对 key ID `F454117E6B6C8E1A`）来验，包内副本只作离线便利与留档。
 
 ## 二、本机工具可用性（实测事实）
 
@@ -20,7 +21,27 @@
 - GitHub Releases 直连下载官方 Windows 二进制失败（`curl: (56) Recv failure: Connection was reset`）。
 - 等价离线方案：`cargo install rsign2` → `rsign 0.7.0`（纯 Rust，构建在 `minisign 0.11.0` 库之上，Ed25519 模式输出 minisign 格式密钥与签名）。本文件的命令与 `scripts/sign_release.py` 都以它跑通。
 - 两个 rsign 注意点：生成必须加 `-E`（默认是 SLH-DSA，不是 minisign 兼容的 Ed25519）；签名时**不能**再加 `-E`（与 `-s` 互斥，算法已写在私钥文件里）。
-- **待人工核对**：本机没有官方 C 版 minisign，`minisign -V` 交叉验证需要在装有官方 minisign 的机器上补一次；在补完前，签名互操作只由 `rsign verify` 自证。
+- **待人工核对（未执行）**：本机没有官方 C 版 minisign，`minisign -V` 交叉验证需要在装有官方 minisign 的机器上补一次；在补完前，签名互操作只由 `rsign verify` 自证。命令与预期结果见第 2.1 节。
+
+### 2.1 交叉验证（官方 minisign ↔ rsign，未执行）
+
+在能装官方 minisign 的机器（`apt install minisign` / `brew install minisign` / 官方 release 二进制）上，取同一批产物执行：
+
+```text
+# 1. 包本体
+minisign -V -p minisign.pub -m rcc-0.3.36-windows-x64.zip -x rcc-0.3.36-windows-x64.zip.minisig
+# 2. 校验和文件
+minisign -V -p minisign.pub -m rcc-0.3.36-windows-x64.zip.sha256 -x rcc-0.3.36-windows-x64.zip.sha256.minisig
+```
+
+预期输出（两条都应出现）：
+
+```text
+Signature and comment signature verified
+Trusted comment: timestamp:<秒级时间戳>	file:rcc-0.3.36-windows-x64.zip	prehashed
+```
+
+判定口径：出现 `Signature and comment signature verified` 且退出码为 0 即为**互通**；若报 `Signature verification failed` 或 `Untrusted comment` 之外的格式错误，说明 rsign 与官方 minisign 的签名格式不兼容，此时必须改用官方 minisign 重新签名（密钥可继续用，签名工具换掉），并在本文件记录结论。反向（官方 minisign 生成的签名由 `rsign verify` 校验）可选，做一次可进一步确认双向兼容。
 
 ## 三、命令
 
@@ -36,7 +57,7 @@ rsign generate -E -W -p release/minisign.pub -s %USERPROFILE%\.rcc\signing\rcc-m
 python scripts/sign_release.py
 ```
 
-用户侧校验（在下载目录，公钥随发行附件或从仓库 `release/minisign.pub` 取）：
+用户侧校验（在下载目录，公钥随发行附件或从仓库 `release/minisign.pub` 取；ZIP 解压后也有一份同内容副本 `release/minisign.pub`，可离线取用，但包本体要用外部核过 key ID 的公钥来验）：
 
 ```text
 minisign -V -p minisign.pub -m rcc-0.3.36-windows-x64.zip -x rcc-0.3.36-windows-x64.zip.minisig
@@ -69,6 +90,6 @@ Windows 无 `sha256sum` 时用 `Get-FileHash rcc-0.3.36-windows-x64.zip -Algorit
 
 ## 六、待办
 
-- [ ] 用官方 C 版 minisign 对现有 `.minisig` 做一次交叉验证。
+- [ ] **未执行**：在能装官方 minisign 的机器上做交叉验证（命令、预期输出与判定口径见 2.1 节）；结论回填本节。
 - [ ] `0.3.36` 打包后执行 `scripts/sign_release.py`，按第五节上传两个签名与公钥。
-- [ ] 决定 `release/minisign.pub` 是否随 ZIP 一起分发（当前 `scripts/package.py` 的根文件清单未包含它，用户需从仓库或发行页取公钥）。
+- [x] `release/minisign.pub` 已加入 `scripts/package.py` 的根文件清单，随 ZIP 分发（包内路径 `release/minisign.pub`）；包本身的验签仍用外部取到的同一把公钥，见第一节。
