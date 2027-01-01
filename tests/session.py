@@ -166,6 +166,16 @@ class Session(unittest.TestCase):
         out,_err = self.cli('sessions','prune','1')
         self.assertIn('Removed 2 sessions (kept 1, skipped 0 busy)',out)
         self.assertEqual(len(list(self.folder.glob('*.jsonl'))),1)
+        self.assertEqual(len(list(self.folder.glob('*.lock'))),1)
+        # A sidecar left behind without a log (older rcc, or a crash between the two
+        # deletions) is reclaimed by the next prune; the kept session keeps its own.
+        orphan = self.folder / 's-0000000000000000.lock'
+        orphan.write_bytes(b'0')
+        kept = self.folder / (self.log().stem + '.lock')
+        out,_err = self.cli('sessions','prune','1')
+        self.assertIn('Removed 0 sessions (kept 1, skipped 0 busy)',out)
+        self.assertFalse(orphan.exists())
+        self.assertTrue(kept.exists())
         out,_err = self.cli('sessions')
         self.assertIn('\t1\tnew-c',out)
         self.assertNotIn('old-a',out)

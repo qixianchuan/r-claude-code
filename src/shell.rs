@@ -42,7 +42,7 @@ impl Output {
             None => text.push_str("exit_code: none\n"),
         }
         text.push_str("stdout:\n");
-        text.push_str(&String::from_utf8_lossy(&self.stdout));
+        text.push_str(&decode(&self.stdout));
         if self.stdout_total > self.stdout.len() as u64 {
             text.push_str(&format!(
                 "\n[truncated: {}/{} bytes]",
@@ -51,7 +51,7 @@ impl Output {
             ));
         }
         text.push_str("\nstderr:\n");
-        text.push_str(&String::from_utf8_lossy(&self.stderr));
+        text.push_str(&decode(&self.stderr));
         if self.stderr_total > self.stderr.len() as u64 {
             text.push_str(&format!(
                 "\n[truncated: {}/{} bytes]",
@@ -61,6 +61,99 @@ impl Output {
         }
         text
     }
+}
+
+/// Captured bytes as text. rcc and most modern tools print UTF-8, but Windows console
+/// programs (`cmd.exe`'s own messages, `python`, native tools) write in the console output
+/// code page — 936 on a Chinese system, 437 on an English one — so those bytes are not
+/// UTF-8 and `from_utf8_lossy` alone would turn them into replacement characters.
+fn decode(bytes: &[u8]) -> String {
+    #[cfg(windows)]
+    if std::str::from_utf8(bytes).is_err() {
+        return decode_first(bytes, &code_pages());
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// Decode with the first code page that maps every byte; lossy UTF-8 when none does.
+/// Kept code-page agnostic so the cascade can be tested without changing the console.
+#[cfg(windows)]
+fn decode_first(bytes: &[u8], code_pages: &[u32]) -> String {
+    for &code_page in code_pages {
+        if let Some(text) = decode_with(bytes, code_page) {
+            return text;
+        }
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[cfg(windows)]
+fn code_pages() -> Vec<u32> {
+    // What cmd and console programs actually write with, then the OEM and ANSI ones as
+    // fallbacks: a UTF-8 console code page says nothing about a child that kept the
+    // system ANSI code page.
+    let mut pages = Vec::new();
+    for page in unsafe { [GetConsoleOutputCP(), GetOEMCP(), GetACP()] } {
+        if page != 0 && !pages.contains(&page) {
+            pages.push(page);
+        }
+    }
+    pages
+}
+
+/// `None` when the code page cannot map the bytes (strict, no replacement characters).
+#[cfg(windows)]
+fn decode_with(bytes: &[u8], code_page: u32) -> Option<String> {
+    if bytes.is_empty() {
+        return Some(String::new());
+    }
+    const MB_ERR_INVALID_CHARS: u32 = 0x0000_0008;
+    let len = i32::try_from(bytes.len()).ok()?;
+    let needed = unsafe {
+        MultiByteToWideChar(
+            code_page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if needed <= 0 {
+        return None;
+    }
+    let mut wide = vec![0u16; needed as usize];
+    let written = unsafe {
+        MultiByteToWideChar(
+            code_page,
+            MB_ERR_INVALID_CHARS,
+            bytes.as_ptr(),
+            len,
+            wide.as_mut_ptr(),
+            needed,
+        )
+    };
+    if written <= 0 {
+        return None;
+    }
+    wide.truncate(written as usize);
+    Some(String::from_utf16_lossy(&wide))
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn MultiByteToWideChar(
+        code_page: u32,
+        flags: u32,
+        bytes: *const u8,
+        len: i32,
+        wide: *mut u16,
+        wide_len: i32,
+    ) -> i32;
+    fn GetConsoleOutputCP() -> u32;
+    fn GetOEMCP() -> u32;
+    fn GetACP() -> u32;
 }
 
 fn drain<R: Read + Send + 'static>(mut reader: R, limit: usize) -> JoinHandle<(Vec<u8>, u64)> {
@@ -432,6 +525,25 @@ mod tests {
         );
         assert!(matches!(result, Err(Error::Timeout(300))));
         assert!(started.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn decode_keeps_utf8_output() {
+        assert_eq!(decode("中文 ok".as_bytes()), "中文 ok");
+        assert_eq!(decode(b""), "");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn decode_falls_back_through_code_pages() {
+        // GBK bytes of 拒绝访问 — what cmd's own refusal message is on a 936 system.
+        let gbk = [190u8, 220, 190, 248, 183, 195, 206, 202];
+        assert_eq!(decode_with(&gbk, 936).as_deref(), Some("拒绝访问"));
+        assert_eq!(decode_with(&gbk, 65001), None);
+        assert_eq!(decode_first(&gbk, &[65001, 936]), "拒绝访问");
+        assert_eq!(decode_first(b"plain", &[65001]), "plain");
+        assert!(decode_first(&gbk, &[]).contains('\u{fffd}'));
+        assert!(!code_pages().is_empty());
     }
 
     #[cfg(windows)]

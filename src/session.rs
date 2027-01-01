@@ -181,7 +181,7 @@ impl Log {
             .truncate(false)
             .read(true)
             .write(true)
-            .open(dir()?.join(format!("{id}.lock")))
+            .open(lock_path(id)?)
             .map_err(|_| IO)?;
         file.try_lock().map_err(|_| "Session busy")?;
         Ok(file)
@@ -242,6 +242,12 @@ fn dir_path(id: &str) -> Result<PathBuf> {
         return Err(BAD);
     }
     Ok(dir()?.join(format!("{id}.jsonl")))
+}
+fn lock_path(id: &str) -> Result<PathBuf> {
+    if !valid(id) {
+        return Err(BAD);
+    }
+    Ok(dir()?.join(format!("{id}.lock")))
 }
 fn open(id: &str, write: bool) -> Result<File> {
     let path = dir_path(id)?;
@@ -390,10 +396,21 @@ fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usiz
         }
         match Log::lock(&entry.1) {
             Ok(_writer) if dry_run => removed += 1,
-            Ok(_writer) => {
+            Ok(writer) => {
                 let path = dir_path(&entry.1)?;
+                let lock = lock_path(&entry.1)?;
                 match fs::remove_file(path) {
-                    Ok(()) => removed += 1,
+                    Ok(()) => {
+                        removed += 1;
+                        // Take the session's own sidecar with it: pruning must not leave one
+                        // `<id>.lock` behind per deleted session. Windows refuses to unlink an
+                        // open file, so retry once the handle is closed.
+                        let unlinked = fs::remove_file(&lock).is_ok();
+                        drop(writer);
+                        if !unlinked {
+                            let _ = fs::remove_file(&lock);
+                        }
+                    }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                     Err(_) => return Err(IO),
                 }
@@ -402,7 +419,44 @@ fn prune_mode(keep: usize, current: Option<&str>, dry_run: bool) -> Result<(usiz
             Err(e) => return Err(e),
         }
     }
+    if !dry_run {
+        reclaim_orphan_locks()?;
+    }
     Ok((removed, total - removed, skipped))
+}
+
+/// A session log is deleted together with its `<id>.lock`, so a sidecar without a log means
+/// a crash in between or a session pruned by an older rcc. Busy sidecars (another rcc
+/// creating that id) are skipped rather than broken, and a dry run touches nothing.
+fn reclaim_orphan_locks() -> Result<()> {
+    let folder = dir()?;
+    let Ok(items) = fs::read_dir(&folder) else {
+        return Ok(());
+    };
+    for item in items.flatten() {
+        let path = item.path();
+        if path.extension().is_none_or(|s| s != "lock") {
+            continue;
+        }
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !valid(id) || folder.join(format!("{id}.jsonl")).exists() {
+            continue;
+        }
+        let Ok(file) = OpenOptions::new().read(true).write(true).open(&path) else {
+            continue;
+        };
+        if file.try_lock().is_err() {
+            continue;
+        }
+        let unlinked = fs::remove_file(&path).is_ok();
+        drop(file);
+        if !unlinked {
+            let _ = fs::remove_file(&path);
+        }
+    }
+    Ok(())
 }
 
 pub fn export(path: &str, id: &str, pairs: &[Pair]) -> Result<()> {
@@ -935,5 +989,75 @@ mod tests {
         for s in ["../x", "s-123456789012345/", "s-123456789012345.", ""] {
             assert!(!valid(s));
         }
+    }
+    #[test]
+    fn prune_reclaims_lock_sidecars() {
+        // Same child-process isolation as `isolated_resume_contract`.
+        if std::env::var_os("RCC_PRUNE_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "session::tests::prune_reclaims_lock_sidecars"])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_PRUNE_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+            return;
+        }
+        let identity = ("mock", "m");
+        for name in ["one", "two", "three"] {
+            let mut s = Session::default();
+            s.remember(
+                name.into(),
+                "answer".into(),
+                Usage::default(),
+                true,
+                identity,
+            )
+            .unwrap();
+        }
+        let folder = dir().unwrap();
+        let sidecars = || {
+            fs::read_dir(&folder)
+                .unwrap()
+                .flatten()
+                .filter(|entry| entry.path().extension().is_some_and(|s| s == "lock"))
+                .count()
+        };
+        assert_eq!((list().unwrap().len(), sidecars()), (3, 3));
+
+        // A preview leaves every log and sidecar alone.
+        assert_eq!(prune_dry_run(1, None), Ok((2, 1, 0)));
+        assert_eq!((list().unwrap().len(), sidecars()), (3, 3));
+
+        // Deleting a session takes its own sidecar with it.
+        let kept = list().unwrap()[0].1.clone();
+        assert_eq!(prune(1, None), Ok((2, 1, 0)));
+        assert_eq!((list().unwrap().len(), sidecars()), (1, 1));
+        assert!(lock_path(&kept).unwrap().is_file());
+
+        // A sidecar left without a log is reclaimed; a busy one is not broken.
+        let orphan = lock_path("s-0000000000000000").unwrap();
+        fs::write(&orphan, b"").unwrap();
+        let busy = lock_path("s-9999999999999999").unwrap();
+        let held = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&busy)
+            .unwrap();
+        held.try_lock().unwrap();
+        assert_eq!(prune(1, None), Ok((0, 1, 0)));
+        assert!(!orphan.exists());
+        assert!(busy.exists());
+        drop(held);
     }
 }

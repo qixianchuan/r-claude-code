@@ -87,6 +87,9 @@
 - [69-shell-sandbox.md](69-shell-sandbox.md) — SH-01 Shell 沙箱第一批：`--sandbox`、Windows Job Object（512 MiB/32 进程/无竞态启动）、Linux Landlock 写隔离、平台边界与测试
 - [70-low-integrity-sandbox.md](70-low-integrity-sandbox.md) — SH-01 Shell 沙箱第二批：Windows Low 完整性写隔离（受限令牌 + `CreateProcessAsUserW`、root 标签降 / 还原、`TEMP` 重定向）、实测事实与已知边界
 - [71-linux-sandbox-tmpdir.md](71-linux-sandbox-tmpdir.md) — SH-01 Shell 沙箱第三批：Linux 沙箱临时目录（平台无关 `Guard`、`TMPDIR` / `TMP` / `TEMP` 指进 root）、本机容器实测与未实测项、已知边界
+- [72-windows-output-codepage.md](72-windows-output-codepage.md) — SH-01 Shell 沙箱第四批：Windows Shell 输出的代码页解码（UTF-8 快路径、控制台输出代码页 → OEM → ANSI 严格回退）、实测事实与已知边界
+- [73-prune-lock-reclaim.md](73-prune-lock-reclaim.md) — STORE-02 第七批：会话清理回收 `.lock` 侧车（删除会话连带侧车、真实清理回收无主侧车、`try_lock` 跳过忙碌、`--dry-run` 不动文件）
+- [74-audit-failure-message.md](74-audit-failure-message.md) — PERM-03 第七批：结果审计记录失败原因（仅 `status=failed` 附 `message`、`audit_clamp` 截 256 字符、不记参数与正文）
 
 ## 4. 审查与复核（review/）
 
@@ -146,11 +149,15 @@
 | Shell 沙箱第一批 `0.3.28` | `--sandbox` Windows Job Object 内存/进程/清理、Linux Landlock 写隔离、macOS 拒绝、345 测试与 92.44% 覆盖 | [71-shell-sandbox.md](review/71-shell-sandbox.md) |
 | Shell 沙箱第二批 `0.3.29` | Windows Low 完整性写隔离（root 外写入拒绝、`TEMP` 重定向、标签降 / 还原）、实现期修正的 verbatim 工作目录 / 规范 SID / 属性列表、353 测试与 92.48% 覆盖 | [72-low-integrity-sandbox.md](review/72-low-integrity-sandbox.md) |
 | Shell 沙箱第三批 `0.3.30` | Linux 沙箱临时目录（`TMPDIR` 重定向、平台无关 `Guard`、Windows 行为不变）、本机容器实测与未实测项、354 测试与 92.50% 覆盖 | [73-linux-sandbox-tmpdir.md](review/73-linux-sandbox-tmpdir.md) |
+| Shell 沙箱第四批 `0.3.31` | Windows Shell 输出代码页解码（UTF-8 快路径、控制台输出代码页 → OEM → ANSI 严格回退、`U+FFFD` 只在全失败时出现） | [75-windows-output-codepage.md](review/75-windows-output-codepage.md) |
+| 会话清理回收侧车 `0.3.32` | 删会话连带删 `<id>.lock`、真实清理回收无主侧车（`try_lock` 跳过忙碌）、`--dry-run` 与查询路径不动文件 | [76-prune-lock-reclaim.md](review/76-prune-lock-reclaim.md) |
+| 审计失败原因 `0.3.33` | 结果记录在 `status=failed` 时附 `message`（`audit_clamp` 截 256 字符 + `…`），其余状态不带该字段 | [77-audit-failure-message.md](review/77-audit-failure-message.md) |
+| 三轮集中审查 `0.3.31`–`0.3.33` | 完整验证（360 测试 / 92.58% 行覆盖）、按文件行号的 16 条问题与严重程度、后续四轮的具体做法 | [78-batch-review.md](review/78-batch-review.md) |
 | 文档轮 2 `0.3.30` | README 中英文提升的改前发现（15 项）与改后复核：数字与陈述对齐 `0.3.30` 源码、导航 / 锚点 / 架构图修正、英文入口补环境变量与已知边界、macOS runner 取消的判读 | [74-readme-round.md](review/74-readme-round.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.30` / 354 测试 / LLVM 行覆盖 92.50%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.33` / 360 测试 / LLVM 行覆盖 92.58%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

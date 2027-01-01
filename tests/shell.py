@@ -503,6 +503,21 @@ class Shell(unittest.TestCase):
         self.assertIn('exit_code: 1', result)
         self.assertIn('MemoryError', result)
 
+    @unittest.skipUnless(mock.WIN, 'Windows console code pages')
+    def test_console_code_page_output_is_decoded(self):
+        # cmd and native tools print in the console output code page, not UTF-8; on a 936
+        # system those bytes must not be lost to replacement characters.
+        if ctypes.windll.kernel32.GetOEMCP() != 936:
+            self.skipTest('needs a 936 (Chinese) OEM code page')
+        (self.root / 'emit_gbk.py').write_bytes(
+            "import sys\nsys.stdout.buffer.write('拒绝访问'.encode('gbk'))\n".encode('utf-8'))
+        command = f'"{sys.executable}" emit_gbk.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('拒绝访问', result)
+        self.assertNotIn('\ufffd', result)
+
     def test_sandbox_timeout_kills_process_tree(self):
         if sys.platform == 'darwin':
             self.skipTest('Shell sandbox is not supported on macOS')
