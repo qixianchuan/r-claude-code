@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-390%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.01%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.44-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-392%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.03%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.45-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -135,16 +135,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 139 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 140 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.44`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.45`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (240 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.01%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (241 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.03%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -161,21 +161,21 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel |
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion |
-| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock and size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) |
-| ✅ **Quality** | 390 tests (Rust 150 + Python 240) · 93.01% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression) |
+| ✅ **Quality** | 392 tests (Rust 151 + Python 241) · 93.03% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.44` | `390` (Rust 150 + Python 240) | `8` / `17` | `2` | `93.01%` (10055/10811) | `10.28 MB` |
+| `0.3.45` | `392` (Rust 151 + Python 241) | `8` / `17` | `2` | `93.03%` (10110/10867) | `10.30 MB` |
 
 ## 🔐 Security model (short version)
 
 - The default mode grants **no file or command access**. Choose explicitly: `--allow-read`, `--share-project`, `--allow-edit`, or `--allow-shell` (some combinations are mutually exclusive).
 - Edits and Shell commands require a **six-digit confirmation** unless an explicit `--rules` allow rule matches; destructive calls are never silently enabled by project/user rules beyond the CLI baseline.
 - `--rules` / `--trust-rules` / `~/.rcc/rules.json` combine as **Deny > Ask > Allow**; CLI authorization is a hard floor. A `--root` run also auto-discovers `DIR/.rcc/rules.json` as deny-only (any allow/ask there fails startup unless `--trust-rules` is given; `RCC_NO_PROJECT_RULES=1` skips the discovery).
-- `--rules-audit FILE` writes bounded precheck/result JSONL records; precheck write failures fail closed. Audit appends hold an exclusive `<FILE>.lock` sidecar and can rotate to `<FILE>.1` when `RCC_AUDIT_ROTATE_BYTES` is set. Since `0.3.44`, precheck records also carry `rule_matches`, enumerating every rule whose tool type and pattern match the call in load order (user → cli → project; empty for Glob/Grep call-level; independent of the base floor and repeated denials), while `rule_source`/`rule_match` still name only the winning rule; result records are unchanged.
+- `--rules-audit FILE` writes bounded precheck/result JSONL records; precheck write failures fail closed. Audit appends hold an exclusive `<FILE>.lock` sidecar; `RCC_AUDIT_ROTATE_BYTES` enables size-based rotation and `RCC_AUDIT_ROTATE_GENERATIONS=1..=16` (default 1) keeps `FILE.1..FILE.N` backups (all slots are validated before any delete or rename; invalid values are rejected before any model request; no compression). Since `0.3.44`, precheck records also carry `rule_matches`, enumerating every rule whose tool type and pattern match the call in load order (user → cli → project; empty for Glob/Grep call-level; independent of the base floor and repeated denials), while `rule_source`/`rule_match` still name only the winning rule; result records are unchanged.
 - Shell v0 defaults to **no OS sandbox** and runs with your user account; `--allow-shell --sandbox` enables Windows Job Object resource/process limits plus Low-integrity write isolation (writes outside the root are denied by the kernel; `TEMP`/`TMP` point into `<root>\.rcc-sandbox-tmp`; msys/Cygwin programs cannot run) or Linux Landlock write restriction to the root (`TMPDIR`/`TMP`/`TEMP` redirected into `<root>/.rcc-sandbox-tmp`; no network/read isolation, no macOS sandbox). Hooks and MCP servers also execute with your user privileges. Only enable them for trusted inputs. See [69 · Shell sandbox (Chinese)](docs/69-shell-sandbox.md), [70 · Low-integrity write isolation (Chinese)](docs/70-low-integrity-sandbox.md) and [71 · Linux sandbox temp directory (Chinese)](docs/71-linux-sandbox-tmpdir.md).
 
 <a name="tools"></a>
@@ -255,6 +255,7 @@ Key environment variables (the full table is in the Chinese README):
 | `RCC_NO_RCC` | `1` disables the automatic `RCC.md` injection under `--root` | unset (on) |
 | `RCC_NO_USER_RULES` | `1` skips `~/.rcc/rules.json` without reading it | unset (on) |
 | `RCC_AUDIT_ROTATE_BYTES` | Rotate `--rules-audit FILE` to `FILE.1` before exceeding this size, `1024..=1073741824` | unset (off) |
+| `RCC_AUDIT_ROTATE_GENERATIONS` | Number of numbered audit backups `FILE.1..FILE.N` to keep when rotating, `1..=16` (other values rejected before any model request) | `1` |
 
 Exit codes: `0` success · `2` arguments / configuration / authorization (incl. `doctor`) · `3` protocol · `4` budget, context or output limit · `5` HTTP, timeout or request failure · `130` cancelled.
 
@@ -283,7 +284,7 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 - **No automatic retry**: non-2xx responses, timeouts and broken streams fail the request; errors show the status code only and never the response body.
 - **Token figures are local estimates**: `/usage` and `/context` approximate tokens from UTF-8 bytes (about 3 bytes per token for ASCII, about 1 token per CJK character); they are not billing data.
 - **Model verification**: offline loopback tests cover both protocols; a full real-model rerun at `0.3.27` passed **11/11** (R1–R11, including R9–R11 for the first time) on `gpt-6-astra` over the OpenAI-compatible protocol through a third-party relay (One-API compatible) (`0.3.2` previously recorded 8/8); `0.3.33` recorded the same 11/11 for the Anthropic protocol through a comparable relay. Real-model acceptance remains blocked by external conditions (HTTP 429/403); credentials and procurement details are not committed.
-- **Permission rules v1**: a `Read` deny rule also filters `Glob`/`Grep` candidates; `Shell` does not parse shell syntax; `Mcp` rules match the tool name only; a rule `allow` skips the six-digit confirmation; implicit project rules are deny-only (`--root` auto-discovers `DIR/.rcc/rules.json`; allow/ask require `--trust-rules`); precheck records keep the winning rule in `rule_source`/`rule_match` and since `0.3.44` also list every syntactic match in `rule_matches` (load order user → cli → project; empty for Glob/Grep call-level; base-deny and repeated-denial calls still list matches); there is no `allow-always` memory, no denial-reason audit, and no cross-session trust persistence. See [PERM-03](docs/OPEN-ITEMS.md).
+- **Permission rules v1**: a `Read` deny rule also filters `Glob`/`Grep` candidates; `Shell` does not parse shell syntax; `Mcp` rules match the tool name only; a rule `allow` skips the six-digit confirmation; implicit project rules are deny-only (`--root` auto-discovers `DIR/.rcc/rules.json`; allow/ask require `--trust-rules`); precheck records keep the winning rule in `rule_source`/`rule_match` and since `0.3.44` also list every syntactic match in `rule_matches` (load order user → cli → project; empty for Glob/Grep call-level; base-deny and repeated-denial calls still list matches); audit rotation keeps up to 16 numbered backups (`RCC_AUDIT_ROTATE_GENERATIONS`, default 1) with no compression; there is no `allow-always` memory, no denial-reason audit, and no cross-session trust persistence. See [PERM-03](docs/OPEN-ITEMS.md).
 - **Cancellation has boundaries**: once a write commit starts it is not preempted; a Ctrl+C arriving during synchronous steps (non-TTY approval blocking read, Edit apply) is latched and delivered at the next await (exit code 130); in enhanced terminals the approval prompt and read-only batches cancel immediately. See [82](docs/82-cancel-race-tests.md).
 - **Release assets**: `0.3.34` ships [THIRD-PARTY.md](THIRD-PARTY.md) (generated by `scripts/third_party.py` from `Cargo.lock`; since `0.3.42` all 196 crates carry their full licence texts — the 3 crates whose published packages have no licence file are covered by the SHA-256-anchored `licenses/` sidecar, validated fail-closed with a `--check` mode) and the packaging script now includes both licences and checks every packaged Markdown link. Code signing and the official release attachments are still pending (tracked in [docs/OPEN-ITEMS.md](docs/OPEN-ITEMS.md)).
 
