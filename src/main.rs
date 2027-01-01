@@ -438,7 +438,7 @@ fn ask(
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
        rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
        rcc sessions | rcc sessions prune KEEP [--dry-run] | rcc --resume [ID] | rcc doctor | rcc models
-       (sessions prune KEEP deletes oldest sessions for this directory, KEEP 0..=100000; busy sessions are skipped; --dry-run only reports counts)
+       (sessions prune KEEP deletes oldest sessions for this directory, KEEP 0..=100000; busy sessions are skipped; each deleted session takes its <.lock> sidecar with it and sidecars without a log are reclaimed; --dry-run only reports counts)
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)
        rcc skill [--trust-skills DIR] NAME [--ref NAME.md] [TASK]
@@ -452,12 +452,12 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval only for Edit/Write/Shell/Mcp; Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
 --trust-rules DIR loads DIR/.rcc/rules.json as a trusted project rule source; merged with --rules FILE using Deny > Ask > Allow; chat revokes it on /clear, model switch and resume.
 User-level ~/.rcc/rules.json (LOCALAPPDATA on Windows) is auto-loaded when present, validated strictly and merged with CLI/project rules under the same precedence; set RCC_NO_USER_RULES=1 to skip it (0/1; other values rejected before any model request).
---rules-audit FILE appends one JSONL precheck record plus one result record per tool call (phase/tool/bounded target/base/decision/repeated_denial/status); rejects links/non-files; precheck write failure fails closed, result write failure warns only. Appends hold an exclusive <FILE>.lock sidecar; set RCC_AUDIT_ROTATE_BYTES=1024..=1073741824 to rotate FILE to FILE.1 before a write that would exceed the limit (0/unset disables; other values rejected before any model request).
+--rules-audit FILE appends one JSONL precheck record plus one result record per tool call (phase/tool/bounded target/base/decision/repeated_denial/status; a failed call adds its bounded reason as message); rejects links/non-files; precheck write failure fails closed, result write failure warns only. Appends hold an exclusive <FILE>.lock sidecar; set RCC_AUDIT_ROTATE_BYTES=1024..=1073741824 to rotate FILE to FILE.1 before a write that would exceed the limit (0/unset disables; other values rejected before any model request).
        rcc edit FILE --root DIR OLD NEW [--all] [--apply]
        rcc write FILE --root DIR CONTENT [--apply]
        rcc restore FILE --root DIR CHECKPOINT [--apply]
 --share-project shares a read-only snapshot. --allow-edit shares one file and prompts before each change.
---allow-shell [--sandbox] runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream). Without --sandbox there is no OS sandbox; --sandbox uses a Windows Job Object (512 MiB job memory, 32 processes, kill-on-close) plus Low integrity (writes outside DIR denied; TEMP/TMP redirected to DIR\\.rcc-sandbox-tmp; msys/Cygwin programs and HKCU writes do not work) or Linux Landlock (writes restricted to DIR; TMPDIR redirected to DIR\\.rcc-sandbox-tmp).
+--allow-shell [--sandbox] runs one foreground command per turn in DIR after a six-digit confirmation (100..60000 ms timeout, 32 KiB per stream). Without --sandbox there is no OS sandbox; --sandbox uses a Windows Job Object (512 MiB job memory, 32 processes, kill-on-close) plus Low integrity (writes outside DIR denied; TEMP/TMP redirected to DIR\\.rcc-sandbox-tmp; msys/Cygwin programs and HKCU writes do not work) or Linux Landlock (writes restricted to DIR; TMPDIR redirected to DIR\\.rcc-sandbox-tmp). Captured stdout/stderr that is not UTF-8 is decoded with the console output code page, then the OEM and ANSI ones (cmd.exe and native tools print in those).
 Local edit/write/restore preview only unless --apply is given.";
 fn print_safe(text: &str) {
     let safe: String = text

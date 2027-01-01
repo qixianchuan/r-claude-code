@@ -9,7 +9,7 @@ use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP  Delete old sessions for this directory (current session always kept)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP  Delete old sessions for this directory (current session always kept; sidecar locks go with them)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;

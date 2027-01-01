@@ -213,6 +213,12 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
     }
 }
 
+/// The failure messages that mean "the permission layer said no" rather than "the tool ran
+/// and failed"; the audit result record reports them as `denied` without a reason.
+fn denied(msg: &str) -> bool {
+    msg == "Tool denied" || msg == "Read denied" || msg.starts_with("Tool denied:")
+}
+
 pub struct Registry {
     pub instructions: Option<String>,
     pub files: Files,
@@ -307,23 +313,20 @@ impl Registry {
     }
     pub fn finish(&mut self, call: &Call, outcome: &Outcome) {
         let approval = self.take_approval(call);
-        let status = match outcome {
-            Outcome::Content(_) => "ok",
-            Outcome::Failed(msg)
-                if msg == "Tool denied"
-                    || msg == "Read denied"
-                    || msg.starts_with("Tool denied:") =>
-            {
-                "denied"
-            }
-            Outcome::Failed(msg) if msg == "Declined" => "declined",
-            Outcome::Failed(_) => "failed",
-            Outcome::Cancelled => "cancelled",
-            Outcome::InvalidStop => "invalid_stop",
-            Outcome::BudgetExhausted => "budget_exhausted",
+        let (status, message) = match outcome {
+            Outcome::Content(_) => ("ok", None),
+            Outcome::Failed(msg) if denied(msg) => ("denied", None),
+            Outcome::Failed(msg) if msg == "Declined" => ("declined", None),
+            // Only a tool that ran and failed explains itself; denials and declines are
+            // already described by the status and the precheck record.
+            Outcome::Failed(msg) => ("failed", Some(msg.as_str())),
+            Outcome::Cancelled => ("cancelled", None),
+            Outcome::InvalidStop => ("invalid_stop", None),
+            Outcome::BudgetExhausted => ("budget_exhausted", None),
         };
         if let Some(path) = &self.audit
-            && crate::permissions::append_result_audit(path, call, status, approval).is_err()
+            && crate::permissions::append_result_audit(path, call, status, approval, message)
+                .is_err()
         {
             eprintln!("Permission audit result failed");
         }
