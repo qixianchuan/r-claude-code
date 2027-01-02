@@ -348,6 +348,37 @@ class McpStdio(unittest.TestCase):
         ]
         self.assertEqual(results, ['Tool denied', 'hello via rule'])
 
+    def test_agent_mcp_rules_match_scalar_arguments(self):
+        cfg = self.config()
+        rules = self.root / 'rules.json'
+        rules.write_text(json.dumps({'rules': [
+            {'tool': 'Mcp', 'match': 'mcp__demo__*', 'decision': 'deny',
+             'arguments': {'text': '*secret*'}},
+            {'tool': 'Mcp', 'match': 'mcp__demo__echo', 'decision': 'allow',
+             'arguments': {'text': 'hello*'}},
+        ]}), encoding='utf-8')
+        self.server.responses = [
+            (200, call_event('mcp__demo__echo', {'text': 'secret plan'})),
+            (200, call_event('mcp__demo__echo', {'text': 'hello via arguments'})),
+            (200, call_event('mcp__demo__echo', {'text': 'needs approval'})),
+            (200, answer('done')),
+        ]
+        code, out, err, token = self.run_approved(
+            ['-p', 'use mcp', '--mcp-config', cfg, '--rules', str(rules)],
+            token_reply=b'no')
+        self.assertEqual(code, 0, err)
+        self.assertIsNotNone(token, err)
+        self.assertEqual(len(re.findall(r'Confirm \d{6} ', err)), 1, err)
+        self.assertIn('needs approval', err)
+        self.assertEqual(out, 'done\n')
+        # Only the argument-allowed call reaches the server.
+        self.assertEqual(self.log_text().count('call:echo'), 1)
+        results = [
+            m['content'] for m in self.server.requests[-1][2]['messages']
+            if m['role'] == 'tool'
+        ]
+        self.assertEqual(results, ['Tool denied', 'hello via arguments', 'Declined'])
+
     def test_agent_mcp_declined_call_is_not_sent(self):
         cfg = self.config()
         self.server.responses = [

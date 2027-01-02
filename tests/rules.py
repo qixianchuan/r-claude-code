@@ -712,6 +712,23 @@ class Rules(unittest.TestCase):
         self.assertIn(b'Ask is only supported', proc.stderr)
         self.assertFalse(self.server.requests)
 
+        for rule, message in [
+            ({'tool': 'Read', 'match': 'ok.txt', 'decision': 'deny', 'arguments': {'a': 'b'}},
+             b'arguments is only supported for Mcp rules'),
+            ({'tool': 'Mcp', 'match': 'mcp__demo__*', 'decision': 'deny', 'arguments': {'a': 1}},
+             b'Invalid rules file'),
+            ({'tool': 'Mcp', 'match': 'mcp__demo__*', 'decision': 'deny',
+             'arguments': {'a': '{'}}, b'Invalid glob in rules file'),
+            ({'tool': 'Mcp', 'match': 'mcp__demo__*', 'decision': 'deny', 'arguments': {'a': ''}},
+             b'Invalid match pattern in rules file'),
+        ]:
+            proc = self.run_plain(
+                '--root', str(self.root), '--share-project', '--rules', self.rules([rule])
+            )
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertIn(message, proc.stderr)
+            self.assertFalse(self.server.requests)
+
         good = self.rules([
             {'tool': 'Read', 'match': 'ok.txt', 'decision': 'deny'},
         ])
