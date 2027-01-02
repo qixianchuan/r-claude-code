@@ -4,6 +4,8 @@
 
 [56](56-permission-result-audit.md) 起 `--rules-audit` 每次工具调用写两条记录：预检（决策、来源、命中规则）与结果（`status`、`approval`）。结果记录只回答了"成没成"，没回答"为什么没成"——`Registry::finish` 手里握着 `Outcome::Failed(msg)` 却把它丢掉。OPEN-ITEMS 的 PERM-03 从第二批起把"错误消息入审计"列在剩余项里，本批收掉：失败的结果记录多一个 `message` 字段。不加字段到成功/拒绝/取消，不改错误语义、不加依赖。
 
+> 后续变更：`0.3.54` 为 `status:"denied"` 的结果记录增加封闭 `reason`（[95](95-result-denial-reason.md)，六分类），`message` 仍只写给 `failed`；下文保留 `0.3.33` 历史快照。
+
 ## 行为
 
 - **只在 `status` 为 `failed` 时写 `message`**：即"工具真的跑了但失败"（例如未知技能、非法的读、编辑失败、Shell 启动失败等）。`denied` / `declined` / `cancelled` / `invalid_stop` / `budget_exhausted` / `ok` 都不带这个字段——前两者已由 `status` 与预检记录表达，拒绝原因在审计里重复一遍只是噪声。

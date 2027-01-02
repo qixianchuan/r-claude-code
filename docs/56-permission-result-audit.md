@@ -4,6 +4,8 @@
 
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **PERM-03** 剩余项“审批结果/执行结果审计”。此前 `--rules-audit FILE` 只在 `Registry::precheck` 写调用级预检记录；本批在 `Registry::finish` 追加结果记录。
 
+> 后续变更：`0.3.33` 为 `status:"failed"` 增加截断后的 `message`（[74](74-audit-failure-message.md)）；`0.3.54` 为 `status:"denied"` 增加封闭 `reason`（[95](95-result-denial-reason.md)），预检与其他状态保持本稿口径。下文保留 `0.3.15` 历史快照。
+
 ## 行为
 
 - 预检记录（既有，`Registry::precheck`）：字段 `time_ms/tool/target/base/decision/repeated_denial`，本批增加 `"phase":"precheck"`；写失败仍 fail-closed（工具调用被阻断）。

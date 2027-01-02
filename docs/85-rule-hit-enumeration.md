@@ -4,6 +4,8 @@
 
 对应需求：[OPEN-ITEMS · PERM-03](OPEN-ITEMS.md)（“全量命中规则枚举”）。本批为预检审计记录新增附加字段 `rule_matches`，让一次调用命中的全部规则可见，同时保持既有 `rule_source` / `rule_match` 与结果记录不变。
 
+> 后续变更：`0.3.54` 起结果记录对 `status:"denied"` 增加封闭 `reason`（[95](95-result-denial-reason.md)），`rule_matches` 与 `rule_source`/`rule_match` 仍只属于预检记录。下文保留 `0.3.44` 历史快照。
+
 ## 一、问题
 
 | # | 现象 | 后果 |

@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 拒绝结果原因入审计 · 0.3.54
+
+基线 `728cb73`（`0.3.53`）。PERM-03：结果审计对 `status:"denied"` 增加封闭 `reason` 字段，区分 `base_deny` / `rule_deny` / `repeated_denial` / `audit_failed` / `read_unavailable` / `execution_deny`；预检记录、其他结果状态与 denied 无 `message` 不变，拒绝原因与计数器同源。
+
+| 专题 | 结论 |
+|---|---|
+|[100 拒绝结果原因入审计复核](100-result-denial-reason.md)|Rust 154 单测 + 11 集成 = 165、Python 254、合计 419、覆盖率 11035/11812 = 93.42%、Release `rcc 0.3.54` 10,813,440 字节（10.31 MiB）；新增 2 单测并扩展 1 单测 + 1 e2e；实现期修正 e2e 工具调用顶层 index 构造；未实测 Unix、audit_failed 瞬时恢复与生产防御性拒绝路径|
+
 ## Shell 合并输出总量上限 · 0.3.53
 
 基线 `e6acb8a`（`0.3.52`）。SH-01：一次 Shell/hook 命令的 stdout 与 stderr 共享 4 MiB 合并读取上限（每块 8 KiB 原子计数），超过即停止读取并终止进程树，返回 `Shell output exceeded 4 MiB; process tree terminated`（hook 为 `hook output exceeded 4 MiB`）；恰好 4 MiB 成功，4 MiB 以内仍按每流 32 KiB 保留并标截断；快速退出在 join 后复检，已返回的取消/超时不被覆盖；Pre/Stop fail-closed 与 Post 只告警不变。

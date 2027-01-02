@@ -58,4 +58,4 @@
 - 规则只按工具类型匹配（`Rule.kind` 为 `None` 或单个 `Kind`），尚无路径/命令 glob 规则、项目/用户规则文件、持久化规则或 allow-always；扩展前需设计规则语法与来源优先级。
 - 拒绝计数只在内存、按精确的 `(工具, 目标字符串)` 键计数；同一路径的不同写法（如 `./a.txt`）或同一命令的不同空白/引号写法视为不同目标；`/clear`、成功切模型、恢复/切换会话、进程退出都会清空。
 - 计数覆盖权限策略拒绝、`Read denied`（未授权快照路径）与审批 `Declined`；用户 `Cancelled`、超时或其它执行失败不算拒绝，且会清除该目标的连续计数；第 3 次拒绝之后的同调用直接 Deny，不再弹确认码。
-- 未实现 approval 的 always-allow / always-deny 选择、拒绝原因分类统计或跨会话审计日志。
+- 未实现 approval 的 always-allow / always-deny 选择、拒绝原因分类统计或跨会话审计日志（`0.3.54` 起结果记录对 `status:"denied"` 提供封闭 `reason`，见 [95](95-result-denial-reason.md)；always-allow 与跨会话审计仍未实现）。
