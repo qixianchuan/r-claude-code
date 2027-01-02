@@ -443,8 +443,9 @@ fn ask(
 }
 
 const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep REGEX --root DIR
-       rcc [chat] [--plain] [--resume [ID] | --no-save] [--history-budget N] [file options]
-       rcc sessions | rcc sessions prune KEEP [--dry-run] [--older-than DAYS] | rcc --resume [ID] | rcc doctor | rcc models
+       rcc [chat] [--plain] [--resume [ID|PATH] | --no-save] [--history-budget N] [file options]
+       rcc sessions | rcc sessions prune KEEP [--dry-run] [--older-than DAYS] | rcc --resume [ID|PATH] | rcc doctor | rcc models
+       --resume ID|PATH loads a saved session for this directory; PATH may be a snapshot written by /save PATH.
        (sessions prune KEEP deletes oldest sessions for this directory, KEEP 0..=100000; busy sessions are skipped; each deleted session takes its <.lock> sidecar with it and sidecars without a log are reclaimed; --dry-run only reports counts; --older-than DAYS (1..=36500) only deletes sessions whose last recorded pair is older than that many 24-hour periods, while still keeping the newest KEEP sessions and the current session)
        rcc mcp [--config FILE] [status | list | schema openai|anthropic | call SERVER.TOOL TEXT]
        rcc skills [--trust-skills DIR] [NAME]    (offline list or preview)

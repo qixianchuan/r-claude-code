@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 会话另存快照与按路径恢复 · 0.3.50
+
+基线 `9b07fc2`（`0.3.49`）。STORE-02：`/save PATH` 把当前问答以临时文件 + `sync_all` + `persist_noclobber` 原子新建快照（拒绝覆盖、空会话、`--no-save` 与缺失父目录）；`Session::resume` 对合法 16 位 id 走标准加载，否则按路径 `load_path`（校验 meta.id/version/cwd，侧车锁标准会话为 `<id>.lock`、其它路径为 `<PATH>.lock`）；`Log.path` 使恢复后追加写回快照而原日志不变；快照不进 `/sessions`、不被 `prune` 清理。
+
+| 专题 | 结论 |
+|---|---|
+|[96 会话另存快照与按路径恢复复核](96-session-save-as.md)|Rust 146 单测 + 11 集成 = 157、Python 248、合计 405、覆盖率 10542/11310 = 93.21%、Release `rcc 0.3.50` 10,785,280 字节（10.28 MiB）；新增 5 个 e2e（含含空格路径、拒绝覆盖/`--no-save`/空会话/缺父目录、降级会话与外改日志救援、路径锁忙碌）；实现期修正 cargo fmt 折行、成功输出改 stdout 断言、Windows `Path.resolve` 前缀改用 `os.path.samefile`；未实测掉电与非 Windows|
+
 ## MCP 握手与列表阶段 ESC 取消 · 0.3.49
 
 基线 `f2564bc`（`0.3.48`）。MCP-02：`request` 新增 `interactive` 开关并抽出 `request_cancelable`（`biased` 取消 → Ctrl+C → timeout）；在增强终端 `Bridge::call` 的 `call_stdio` 路径中，初始化握手与分页 `tools/list` 响应 ESC，取消返回 `CallFailure::Cancelled` 并以 130 退出、沿用 200 ms 后结束子进程树；CLI、启动期发现、`-p` 与非 TTY 保持非交互，`call_tool` 与 close 行为不变；握手/列表取消不发送 `notifications/cancelled`。
