@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## UserPromptSubmit hook · 0.3.61
+
+基线 `749afe8`（`0.3.60`）。HOOK-02：新增第四个 hooks 事件 `UserPromptSubmit`，在模型请求前按既有严格 JSON 决策协议放行/拒绝用户输入；block/非零退出/超时/截断/非法 JSON fail-closed，不发起模型请求也不保存本轮（`-p` 退出 2，chat 提示后继续）；`matcher` 只接受省略/`*`，事件 JSON 为 `{"event":"UserPromptSubmit","prompt":"..."}`，共享问题内 `total_timeout_ms` 预算；只放行/拒绝，不改写/不附加上下文。
+
+| 专题 | 结论 |
+|---|---|
+|[107 UserPromptSubmit hook 复核](107-user-prompt-submit-hook.md)|Rust 164 单测 + 11 集成 = 175、Python 265（12 文件）、合计 440、覆盖率 11824/12633 = 93.60%、Release `rcc 0.3.61` 10,829,312 字节（10.33 MiB）；新增 1 单测 + 3 e2e；默认无信任/未配置零变化；边界：不改写/不附加上下文、同步执行、子代理不触发、未实测 Unix 与真实模型|
+
 ## Read 规则的 ask 审批 · 0.3.60
 
 基线 `7e85cde`（`0.3.59`）。PERM-03：规则文件的 `ask` 此前只覆盖 Edit/Write/Shell/Mcp/Subagent，`Read` 写 `ask` 在加载时即被拒绝，`**/.env` 这类“可读但每次都该让人看见”的文件只能整类 deny 或整类放行；本批把 `ask` 扩到 `Read`：命中时在读取前打印 `READ <path>` 并六位确认，`!` 记入本问题内的精确调用记忆（之后仍打印 `READ` 行但不再询问），拒绝返回 `Declined` 且不读，Esc 取消本组其余调用；`read_batch` 第一遍只预检非 Ask 调用，Ask 调用在确认循环内先 precheck 再确认（审计 `approval` 如实记 `confirm`/`remembered`），通过后才并行执行；`Glob`/`Grep`/`Skill` 仍拒绝 `ask`，Deny > Ask > Allow、CLI 硬下限、默认 `--allow-read` 行为与输出不变。

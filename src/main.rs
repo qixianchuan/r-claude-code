@@ -183,6 +183,24 @@ fn ask(
     let mut setup = setup?;
     std::mem::swap(&mut setup.denials, denials);
     let registry = std::cell::RefCell::new(setup);
+    let prompt_hook = {
+        let registry = registry.borrow();
+        registry.hooks.user_prompt_submit(prompt, &stop)
+    };
+    if let Err(reason) = prompt_hook {
+        let mut finished = registry.into_inner();
+        std::mem::swap(&mut finished.denials, denials);
+        if stop.load(Ordering::Relaxed) {
+            return Ok(Run {
+                status: Status::Cancelled,
+                history: vec![],
+            });
+        }
+        return Ok(Run {
+            status: Status::Blocked,
+            history: vec![Message::Meta(format!("Hook blocked: {reason}"))],
+        });
+    }
     let events = events::Sink::new(*diagnostics, live, registry.borrow().trace);
     let mut interrupt = Box::pin(tokio::signal::ctrl_c());
     let run = try_run(
@@ -471,7 +489,7 @@ const USAGE: &str = "Usage: rcc demo | rcc glob PATTERN --root DIR | rcc grep RE
        rcc -p PROMPT [--trace-tools] [--trust-skills DIR] [--root DIR [--trust-rcc] [--allow-read FILE ... | --share-project [--allow-subagent] | --allow-edit FILE | --allow-shell [--sandbox]] [--mcp-config FILE] [--trust-hooks DIR] [--rules FILE] [--trust-rules DIR] [--rules-audit FILE]]
 --trust-skills DIR exposes DIR/.rcc/skills to the model for this chat: the system prompt lists names and descriptions, and the Skill tool loads one body on demand (max 32 KiB). Untrusted project dirs are not indexed; skills are unavailable with --allow-edit or --allow-shell.
 --root DIR auto-sends DIR/RCC.md as project preferences when present (1..16384 bytes UTF-8 regular file); set RCC_NO_RCC=1 to disable. A deny-only DIR/.rcc/rules.json is also discovered automatically for --root runs unless --trust-rules is given; allow or ask rules there require --trust-rules, and RCC_NO_PROJECT_RULES=1 skips the discovery (0/1; other values rejected before any model request). --trust-rcc is accepted as a compatibility flag. RCC.md does not grant tool permissions and may be combined with --allow-edit.
---trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 is shared across all hook events and same-batch calls of one question, counting hook runtime only; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution).
+--trust-hooks DIR loads DIR/.rcc/hooks.json (PreToolUse/PostToolUse/Stop/UserPromptSubmit; event JSON on stdin up to 16 KiB; optional timeout_ms 100..30000, default 5s; optional total_timeout_ms 100..300000 is shared across all hook events and same-batch calls of one question, counting hook runtime only; 32 KiB output cap; PreToolUse allow may return updated_input arguments, validated before execution; UserPromptSubmit fails closed before the model request and blocks the prompt without sending it).
 --allow-subagent enables one synchronous read-only Subagent tool on top of --share-project or --allow-read; fresh context, 8 KiB summary; child token usage counts toward the parent turn's /usage totals. The flag alone runs without a prompt, while an ask rule for Subagent previews the prompt and requires six-digit approval before the child starts.
 --mcp-config FILE loads explicit stdio MCP servers; every mcp__server__tool call requires approval and returns at most 16 KiB. In the enhanced terminal, ESC cancels an in-flight MCP handshake, tool list, or call.
 --rules FILE adds target-scoped allow/ask/deny rules for already enabled tools; matches file paths, commands or tool names by glob; Allow skips six-digit approval for Edit/Write/Shell/Mcp, and Ask adds approval for Edit/Write/Shell/Mcp/Subagent and for Read before the file is read (Glob/Grep/Skill still reject ask); Deny always wins. Glob/Grep rules filter actual candidate files by path (Deny hides; Allow rules act as allow-list).
@@ -607,6 +625,10 @@ fn main() -> ExitCode {
         (Status::Complete, Some(Message::Answer(text))) => {
             print_safe(text);
             ExitCode::SUCCESS
+        }
+        (Status::Blocked, Some(Message::Meta(reason))) => {
+            eprintln!("{reason}");
+            ExitCode::from(2)
         }
         (status, _) => {
             eprintln!("{status}");

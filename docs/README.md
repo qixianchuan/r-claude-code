@@ -117,6 +117,7 @@
  - [99-mcp-argument-rules.md](99-mcp-argument-rules.md) — PERM-03：Mcp 规则按参数约束（`Mcp` 规则可带可选 `arguments`：参数名 → glob，仅 `Mcp`、1..8 个、值必须是字符串；字符串原样、数字/布尔按 JSON 文本匹配，`null`/数组/对象永不匹配；全部列出参数命中且工具名命中才算规则命中，未列出参数忽略；优先级 Deny > Ask > Allow、审批预览、连续拒绝计数与审计口径不变，隐式项目 deny 规则同样可用）
   - [100-shell-stdin.md](100-shell-stdin.md) — SH-01：Shell 可选 `stdin`（≤16384 字节、无 NUL，经管道一次性写入子进程；预览 `stdin <shown>` 行；`--sandbox` 下所有平台在预览前拒绝；审批记忆键含 `stdin`，hook_input/规则/审计仍只看 `command`）
   - [101-read-ask-rules.md](101-read-ask-rules.md) — PERM-03：`Read` 规则的 `ask` 审批（命中时读取前打印 `READ <path>` 并六位确认，`!` 记忆同样适用，拒绝返回 `Declined` 且不读；`Ask` 调用的 precheck 延后到确认循环内，审计 `approval` 反映 `remembered`；`Glob`/`Grep`/`Skill` 仍拒绝 `ask`）
+  - [102-user-prompt-submit-hook.md](102-user-prompt-submit-hook.md) — HOOK-02：第四个 hooks 事件 `UserPromptSubmit`（模型请求前 fail-closed 闸门；只放行/拒绝，不改写/不附加上下文）
 
 ## 4. 审查与复核（review/）
 
@@ -208,11 +209,12 @@
 | 子代理继承 RCC.md 项目偏好 `0.3.57` | `readonly_child` 的 `instructions` 由 `None` 改为父已加载文本的克隆，子代理内层 `try_run` 经 `context::fit` 生成与父相同的 `Project preferences from RCC.md` 消息；父未加载或 `RCC_NO_RCC=1` 时子请求仍只有 `prompt`；不重新读盘、不注入技能索引、权限/审批/预算不变；新增 1 单测 + 1 e2e，Rust 159 单测 + 11 集成、Python 257、覆盖率 93.47% | [103-subagent-project-preferences.md](review/103-subagent-project-preferences.md) |
 | Mcp 规则按参数约束 `0.3.58` | `RawRule` 新增可选 `arguments`（仅 `Mcp`，1..8 个「参数名 → glob」，值必须是字符串），解析为 `TargetRule.arguments`；`TargetRule::matches` 在工具名 glob 命中后再把 `hook_input` 的 canonical JSON 参数按名字做标量文本匹配，全部列出参数命中才算规则命中；`null`/数组/对象永不匹配，未列出参数忽略；优先级、审批、拒绝计数与审计口径不变；新增 1 单测 + 1 e2e + 8 条非法单测用例 + 4 条非法 e2e，Rust 160 单测 + 11 集成、Python 258、覆盖率 93.53% | [104-mcp-argument-rules.md](review/104-mcp-argument-rules.md) |
 | Shell 可选 stdin `0.3.59` | `Shell.stdin: Option<String>`（`MAX_STDIN_BYTES = 16 KiB`、无 NUL，联网前校验）；`prepare_shell` 在沙箱下先拒绝再打印 `stdin <shown>` 预览行（转义、512 字符截断并附字节数，与 Subagent 预览共用 `preview_line`）；`execute_shell` 非沙箱走 `shell::run_with_env_input`；hook_input/规则 target/连续拒绝计数/审批标签只看 command，allow-always 键含 stdin；新增 1 单测 + 2 e2e，Rust 161 单测 + 11 集成、Python 260、覆盖率 93.60% | [105-shell-stdin.md](review/105-shell-stdin.md) |
+| UserPromptSubmit hook `0.3.61` | `Config.user_prompt_submit`、`Hooks::user_prompt_submit` 与 `prompt_payloads`（`{"event":"UserPromptSubmit","prompt":"..."}`，stdin 3800 / env 1024 截断）；`ask` 在 `try_run` 前调用，block/错误/超时/非法输出 fail-closed 且不发起模型请求，`Status::Blocked`（`-p` 退出 2，chat 提示后继续）；共享 `total_timeout_ms` 预算；只放行/拒绝 | [107-user-prompt-submit-hook.md](review/107-user-prompt-submit-hook.md) |
 | Read 规则的 ask 审批 `0.3.60` | `parse_source` 允许 `Kind::Read` 使用 `ask`（错误文案 `Ask is only supported for Read, Edit, Write, Shell, Mcp and Subagent rules`）；`Registry::confirm_read` 打印 `READ <visible>` 并走 `approve_or_remember`；`read_batch` 第一遍只预检非 Ask 调用，Ask 调用在确认循环内先 precheck 再确认，通过后才并行执行；拒绝 `Declined` 不读，Esc 取消本组其余调用 | [106-read-ask-rules.md](review/106-read-ask-rules.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.60` / 436 测试 / LLVM 行覆盖 93.61%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.61` / 440 测试 / LLVM 行覆盖 93.60%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
