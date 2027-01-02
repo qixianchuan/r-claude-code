@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 子代理继承 RCC.md 项目偏好 · 0.3.57
+
+基线 `3bef4cb`（`0.3.56`）。SUBAGENT-01：`Registry::readonly_child` 此前硬编码 `instructions: None`，父请求以 `Project preferences from RCC.md` 开头而子请求只有 `prompt`；本批改为 `instructions: self.instructions.clone()`，子代理内层 `try_run` 仍经 `context::fit(body, History::default(), window, instructions, skills)` 组装请求，`instructions` 存在时生成与父相同的偏好用户消息再接 `prompt`，`skills` 仍为 `None` 不追加技能索引；父未加载（无 `RCC.md`、未传 `--root` 或 `RCC_NO_RCC=1`）时子请求仍恰为 `[{"role":"user","content":"<prompt>"}]`。不重新读取磁盘、不新增开关、不扩权限：子注册表只读规则、独立拒绝计数、`Hooks::empty()`、`Bridge::empty()`、审批/审计/预算与 `/usage` 口径均未改动。
+
+| 专题 | 结论 |
+|---|---|
+|[103 子代理继承 RCC.md 项目偏好复核](103-subagent-project-preferences.md)|Rust 159 单测 + 11 集成 = 170、Python 257（12 文件）、合计 427、覆盖率 11324/12115 = 93.47%、Release `rcc 0.3.57` 10,795,520 字节（10.30 MiB）；新增 1 单测 + 1 e2e；修前 0.3.56 基线 `3bef4cb` 新 e2e `Ran 1 test in 2.352s`、`AssertionError: Lists differ: ['user'] != ['system', 'user', 'user']`（`tests/subagent.py:92`）；实现期修正 e2e 夹具 `Subagent.cli` 缺 `env` 参数、mock 请求累积需在第二次运行前清空、版本升级后 `Cargo.lock` 需一次非 `--locked` 构建更新；边界：继承的是父问题开始时的 `RCC.md` 快照、偏好只是上下文不扩权限、技能索引/Hooks/MCP/父历史仍不进入子代理、未实测 Unix 与真实模型|
+
 ## PreToolUse 改写链的输入衔接 · 0.3.56
 
 基线 `cbf4ec3`（`0.3.55`）。HOOK-02：同一调用的多个匹配 `PreToolUse` hook 依次执行，`pre_tool_use_inner` 以原始 `hook_input` 为 `current`，每个 `updated_input` 经 `main` 的 `normalize` 回调按原工具（MCP 用完整工具名）`tools::parse` 再映射为 `hook_input` 后更新 `current`，后续 hook 的事件 JSON 与环境变量 payload 都基于最新规范化输入；中间非法改写立即返回 `invalid updated_input`，后续 hook 不再运行、当前调用 `Hook blocked: invalid updated_input`、同批其它调用既有 `batch skipped` 文案，且不进入权限/审计/审批/执行与拒绝计数。单改写/无改写不变；`PostToolUse`/`Stop` 仍忽略改写，`block` 优先；末尾 `effective` 重解析保留作防御校验；`pre_tool_use`/`pre_tool_use_with_timeout` 仅在测试构建保留旧 last-wins 包装。
