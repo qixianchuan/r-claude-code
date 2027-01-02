@@ -11,9 +11,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-399%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.12%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.49-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-405%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.21%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.50-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -48,18 +48,18 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | 🤖 **自主 Agent 循环** | 最多 8 轮「模型 → 整批校验 → 工具 → 结果」；只读工具最多 4 个并行、按原序回填；Ctrl+C / ESC 协作取消；退出码 0/2/3/4/5/130 |
 | 🧩 **工具与文件** | 8 个工具（`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`，及可选 `Subagent`、`Skill`）· `.gitignore` 过滤快照（并行扫描）· 修改先预览 → 六位确认码 → 检查点 → `restore` · Shell 经确认后前台执行（可选 `--sandbox`：Windows Job Object + Low 完整性写隔离 / Linux Landlock），超时/取消清理进程树 · `--rules FILE` 参数级 allow/deny 与 Glob/Grep 实际文件路径过滤 |
 | 🔌 **双协议** | OpenAI Chat Completions 与 Anthropic Messages SSE · `models` / `/model` 本地切换（成功切换会新开会话并清空权限） |
-| 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴，超限整笔回滚）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume` |
+| 💬 **交互终端** | 内联编辑（字素移动 · 历史 · Tab 补全 · F2 多行粘贴，超限整笔回滚）· SSE 流式预览与基础高亮 · JSONL 会话与 `--resume [ID|PATH]`（`/save PATH` 另存快照） |
 | 🧠 **上下文预算** | `RCC_CONTEXT_TOKENS`（默认 65536）与 `--history-budget`（默认 8192）· 三级级联压缩：旧工具输出截短 → 结构化本地摘录（7 字段模板，不调模型；完整 Q 时省略重复 `Objective`，长 Q 截断时保留短 `Objective`）→ opt-in `/compact model` 模型摘要（无工具一次调用，支持增量合并与显式刷新，失败自动回退/保留旧摘要；`/context` 显示 `summary_pairs/summary_tokens/summary_used`）· `/context` 显示预算百分比与 60%/80% 提示 · 根目录 `RCC.md`（`--root DIR` 自动加载，`RCC_NO_RCC=1` 关闭） |
 | 🧰 **技能与 MCP** | 内置 / 用户 / 项目 `.rcc/skills`（系统提示注入名字 + 描述索引，`Skill` 工具按名加载正文；项目需 `--trust-skills`；显式 `/skill` 保留）· `rmcp 3.17.1`：CLI `rcc mcp` 支持 `memory`/`stdio`，Agent `--mcp-config FILE` 动态注册 stdio 工具（`mcp__server__tool`，逐次六位审批，结果 ≤16 KiB，超时/取消发远端取消通知；增强终端握手/列表/调用响应 ESC） |
 | 🪝 **项目 Hooks** | `.rcc/hooks.json`（需 `--trust-hooks DIR`）· `PreToolUse` 阻断/失败关闭（整批不执行）· `PostToolUse` 仅告警 · `Stop` 可注入 meta 让模型继续 · 单 hook 默认 5 s 超时（可选链总预算 `total_timeout_ms`）· 每流 32 KiB · `PreToolUse` 可带 `updated_input` 改写参数 |
 | 🕊️ **只读子代理** | `Subagent`（需 `--allow-subagent` + `--share-project`/`--allow-read`）· 独立上下文 4 轮内层 `try_run` · 共享父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| ✅ **质量纪律** | 399 项测试（Rust 145 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.12% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
+| ✅ **质量纪律** | 405 项测试（Rust 146 单测 + 11 离线集成 + 248 Python）· LLVM 行覆盖 93.21% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包脚本 |
 
 ## 📊 数字速览
 
-| 当前版本 | 测试（Rust 156 + Python 243） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
+| 当前版本 | 测试（Rust 157 + Python 248） | 内置工具 / 斜杠命令 | 模型协议 | LLVM 行覆盖 | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.49` | `399` | `8` / `17` | `2` | `93.12%` | `10.32 MB` |
+| `0.3.50` | `405` | `8` / `17` | `2` | `93.21%` | `10.28 MB` |
 
 > 文档先行、学习驱动：[学习笔记](docs/01-learning.md) · [模块地图](docs/19b-module-map.md) · [审查索引](docs/review/00-index.md) · [未结项 OPEN-ITEMS](docs/OPEN-ITEMS.md) · [质量约定](docs/QUALITY.md)
 
@@ -73,7 +73,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 
 用 Rust 独立开发的**终端 AI 编程助手**：以 [j-claude-code](https://gitee.com/qixianchuan/j-claude-code) 的行为和回归案例为参考，在本地验证一轮完整的模型与工具交互。**不读写 Java 版的会话、配置或凭据。**
 
-> **项目状态**：`0.3.49` · 399 项测试（Rust 145 单测 + 11 离线集成 + 243 Python）· LLVM 行覆盖 93.12%（10337/11101）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
+> **项目状态**：`0.3.50` · 405 项测试（Rust 146 单测 + 11 离线集成 + 248 Python）· LLVM 行覆盖 93.21%（10542/11310）· Windows x86_64 MSVC 本机验收 + GitHub Actions Linux/macOS CI 通过（`0.3.30` run `53061354542`，Ubuntu 覆盖率 8663/9378 = 92.38%）· 真实模型（第三方中转（One-API 兼容）端点 `gpt-6-astra`）最近记录为 `0.3.27` 的 **11/11**（R1–R11，含首次实跑的 R9/R10/R11；`0.3.2` 曾 8/8）；`0.3.33` 起 Anthropic 协议经同类第三方中转端点亦 11/11。真实模型验收受外部条件阻塞（HTTP 429/403），凭据与采购信息不入库。
 > 这是一个**文档先行、学习驱动**的项目：验收见[验收案例](docs/03-acceptance.md)与 [SRS](docs/05-srs.md)，设计见 [ADR](docs/06-adr.md)，逐阶段记录见 [08-rounds](docs/08-rounds.md)…[18-mcp](docs/18-mcp.md)，源码模块地图见 [19b-module-map](docs/19b-module-map.md)。
 
 ## 功能一览
@@ -90,7 +90,7 @@ export RCC_PROVIDER=openai                # 或 anthropic
 | **MCP stdio** | `rcc mcp --config FILE` 支持 `stdio` 传输 · `--mcp-config FILE` 在 Agent 中动态注册 `mcp__server__tool` · 每次调用六位确认 · 结果 ≤16 KiB · `timeout_ms` 超时/取消向远端发 `notifications/cancelled` · 增强终端握手/列表/调用响应 ESC |
 | **项目 Hooks** | `--trust-hooks DIR` 加载 `DIR/.rcc/hooks.json` · `PreToolUse` 阻断/失败关闭（整批不执行）· allow 可带 `updated_input` 改写参数并重新走权限检查（非法则整批阻断）· `PostToolUse` 仅告警 · `Stop` 阻断后注入 meta 消息继续 · stdin 事件 JSON ≤16 KiB（env 仍截断 1024 字符）· 单 hook `timeout_ms` 100..30000（默认 5 s）· 可选链总预算 `total_timeout_ms` 100..300000 · 每流 32 KiB |
 | **只读子代理** | `--allow-subagent` 开启 `Subagent`（默认关闭，需 `--share-project` 或 `--allow-read`，与 `--allow-edit`/`--allow-shell` 互斥）· 独立上下文 4 轮内层 `try_run` · 同父只读文件快照 · 摘要 ≤8 KiB · 不开放写/Shell/递归 |
-| **质量与演进** | 399 项测试 · LLVM 行覆盖 93.12% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）、Windows 控制台窗口（75 号）及 76–95 号的逐批复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
+| **质量与演进** | 405 项测试 · LLVM 行覆盖 93.21% · ConPTY 冒烟 / 1000 轮 soak / 定向变异 / Windows 打包 · 三批 Code Review（CR-001～CR-015）、Shell v0（26 号）、权限判定内核（27 号）、上下文模板（28 号）、会话元数据（29 号）、Hooks v0（30 号）、只读子代理（31 号）、MCP stdio（32 号）、权限规则文件（33 号）、搜索路径过滤（34 号）、项目规则信任（35 号）、Hooks stdin/超时（36 号）、用户规则（37 号）、会话保存降级（38 号）、权限审计日志（39 号）、输入改写（40 号）、子代理用量（41 号）、链总预算（42 号）、会话保存重试（43 号）、压缩摘录保真（44 号）、工具描述能力化（45 号）、`RCC.md` 默认注入（46 号）、Skills 模型可发现（47 号）、搜索并行化（48 号）、级联压缩（49 号）、摘要增量合并（50 号）、摘要刷新（51 号）、检查点原子发布（52 号）、会话导出（53 号）、会话清理（54 号）、MCP stderr 采集（55 号）、会话清理 CLI（56 号）、用户规则禁用开关（57 号）、结果审计（58 号）、导出流式写出（59 号）、规则命中来源审计（60 号）、清理 dry-run（61 号）、交互清理 dry-run（62 号）、审计轮转/锁（63 号）、审批方式细分（64 号）、MCP stderr 前尾保留（65 号）、MCP stderr 超时/取消诊断（66 号）、Hook payload 截断标记（67 号）与 Read deny 过滤搜索（68 号）、GitHub Actions 跨平台验证（69 号）、REL-01 真实模型验收重跑（70 号）、Shell 沙箱第一批（71 号）、低完整性写隔离（72 号）与 Linux 沙箱临时目录（73 号）复核、文档轮 2（74 号）、Windows 控制台窗口（75 号）及 76–96 号的逐批复核；未结项见 [OPEN-ITEMS.md](docs/OPEN-ITEMS.md) |
 
 ---
 
@@ -195,10 +195,10 @@ git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 
 cargo build --locked --release   # 产物 target/release/rcc（Windows 为 rcc.exe）
-cargo test --locked              # Rust 单测 145 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
+cargo test --locked              # Rust 单测 146 + 离线集成 11（Windows 专属用例在 Linux/macOS 跳过）
 ```
 
-`rcc --version` 输出 `rcc 0.3.49`；`rcc demo` 输出 `蓝色`。
+`rcc --version` 输出 `rcc 0.3.50`；`rcc demo` 输出 `蓝色`。
 
 如果使用本项目开发机上的独立工具链（常规 Rust 安装跳过），在 PowerShell 会话先执行：
 
@@ -210,7 +210,7 @@ $env:Path = "$env:CARGO_HOME\bin;$env:Path"
 
 ### 回归测试与质量脚本
 
-安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（12 个文件、243 项）。
+安装 Rust stable（含 rustfmt、clippy）及 Python 3.12 后，`python scripts/verify.py` 统一跑：`cargo fmt --check` → `cargo clippy --locked --all-targets -- -D warnings` → `cargo test --locked` → Debug 与 Release 两次构建及 Python 全部套件（12 个文件、248 项）。
 
 `0.3.26` 起 GitHub Actions 在 `ubuntu-latest` / `macos-latest` 上运行同一 `scripts/verify.py`，Ubuntu 额外跑 `scripts/coverage.py`；CI 不跑真实模型、PTY、soak、打包与变异脚本。详见 [67 · GitHub Actions 跨平台验证基座](docs/67-github-actions-matrix.md)。
 
@@ -287,10 +287,10 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `/help`、`/exit` | 查看帮助或退出。行尾用 `\` 续行，EOF 退出 |
 | `/history` | 查看当前会话成功问答中的用户输入 |
 | `/usage` | 显示已上报的 token 合计、缺失用量的请求数、仅按历史预算能放下的完整问答数 |
-| `/sessions`、`/resume [ID]` | 列出本目录的会话或切换；成功切换后清除文件权限 |
+| `/sessions`、`/resume [ID|PATH]` | 列出本目录的会话或按 ID/快照路径切换；成功切换后清除文件权限 |
 | `/sessions prune KEEP [--dry-run] [--older-than DAYS]` / `rcc sessions prune KEEP [--dry-run] [--older-than DAYS]` | 手动清理当前目录旧会话：最近优先保留 `KEEP` 个（0..=100000），当前会话始终保留（CLI 无当前会话）；待删会话先 `try_lock`，忙碌跳过并计入 `skipped busy`；被删会话的 `<id>.lock` 侧车一并删除，真实清理末尾回收没有日志的合法 id 侧车；不删检查点/其它目录；输出 `Removed N sessions (kept K, skipped S busy)`；`--dry-run` 只输出 `Would remove N sessions (kept K, skipped S busy)` 且不删除任何文件；可选 `--older-than DAYS`（1..=36500，与 `--dry-run` 在 KEEP 后任意顺序）只删最后一条问答记录早于 `now - DAYS × 86_400_000` 毫秒的候选（恰好等于 cutoff 或未来时间保留），仍先保留最新 KEEP 与当前会话；缺参/非数字/超上限/非法 DAYS/重复或未知选项打印用法且不删除；CLI 用法错误退出码 2 |
 | `/clear` | 从空白对话开始并清除文件权限与 `--root`（因此后续不再自动注入 `RCC.md`），保留原日志 |
-| `/save` | 会话因存储失败降级为内存后，重试写回磁盘：首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级继续交互；不改变退出码。非降级会话或 `--no-save` 只打印提示 |
+| `/save` | 会话因存储失败降级为内存后，重试写回磁盘：首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答；成功恢复常规落盘，失败保持降级继续交互；不改变退出码。非降级会话或 `--no-save` 只打印提示。`/save PATH` 把当前问答另存为新的 JSONL 快照：同父目录临时文件 + `sync_all` + `persist_noclobber`，目标已存在 `Save destination already exists`，不自动建父目录，空会话 `No pairs to save`，`--no-save` 拒绝；降级会话也可另存救援；成功行写 stdout 并提示用 `rcc --resume PATH` 恢复；快照不进 `/sessions`、不被 `prune` 清理 |
 | `/export PATH` | 把当前内存中的全部问答以固定 Markdown 流式导出到**新文件**（`BufWriter` 分段写；`create_new`，目标已存在/链接则 `Export destination already exists`，不自动建父目录）；路径支持空格，空路径提示 `Usage: /export PATH`；不修改原 JSONL、降级状态或触发模型请求，`--no-save` 会话头为 `Session: (new)` |
 | `/doctor` | 离线检查本地目录、环境变量与 `RCC.md` 状态（`rcc_md=loaded source=... bytes=...` / `disabled` / `absent` / `invalid: ...`） |
 | `/context` | 离线查看窗口、输入上限、历史预算、完整问答及摘录数量、上次成功问答的末次请求估算、预算百分比 `context_percent` 与 60%/80% 提示 `context_hint`；启用模型摘要时追加 `summary_pairs`（覆盖旧 pair 数）、`summary_tokens`（摘要估算 token）与 `summary_used`（本次预览是否实际选中模型摘要） |
@@ -300,7 +300,7 @@ Python 3 标准库测试默认调用 debug 程序；`RCC_TEST_RELEASE=1` 可改�
 | `/mcp [status \| list \| schema openai\|anthropic \| call SERVER.TOOL TEXT]` | 本地 MCP 演示；不发给模型，不写聊天历史；管道模式下该命令状态参与最终退出码 |
 | `/skills [NAME]`、`/skill NAME [--ref NAME.md] [任务]` | 离线列举或预览；单数命令把技能正文发给模型 |
 
-`/model` 切换成功会另开会话并清除文件权限与 `--root`（因此自动 `RCC.md` 注入也停止）；使用 `--no-save` 时旧对话从内存移除。切换前只校验本地配置，失败保持原状态。需要接续旧会话时，先选择原协议、模型和地址，再用 `/resume ID`。
+`/model` 切换成功会另开会话并清除文件权限与 `--root`（因此自动 `RCC.md` 注入也停止）；使用 `--no-save` 时旧对话从内存移除。切换前只校验本地配置，失败保持原状态。需要接续旧会话时，先选择原协议、模型和地址，再用 `/resume ID|PATH`。
 
 ### 文件授权与审批
 
@@ -434,8 +434,8 @@ $env:RCC_CONTEXT_TOKENS='32768'
 
 同一模型连续提问复用 Tokio 运行时和 HTTP 客户端；切换模型后重新构建，文件快照仍按每次问题刷新。`RCC_LOG=normal` 为默认值；`quiet` 隐藏普通进度和历史裁剪提示，保留错误、审批和工具输出截断警告；`trace` 在 stderr 记录请求轮数、工具名称及状态。显式 `--trace-tools` 优先于 quiet。诊断不打印模型正文或工具参数。
 
-- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量；成功问答可选记录 `tools`（执行过的工具名）、`result_summary`（最多 16 条工具状态）与 `compressed`（末次请求是否使用本地摘录），空字段不写入，旧日志可直接读取。工具参数/结果正文和授权不存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。存储不可用时打印一次 `session save failed` 警告并降级为内存会话继续交互（后续不再自动落盘）；存储恢复后可用 `/save` 人发起一次重试——首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答，成功即恢复常规落盘，失败保持降级且不改变退出码；外改/锁冲突等完整性错误仍退出码 2；任何会话都可把当前问答用 `/export PATH` 导出为 Markdown 新文件；`/sessions prune KEEP [--dry-run] [--older-than DAYS]` 可手动清理当前目录旧会话（最近优先保留 KEEP、当前会话保护、忙碌跳过、不删 `.lock`/检查点/其它目录；`--older-than` 只筛最后一条记录早于 cutoff 的候选）；详见 [25 · 会话元数据与清理策略](docs/25-session-metadata.md)、[34 · 会话保存失败降级](docs/34-session-save-fallback.md)、[39 · 会话保存重试](docs/39-session-save-retry.md)、[51 · 会话导出](docs/51-session-export.md) 与 [52 · 会话清理](docs/52-session-prune.md)、[87 · 会话按龄清理](docs/87-session-prune-older-than.md)。
-- **恢复**：`--resume [ID]` 选择当前目录最近有效会话或指定 ID；恢复只允许沿用原模型和服务地址，不能附带文件授权；不带 `--no-save` 时可用 `/resume [ID]` 切换。恢复逐行读取，遇到未以换行结尾的尾行时，只查看或取消不会改写原日志；首次追加用同目录临时文件保留有效前缀并写入新记录；检测到日志长度或修改时间变化则停止写入并退出。
+- **存储**：交互模式默认明文保存到 `%LOCALAPPDATA%\.rcc\sessions`（其他系统 `$HOME/.rcc/sessions`）；按启动工作目录隔离；记录目录、模型、服务地址、时间、完整问题与最终答案、用量；成功问答可选记录 `tools`（执行过的工具名）、`result_summary`（最多 16 条工具状态）与 `compressed`（末次请求是否使用本地摘录），空字段不写入，旧日志可直接读取。工具参数/结果正文和授权不存入日志；恢复后问答会再次发给模型；恢复不重新执行任何工具。存储不可用时打印一次 `session save failed` 警告并降级为内存会话继续交互（后续不再自动落盘）；存储恢复后可用 `/save` 人发起一次重试——首次创建失败则新建日志写入全部内存问答，续写失败则对原日志追加未落盘问答，成功即恢复常规落盘，失败保持降级且不改变退出码；外改/锁冲突等完整性错误仍退出码 2；任何会话都可把当前问答用 `/export PATH` 导出为 Markdown 新文件；`/save PATH` 可把当前问答另存为任意路径的 JSONL 快照（明文、拒绝覆盖、不自动建父目录、空会话与 `--no-save` 拒绝），恢复后追加写回快照而原日志不变；`/sessions prune KEEP [--dry-run] [--older-than DAYS]` 可手动清理当前目录旧会话（最近优先保留 KEEP、当前会话保护、忙碌跳过、不删 `.lock`/检查点/其它目录；`--older-than` 只筛最后一条记录早于 cutoff 的候选）；详见 [25 · 会话元数据与清理策略](docs/25-session-metadata.md)、[34 · 会话保存失败降级](docs/34-session-save-fallback.md)、[39 · 会话保存重试](docs/39-session-save-retry.md)、[51 · 会话导出](docs/51-session-export.md) 与 [52 · 会话清理](docs/52-session-prune.md)、[87 · 会话按龄清理](docs/87-session-prune-older-than.md)。
+- **恢复**：`--resume [ID|PATH]` 选择当前目录最近有效会话、指定 ID 或 `/save PATH` 写出的快照（任意路径的普通非链接文件，`meta.id` 为合法 16 位 id、`version=1`、`meta.cwd` 匹配当前目录，侧车锁为 `<PATH>.lock`）；恢复只允许沿用原模型和服务地址，不能附带文件授权；不带 `--no-save` 时可用 `/resume [ID|PATH]` 切换。恢复逐行读取，遇到未以换行结尾的尾行时，只查看或取消不会改写原日志；首次追加用同目录临时文件保留有效前缀并写入新记录；检测到日志长度或修改时间变化则停止写入并退出。
 - **上限**：单日志 16 MiB；`--no-save` 内存模式对问答文本与结构大小之和也设 16 MiB；每会话最多 100,000 对完整问答，达到上限后请 `/clear`；旧版本超出条数的日志不会被列出，显式恢复会拒绝并保留原文件。
 - **用量**：OpenAI 交互模式默认请求 `stream_options.include_usage`；兼容服务不支持时设 `RCC_INCLUDE_USAGE=0`。没有回传用量的成功请求单独计数。详见[会话记录与验收](docs/11-session.md)。
 
@@ -572,7 +572,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 | **token 用量是本地估算** | `/usage`、`/context` 不是账单 | 按 UTF-8 字节近似（ASCII 约 3 字节/token，中文约 1 字/token）；不接真实 tokenizer；上报值与估算分开计 |
 | **无自动重试** | HTTP 非 2xx、超时、断流直接失败 | 错误只显示状态码与排查方向，不输出响应体 |
 | **编辑提交存在并发窗口** | 外部程序可能在最终检查与替换之间改动文件 | `commit.lock` 只协调同一用户状态目录的 RCC 进程；不保证 ACL、扩展属性、硬链接与断电 |
-| **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理（`/sessions prune KEEP --older-than DAYS` 可按龄筛选，见 [87](docs/87-session-prune-older-than.md)） |
+| **会话与检查点为明文** | 可能包含代码与私密信息 | 位于 `%LOCALAPPDATA%\.rcc\`（或 `$HOME/.rcc/`），不自动过期，需手动清理（`/sessions prune KEEP --older-than DAYS` 可按龄筛选，见 [87](docs/87-session-prune-older-than.md)）；`/save PATH` 写出的快照同样是任意位置的明文 JSONL，不自动过期，需手动删除 |
 | **模型技能发现有范围与预算** | 普通聊天/只读/MCP/子代理父模式才有索引与 `Skill`；项目技能需 `--trust-skills DIR`（未信任不出现索引）；`--allow-edit`/`--allow-shell` 下模型技能关闭；索引 ≤4 KiB、单条描述展示 ≤512 字节、正文结果 ≤32 KiB，再受上下文预算截短；`Skill` 只加载正文不加载 `references`、不执行脚本；子代理内不开放（同 MCP） | 模型调用 `Skill` 是只读工具调用（Allow，不需要六位确认），结果带 `It grants no additional permissions`；`/skills`/`/skill` 保持旧行为；见 [45](docs/45-skills-discoverable.md) |
 | **`--root` 会自动把 `RCC.md` 发给模型** | 内容对外发送 | `--root DIR` 自动读取根目录 `RCC.md`（非链接/重解析点的 UTF-8 普通文件，1..16384 字节，拒绝 NUL）；`RCC_NO_RCC=1` 关闭；每次新问题重读；不向上查找；非法文件/根目录在联网前退出码 2；`rcc chat --root DIR` 不附任何工具授权时只开放空工具聊天（直接 `rcc --root DIR` 打印 USAGE 并退出码 2）；`/clear`、成功 `/model`、`/resume` 会清除 `--root`；详见 [44](docs/44-rcc-md-default.md) |
 | **写操作只支持单调用轮** | 一次只能审批一个 Edit/Write/Shell | 含写工具或 Shell 的批次要求 `calls.len()==1`，否则整批拒绝；最后一轮的副作用工具返回 `BudgetExhausted` |
@@ -616,7 +616,7 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 
 | 路径 | 内容 |
 |---|---|
-| `%LOCALAPPDATA%\.rcc\sessions\<id>.jsonl` / `<id>.lock`（非 Windows `$HOME/.rcc/sessions`） | 会话日志（meta + 每对问答，明文）；单日志 ≤16 MiB、每会话 ≤100,000 对 |
+| `%LOCALAPPDATA%\.rcc\sessions\<id>.jsonl` / `<id>.lock`（非 Windows `$HOME/.rcc/sessions`） | 会话日志（meta + 每对问答，明文）；单日志 ≤16 MiB、每会话 ≤100,000 对；`/save PATH` 快照可写到任意路径（侧车锁 `<PATH>.lock`，不进 `/sessions`、不被 `prune` 清理） |
 | `%LOCALAPPDATA%\.rcc\checkpoints\rcc-<...>` | 编辑检查点（修改前后明文，20 位编号 `rcc-` + 16 位字母数字） |
 | `%LOCALAPPDATA%\.rcc\commit.lock` | 提交阶段串行化锁（可保留，程序运行时不要删除） |
 | `%LOCALAPPDATA%\.rcc\skills\<name>\SKILL.md` | 用户技能（`references/*.md` 为可选参考资料） |
@@ -831,12 +831,14 @@ description: 规划 API 参数、错误响应和兼容性验收案例。
 - Subagent 规则审批（`0.3.47`）：[93 Subagent 规则 ask 审批复核](docs/review/93-subagent-ask-rules.md) — 修前 `Subagent` 写 `ask` 在规则加载时被拒（exit 2）；`ask` 现支持 `Subagent`，命中时启动前打印有界转义 prompt 预览（512 字符 + 原字节数）并复用六位确认，默认 `--allow-subagent` 仍是静默 `Allow`；批准后走只读子代理，拒绝返回 `Declined` 且零子请求，子代理仍不可递归；`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`；Rust 142 单测 + 11 集成、Python 243、覆盖率 93.08%
 - F2 粘贴超限回滚（`0.3.48`）：[94 F2 粘贴超限整笔回滚复核](docs/review/94-f2-paste-overflow.md) — 修前 F2 内逐键插入超限后保留 65534 字节前缀；进入 F2 快照草稿、超限恢复并忽略后续插入，非 F2 括号粘贴不变；Rust 144 单测 + 11 集成、Python 243、覆盖率 93.11%
 - MCP 握手/列表阶段 ESC 取消（`0.3.49`）：[95 MCP 握手与列表阶段 ESC 取消复核](docs/review/95-mcp-handshake-esc.md) — 修前握手/列表只监听 Ctrl+C 与 timeout，增强终端 ESC 只能等超时；增强终端 `Bridge::call` 中初始化握手与分页 `tools/list` 响应 ESC（`request_cancelable` 取消优先），`Cancelled` 经 `Bridge` 置 stop 并以 130 退出、沿用 200 ms 后结束子进程树；CLI/启动发现/非 TTY 保持非交互，`call_tool` 与 close 不变，握手/列表取消不发送 `notifications/cancelled`；Rust 145 单测 + 11 集成、Python 243、覆盖率 93.12%
+- 会话另存快照与按路径恢复（`0.3.50`）：[96 会话另存快照与按路径恢复复核](docs/review/96-session-save-as.md) — 修前 `/save` 只重试原日志、会话只能按当前目录 ID 恢复；新增 `/save PATH` 原子新建快照与 `--resume PATH`/`/resume PATH` 按路径恢复，侧车锁、cwd 校验、快照不被 prune；Rust 146 单测 + 11 集成、Python 248、覆盖率 93.21%
 
 ---
 
 ## 路线图
 
-- **0.3.49（当前）**: MCP-02（MCP 握手与列表阶段 ESC 取消，见 [90](docs/90-mcp-handshake-esc.md)）：`request` 新增 `interactive` 开关并抽出 `request_cancelable`（取消 → Ctrl+C → timeout）；仅增强终端 `Bridge::call` 在 `Raw::enter` 后让 `call_stdio` 的初始化握手与分页 `tools/list` 响应 ESC，取消经 `CallFailure::Cancelled` 置 stop 并以 130 退出；握手/列表取消不发送 `notifications/cancelled`，CLI/启动发现/非 TTY 保持 false
+- **0.3.50（当前）**: STORE-02（会话另存快照与按路径恢复，见 [91](docs/91-session-save-as.md)）：`/save PATH` 在同父目录以临时文件 + `sync_all` + `persist_noclobber` 原子新建 JSONL 快照（拒绝覆盖、空会话与 `--no-save`，不建父目录）；`--resume PATH`/`/resume PATH` 恢复任意快照（校验 16 位 id、`version=1` 与 `meta.cwd`，侧车锁 `<PATH>.lock`），`Log.path` 使恢复后追加写回快照而原日志不变；快照不进 `/sessions`、不被 `prune` 清理
+- **0.3.49**: MCP-02（MCP 握手与列表阶段 ESC 取消，见 [90](docs/90-mcp-handshake-esc.md)）：`request` 新增 `interactive` 开关并抽出 `request_cancelable`（取消 → Ctrl+C → timeout）；仅增强终端 `Bridge::call` 在 `Raw::enter` 后让 `call_stdio` 的初始化握手与分页 `tools/list` 响应 ESC，取消经 `CallFailure::Cancelled` 置 stop 并以 130 退出；握手/列表取消不发送 `notifications/cancelled`，CLI/启动发现/非 TTY 保持 false
 - **0.3.48**: TERM-01（F2 粘贴超限整笔回滚，见 [89](docs/89-f2-paste-overflow.md)）：修复 F2 逐键粘贴超限后保留前缀；进入 F2 时快照草稿，超限整笔恢复并忽略后续输入直到 Enter；非 F2 括号粘贴不变
 - **0.3.47**: PERM-03（Subagent 规则 `ask` 审批，见 [88](docs/88-subagent-ask-rules.md)）：`Subagent` 规则可用 `ask`；决策 `Ask` 时在子代理启动前打印有界转义 prompt 预览（最多 512 字符 + 原字节数）并复用六位确认；批准后才启动只读子代理，拒绝返回 `Declined` 且零子请求，默认 `--allow-subagent` 的 `Allow` 不询问；`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`
 - **0.3.46**: STORE-02（会话按龄手动清理，见 [87](docs/87-session-prune-older-than.md)）：CLI 与交互 `prune KEEP [--dry-run] [--older-than DAYS]`（DAYS 1..=36500，KEEP 后任意顺序）；只删最后一条记录 `at < now - DAYS×86_400_000` 的候选，仍保留最新 KEEP 个与当前会话、忙碌跳过；`--dry-run` 只计数，非法参数清理前拒绝（CLI 退出码 2）；不引入自动过期或压缩归档

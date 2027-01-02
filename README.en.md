@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-399%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.12%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.49-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-405%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.21%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.50-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -97,10 +97,10 @@ export RCC_PROVIDER=openai                # or anthropic
 | `/help`, `/exit` | Print help or leave; a trailing `\` continues the line, EOF exits |
 | `/history` | List the user turns of the successful Q&A pairs in this session |
 | `/usage` | Reported token total, requests with missing usage, and how many complete pairs fit in the history budget |
-| `/sessions`, `/resume [ID]` | List the sessions of this directory or switch to one; a successful switch clears file permissions |
+| `/sessions`, `/resume [ID|PATH]` | List the sessions of this directory or switch to one by ID or snapshot path; a successful switch clears file permissions |
 | `/sessions prune KEEP [--dry-run] [--older-than DAYS]` | Keep the newest `KEEP` sessions of this directory (0..=100000) and always the current one; busy sessions are skipped. With `--older-than DAYS` (1..=36500), only candidates whose last recorded pair is strictly older than `DAYS × 24h` are deleted (last pair `at < now - DAYS×86_400_000` ms; equal or future timestamps stay), still after keeping the newest `KEEP` and the current session. `--dry-run` and `--older-than DAYS` may follow KEEP in any order; invalid, repeated, missing or extra arguments are rejected before anything is deleted (CLI exit 2). `--dry-run` only prints `Would remove N sessions (kept K, skipped S busy)`. The same story is available as `rcc sessions prune KEEP [--dry-run] [--older-than DAYS]` |
 | `/clear` | Start from an empty conversation and drop file permissions **and `--root`** (so `RCC.md` is no longer injected); the log on disk is kept |
-| `/save` | Retry writing a session that fell back to memory because storage failed; a normal session or `--no-save` only prints a notice |
+| `/save` | Retry writing a session that fell back to memory because storage failed; a normal session or `--no-save` only prints a notice. `/save PATH` writes the current Q&A pairs as a new JSONL snapshot: temp file in the same parent + `sync_all` + `persist_noclobber`, an existing target fails with `Save destination already exists`, parent directories are not created, an empty session fails with `No pairs to save`, and `--no-save` refuses; a degraded session can be rescued this way; the success line goes to stdout and prints `rcc --resume PATH`; snapshots are not listed under `/sessions` and are not removed by `prune` |
 | `/export PATH` | Stream every in-memory pair into a **new** Markdown file (`create_new`, so an existing target fails with `Export destination already exists`); parent directories are not created |
 | `/doctor` | Offline check of the local directory, environment variables and `RCC.md` state (`rcc_md=loaded source=... bytes=...` / `disabled` / `absent` / `invalid: ...`) |
 | `/context` | Offline view of the window, input limit, history budget, complete pairs and excerpts, the last request estimate, `context_percent` and the 60%/80% hint; adds `summary_pairs`/`summary_tokens`/`summary_used` while a model summary is active |
@@ -136,16 +136,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 145 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 146 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.49`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.50`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (243 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.12%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (248 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.21%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -157,19 +157,19 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🤖 **Agent loop** | Up to 8 rounds of model → batch validation → tools → results; up to 4 read-only tools in parallel with results restored in order; cooperative cancellation via Ctrl+C / ESC; exit codes 0/2/3/4/5/130 |
 | 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock; the temp directory is redirected inside the root) |
 | 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
-| 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste with whole-paste rollback on overflow), streaming preview, JSONL sessions and `--resume`, plus `--plain` fallback |
+| 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste with whole-paste rollback on overflow), streaming preview, JSONL sessions, `/save PATH` snapshots and `--resume [ID|PATH]`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
 | 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel; in the enhanced terminal ESC also cancels in-flight handshakes and tool lists (0.3.49) |
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook and chain timeouts, bounded payloads |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion; a matching `Subagent` `ask` rule prints a bounded prompt preview and requires six-digit confirmation before the child starts (the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations; `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression); `ask` rules also cover `Subagent` (bounded prompt preview plus six-digit confirmation before the child starts; the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
-| ✅ **Quality** | 399 tests (Rust 156 + Python 243) · 93.12% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 405 tests (Rust 157 + Python 248) · 93.21% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.49` | `399` (Rust 156 + Python 243) | `8` / `17` | `2` | `93.12%` (10337/11101) | `10.32 MB` |
+| `0.3.50` | `405` (Rust 157 + Python 248) | `8` / `17` | `2` | `93.21%` (10542/11310) | `10.28 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -262,7 +262,7 @@ Key environment variables (the full table is in the Chinese README):
 
 Exit codes: `0` success · `2` arguments / configuration / authorization (incl. `doctor`) · `3` protocol · `4` budget, context or output limit · `5` HTTP, timeout or request failure · `130` cancelled.
 
-State lives in `%LOCALAPPDATA%\.rcc\` on Windows and `$HOME/.rcc/` elsewhere: `sessions/` (JSONL, plaintext), `checkpoints/`, `skills/`, `rules.json`, `commit.lock`. Project-level files under `<DIR>/.rcc/` (`skills/`, `hooks.json`, `rules.json`) are only read through `--trust-skills` / `--trust-hooks` / `--trust-rules`; since `0.3.43` a `--root` run also auto-discovers `<DIR>/.rcc/rules.json` as deny-only (allow/ask require `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips the discovery).
+State lives in `%LOCALAPPDATA%\.rcc\` on Windows and `$HOME/.rcc/` elsewhere: `sessions/` (JSONL, plaintext), `checkpoints/`, `skills/`, `rules.json`, `commit.lock`. A `/save PATH` snapshot may be written to any path (plaintext JSONL with its own `<PATH>.lock` sidecar; not listed under `sessions/` and not touched by `prune`). Project-level files under `<DIR>/.rcc/` (`skills/`, `hooks.json`, `rules.json`) are only read through `--trust-skills` / `--trust-hooks` / `--trust-rules`; since `0.3.43` a `--root` run also auto-discovers `<DIR>/.rcc/rules.json` as deny-only (allow/ask require `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips the discovery).
 
 ## 📚 Documentation
 
@@ -282,7 +282,8 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 - **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`; at `0.3.30` there were 229 tests, 6 Windows-only skips on Ubuntu and 7 on macOS — the extra one is the Shell sandbox rejection path — including the 2 console-window cases from [75](docs/75-windows-console-window.md); run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
 - **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
 - **Shell output and side effects**: each stream keeps at most 32 KiB and stdin is null; stdout/stderr that is not UTF-8 is decoded with the code page `cmd.exe` writes in (the console output code page), then with the OEM and ANSI ones when they are double-byte; text decoded with a single-byte code page is followed by a line saying so, because that decode is a guess, and only when no code page maps the bytes does it fall back to replacement characters (`0.3.31`, finalized in `0.3.37`). A character cut in half at the end of a stream is still UTF-8, and when only the last byte of a stream cannot be decoded the text before it is kept; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
-- **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP --older-than DAYS` (filter by the last recorded pair timestamp without automatic expiry) or delete them by hand.
+- **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP --older-than DAYS` (filter by the last recorded pair timestamp without automatic expiry) or delete them by hand. Snapshots written by `/save PATH` live wherever PATH points, are plaintext JSONL and also never expire automatically; delete them by hand.
+- **Session snapshots**: `/save PATH` writes a new JSONL snapshot of the current Q&A pairs to any path (the parent directory must already exist; an existing target fails with `Save destination already exists`; an empty session fails with `No pairs to save`; `--no-save` refuses; temp file in the same parent + `sync_all` + `persist_noclobber`; the success line goes to stdout and prints the resume command). `--resume PATH` / `/resume PATH` loads a snapshot as a regular non-symlink file with a valid 16-character `meta.id`, `version=1` and `meta.cwd` equal to the current directory, holding the sidecar lock `<PATH>.lock`; subsequent pairs are appended back to the snapshot and the original session log is unchanged. Snapshots are not listed by `/sessions` and are not removed by `prune`. See [91](docs/91-session-save-as.md).
 - **`--root` sends `RCC.md`**: when `--root DIR` is given and `DIR/RCC.md` exists (UTF-8, ≤16 KiB), it is sent to the provider as project preferences; `RCC_NO_RCC=1` disables this.
 - **No automatic retry**: non-2xx responses, timeouts and broken streams fail the request; errors show the status code only and never the response body.
 - **Token figures are local estimates**: `/usage` and `/context` approximate tokens from UTF-8 bytes (about 3 bytes per token for ASCII, about 1 token per CJK character); they are not billing data.
