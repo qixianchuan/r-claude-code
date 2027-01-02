@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.5`（后续 `0.2.11` 追加 stdin 事件 JSON 与单 hook `timeout_ms`，见 [32 · Hooks v0.2](32-hooks-stdin-timeout.md)；本文保留 v0 快照） · 平台：Windows x86_64 MSVC · 来源：[21 · 第 4 轮 D4.2](21-harness-5-rounds.md)
 
-> 后续变更（`0.3.51`）：顶层 `total_timeout_ms` 改为同一用户问题内跨 Pre/Post/Stop 与同批多调用共享，并只按 hook 实际运行时长扣减；详见 [92 · 同一问题内共享 hook 总预算](92-shared-hook-budget.md)。本文其余内容保留 `0.2.5` v0 快照。
+> 后续变更（`0.3.51`）：顶层 `total_timeout_ms` 改为同一用户问题内跨 Pre/Post/Stop 与同批多调用共享，并只按 hook 实际运行时长扣减；详见 [92 · 同一问题内共享 hook 总预算](92-shared-hook-budget.md)；`0.3.53` 起一次 hook 命令的 stdout 与 stderr 合并读取上限为 4 MiB，超过返回 `hook output exceeded 4 MiB` 并终止进程树（见 [94 · Shell 合并输出总量上限](94-shell-output-cap.md)）。本文其余内容保留 `0.2.5` v0 快照。
 
 ## 1. 范围与开关
 

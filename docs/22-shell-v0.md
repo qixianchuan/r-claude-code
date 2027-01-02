@@ -4,6 +4,8 @@
 
 对应 [21 · Harness 五轮学习](21-harness-5-rounds.md) 建议的 **L1**：先落一个最小可审批、有超时、可清理进程树的前台命令工具，不做后台任务、不做 Hooks/子代理。
 
+> 后续变更（`0.3.53`）：一次 Shell 或 hook 命令的 stdout 与 stderr 合并读取上限为 4 MiB，超过即终止进程树并失败；Shell 返回 `Shell output exceeded 4 MiB; process tree terminated`，hook 返回 `hook output exceeded 4 MiB`，见 [94 · Shell 合并输出总量上限](94-shell-output-cap.md)。本文其余内容保留 Shell v0 快照。
+
 ## 授权与入口
 
 - `--allow-shell` 必须与 `--root DIR` 同用，`DIR` 先 canonicalize 且必须是目录。
@@ -19,8 +21,8 @@
 | 最后一轮 | 第 8 次模型请求提出 `Shell` 与 `Edit`/`Write` 一样返回 `BudgetExhausted`，不派发 |
 | 审批 | 主线程先打印 `SHELL <root>\n$ <visible command>\ntimeout N ms` 并走 `approval::confirm` 六位确认码；拒绝不启动进程；取消映射 `Outcome::Cancelled` |
 | 执行 | 工作目录为授权 root；stdin 为 null，stdout/stderr 管道；默认超时 10 s，最长 60 s |
-| 输出 | `exit_code: N\nstdout:\n…\nstderr:\n…`；每流最多保留 32 KiB，超出继续排空但丢弃，并标 `[truncated: shown/total bytes]` |
-| 退出语义 | 正常结束（包括非零 `exit_code`）返回 `Outcome::Content`；超时 `Failed("Shell timed out after N ms; process tree terminated")`；取消 `Outcome::Cancelled`；启动/等待失败返回明确 `Failed` |
+| 输出 | `exit_code: N\nstdout:\n…\nstderr:\n…`；每流最多保留 32 KiB，超出继续排空但丢弃（上限以内），并标 `[truncated: shown/total bytes]`；`0.3.53` 起 stdout+stderr 合并读取超过 4 MiB 即失败并终止进程树（不再继续排空到 EOF），正好 4 MiB 成功 |
+| 退出语义 | 正常结束（包括非零 `exit_code`）返回 `Outcome::Content`；超时 `Failed("Shell timed out after N ms; process tree terminated")`；`0.3.53` 起合并输出超过 4 MiB 返回 `Failed("Shell output exceeded 4 MiB; process tree terminated")`；取消 `Outcome::Cancelled`；启动/等待失败返回明确 `Failed` |
 | 超时与取消 | 轮询子进程每 10 ms 检查 `stop`；超时或取消调用 `kill_tree` 并 `wait`，再等两个输出排空线程退出，避免管道阻塞或孤儿进程 |
 | 进程树清理 | Windows：`taskkill /PID <pid> /T /F`，随后 `child.kill()` + `wait()`；Unix：`/bin/sh -c` + `process_group(0)`，`kill -KILL -<pid>`，随后 `child.kill()` + `wait()` |
 
@@ -55,7 +57,7 @@
 - **默认无沙箱**：命令以当前用户权限、在授权 root 为工作目录下运行，但可读写该用户可访问的任意路径和网络；`0.3.28` 起可选 `--sandbox` 启用第一批 OS 隔离（Windows Job Object 资源/进程限制；Linux Landlock 写隔离），详见 [69 · Shell 沙箱](69-shell-sandbox.md)。
 - **只支持单条前台命令**：每轮一次审批、一次执行；不流式显示中间输出，不后台运行、不保留会话、不交互输入（stdin=null）。
 - **不能与文件工具组合**：`--allow-shell` 与 `--allow-read`/`--share-project`/`--allow-edit` 互斥；模型只能看到 Shell 工具。
-- **输出捕获有界但排空不设总量上限**：持续到 EOF 的读取保证子进程不被管道写满阻塞，内存只保留每流 32 KiB；超大输出会消耗读取时间，受超时/取消约束。
+- **输出捕获有界**：`0.3.53` 起一次命令的 stdout+stderr 合并读取上限为 4 MiB，正好 4 MiB 成功，超过即终止进程树并返回 `Shell output exceeded 4 MiB; process tree terminated`（不返回 `exit_code` 或已保留片段）；上限以内仍持续排空到 EOF、每流只保留前 32 KiB 并标截断，内存不随输出增长。hook 同样受 4 MiB 合并上限约束（错误 `hook output exceeded 4 MiB`），既有 32 KiB 截断检查不变。
 - **非零退出不映射为 `Failed`**：统一以 `exit_code: N` 的 `Outcome::Content` 返回，由模型/调用方阅读退出码；Anthropic 编码下 `is_error=false`。
 - **取消/超时后的副作用不可回滚**：进程树被强制结束，但命令已做的文件或外部修改不会恢复。
 - Unix 分支（`/bin/sh -c`、`process_group(0)`、`kill -KILL -<pid>`）0.3.26 起在 GitHub Actions Linux/macOS `verify.py` 实测；0.3.28 起 Linux 还测试 Landlock 写隔离。
