@@ -5,7 +5,7 @@ use crate::{
     search, shell,
 };
 use rcc::{Call, Kind, Outcome, ToolInput};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +37,13 @@ pub fn wire_args(call: &Call) -> String {
     .to_string()
 }
 use serde_json::{Value, json};
+
+fn approval_key(call: &Call) -> String {
+    match &call.input {
+        ToolInput::Mcp { name, arguments } => format!("Mcp:{name}:{arguments}"),
+        _ => format!("{}:{}", call.kind().name(), wire_args(call)),
+    }
+}
 
 pub trait Tool {
     fn name(self) -> &'static str;
@@ -351,6 +358,8 @@ pub struct Registry {
     pub policy: Policy,
     pub denials: DenialTracker,
     pub pending_approval: Mutex<HashMap<(Kind, String), VecDeque<&'static str>>>,
+    /// Exact calls approved with `!` during this question's interactive confirmations.
+    pub remembered_approvals: Mutex<HashSet<String>>,
 }
 impl Registry {
     pub fn decision(&self, kind: Kind) -> Decision {
@@ -358,6 +367,29 @@ impl Registry {
     }
     pub fn decision_call(&self, call: &Call) -> Decision {
         self.policy.decide_call(call)
+    }
+    fn remembered(&self, call: &Call) -> bool {
+        self.remembered_approvals
+            .lock()
+            .map(|remembered| remembered.contains(&approval_key(call)))
+            .unwrap_or(false)
+    }
+    fn remember(&self, call: &Call) {
+        if let Ok(mut remembered) = self.remembered_approvals.lock() {
+            remembered.insert(approval_key(call));
+        }
+    }
+    fn approve_or_remember(&self, call: &Call, label: &str) -> Result<(), &'static str> {
+        if self.remembered(call) {
+            return Ok(());
+        }
+        match crate::approval::confirm(label)? {
+            crate::approval::Choice::Once => Ok(()),
+            crate::approval::Choice::Always => {
+                self.remember(call);
+                Ok(())
+            }
+        }
     }
     pub fn skill_index(&self) -> Option<&str> {
         if self.decision(Kind::Skill) == Decision::Deny {
@@ -392,6 +424,8 @@ impl Registry {
         }
         let method = if decision == Decision::Allow {
             "auto"
+        } else if self.remembered(call) {
+            "remembered"
         } else {
             "confirm"
         };
@@ -562,7 +596,11 @@ impl Registry {
             ToolInput::Write(args) => Plan::create(target, args.clone())?,
             _ => return Err("Read the authorized file first"),
         };
-        plan.apply(false, decision != Decision::Allow)?;
+        plan.preview()?;
+        if decision != Decision::Allow {
+            self.approve_or_remember(call, &target.name)?;
+        }
+        plan.commit(false)?;
         self.files.insert(target.name.clone(), plan.after.unwrap());
         self.read_first = false;
         if call.kind() == Kind::Write {
@@ -593,10 +631,10 @@ impl Registry {
             eprintln!("sandbox: {}", crate::sandbox::Sandbox::name());
         }
         if approve {
-            crate::approval::confirm(&format!("shell:{}", args.command))
-        } else {
-            Ok(())
+            let label = format!("shell:{}", args.command);
+            self.approve_or_remember(&calls[0], &label)?;
         }
+        Ok(())
     }
     pub fn execute_shell(&self, call: &Call, stop: &AtomicBool) -> Outcome {
         let Some(root) = self.shell.as_ref() else {
@@ -675,6 +713,7 @@ impl Registry {
             policy: Policy::new(rules).with_target_rules(target_rules),
             denials: DenialTracker::default(),
             pending_approval: Default::default(),
+            remembered_approvals: Default::default(),
         }
     }
     pub fn prepare_subagent(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
@@ -708,7 +747,8 @@ impl Registry {
         }
         preview.push_str(&format!("\nprompt {shown}"));
         eprintln!("{preview}");
-        crate::approval::confirm(&format!("subagent:{prompt}"))
+        let label = format!("subagent:{prompt}");
+        self.approve_or_remember(&calls[0], &label)
     }
     pub fn prepare_mcp(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
         if calls.len() != 1 || calls[0].kind() != Kind::Mcp {
@@ -730,10 +770,10 @@ impl Registry {
         }
         eprintln!("MCP {name}\nargs {shown}");
         if approve {
-            crate::approval::confirm(&format!("mcp:{name}:{arguments}"))
-        } else {
-            Ok(())
+            let label = format!("mcp:{name}:{arguments}");
+            self.approve_or_remember(&calls[0], &label)?;
         }
+        Ok(())
     }
     pub fn batch(&mut self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         if calls.iter().any(|c| c.kind() == Kind::Mcp) {
@@ -1341,6 +1381,108 @@ mod tests {
             vec![Outcome::Failed("Tool denied".into())]
         );
         assert!(!dir.join("marker.txt").exists());
+    }
+
+    #[test]
+    fn remembered_approvals_are_exact_per_registry_and_never_override_policy() {
+        let temp = tempfile::tempdir().unwrap();
+        let rules = temp.path().join("rules.json");
+        std::fs::write(
+            &rules,
+            r#"{"rules":[
+                {"tool":"Shell","match":"echo ask*","decision":"ask"},
+                {"tool":"Shell","match":"echo denied*","decision":"deny"}
+            ]}"#,
+        )
+        .unwrap();
+        let root = temp.path().to_str().unwrap().to_string();
+        let rules = rules.to_str().unwrap().to_string();
+        let options = vec![
+            "--root".to_string(),
+            root,
+            "--allow-shell".to_string(),
+            "--rules".to_string(),
+            rules,
+        ];
+        let stop = AtomicBool::new(false);
+        let audit = temp.path().join("audit.jsonl");
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let ask = Call {
+            id: "a".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo ask".into(),
+                timeout_ms: None,
+            }),
+        };
+        let same_args_new_id = Call {
+            id: "z".into(),
+            input: ask.input.clone(),
+        };
+        let other_timeout = Call {
+            id: "a".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo ask".into(),
+                timeout_ms: Some(10_000),
+            }),
+        };
+        let other_command = Call {
+            id: "b".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo ask other".into(),
+                timeout_ms: None,
+            }),
+        };
+        let denied = Call {
+            id: "c".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "echo denied".into(),
+                timeout_ms: None,
+            }),
+        };
+
+        // The interactive Always choice is covered end to end; here the memory is
+        // seeded directly so no test ever waits on stdin.
+        registry.remember(&ask);
+        assert!(registry.remembered(&ask));
+        assert!(registry.remembered(&same_args_new_id));
+        assert!(!registry.remembered(&other_timeout));
+        assert!(!registry.remembered(&other_command));
+        assert!(
+            registry
+                .readonly_child()
+                .remembered_approvals
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+        match registry.batch(std::slice::from_ref(&ask), &stop).as_slice() {
+            [Outcome::Content(text)] => assert!(text.contains("ask"), "{text}"),
+            other => panic!("expected remembered shell content, got {other:?}"),
+        }
+        // Even a planted approval never bypasses a Deny decision or the audit trail.
+        registry.remember(&denied);
+        assert_eq!(
+            registry.batch(std::slice::from_ref(&denied), &stop),
+            vec![Outcome::Failed("Tool denied".into())]
+        );
+        let records = audit_records(&audit);
+        assert_eq!(records.len(), 4);
+        assert_eq!(records[0]["phase"], "precheck");
+        assert_eq!(records[0]["decision"], "ask");
+        assert_eq!(records[1]["phase"], "result");
+        assert_eq!(records[1]["status"], "ok");
+        assert_eq!(records[1]["approval"], "remembered");
+        assert_eq!(records[2]["decision"], "deny");
+        assert_eq!(records[3]["status"], "denied");
+        assert_eq!(records[3]["approval"], "none");
+        assert_eq!(records[3]["reason"], "rule_deny");
+
+        // Memory belongs to one Registry (one question), never to the process.
+        let mut fresh = crate::permissions::registry(&options, &|| false).unwrap();
+        assert!(!fresh.remembered(&ask));
+        fresh.precheck(&ask).unwrap();
+        assert_eq!(fresh.take_approval(&ask), "confirm");
     }
 
     #[test]

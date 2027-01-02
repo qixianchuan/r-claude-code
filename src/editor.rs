@@ -80,12 +80,27 @@ pub async fn cancel() {
     }
 }
 
-pub fn confirm(token: &str) -> io::Result<Option<bool>> {
+fn confirmation_answer(answer: &str, invalid: bool, token: &str) -> crate::approval::Answer {
+    if invalid {
+        crate::approval::Answer::Declined
+    } else if answer == token {
+        crate::approval::Answer::Once
+    } else if answer.strip_suffix('!') == Some(token) {
+        crate::approval::Answer::Always
+    } else {
+        crate::approval::Answer::Declined
+    }
+}
+
+pub fn confirm(token: &str) -> io::Result<crate::approval::Answer> {
     let _raw = Raw::enter()?;
     let mut answer = String::new();
     let mut invalid = false;
     let mut err = io::stderr();
-    write!(err, "Confirm {token} (type the number, Esc cancels): ")?;
+    write!(
+        err,
+        "Confirm {token} (type the number, add ! to allow for this question, Esc cancels): "
+    )?;
     let result = loop {
         let event = event::read()?;
         if matches!(event, Event::Paste(_)) {
@@ -97,9 +112,11 @@ pub fn confirm(token: &str) -> io::Result<Option<bool>> {
             continue;
         }
         match k.code {
-            Key::Esc => break None,
-            Key::Char('c') if k.modifiers.contains(Mods::CONTROL) => break None,
-            Key::Enter => break Some(!invalid && answer == token),
+            Key::Esc => break crate::approval::Answer::Cancelled,
+            Key::Char('c') if k.modifiers.contains(Mods::CONTROL) => {
+                break crate::approval::Answer::Cancelled;
+            }
+            Key::Enter => break confirmation_answer(&answer, invalid, token),
             Key::Backspace if !answer.is_empty() => {
                 answer.pop();
                 write!(err, "\x08 \x08")?;
@@ -107,6 +124,10 @@ pub fn confirm(token: &str) -> io::Result<Option<bool>> {
             Key::Char(c) if c.is_ascii_digit() && answer.len() < 6 => {
                 answer.push(c);
                 write!(err, "{c}")?;
+            }
+            Key::Char('!') if answer.len() == token.len() => {
+                answer.push('!');
+                write!(err, "!")?;
             }
             _ => invalid = true,
         }
@@ -444,5 +465,23 @@ mod tests {
         assert_eq!(b.text, "/doctor");
         b.handle(key(Key::Esc), &[]);
         assert_eq!(b.text, "");
+    }
+    #[test]
+    fn confirmation_distinguishes_once_always_and_invalid() {
+        use crate::approval::Answer;
+        assert_eq!(confirmation_answer("123456", false, "123456"), Answer::Once);
+        assert_eq!(
+            confirmation_answer("123456!", false, "123456"),
+            Answer::Always
+        );
+        assert_eq!(
+            confirmation_answer("123456", true, "123456"),
+            Answer::Declined
+        );
+        assert_eq!(
+            confirmation_answer("123456", false, "654321"),
+            Answer::Declined
+        );
+        assert_eq!(confirmation_answer("!", false, "123456"), Answer::Declined);
     }
 }

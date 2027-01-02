@@ -222,8 +222,11 @@ impl Plan {
     pub fn apply(&self, restore: bool, approve: bool) -> Result<()> {
         self.preview()?;
         if approve {
-            crate::approval::confirm(&self.target.name)?;
+            let _ = crate::approval::confirm(&self.target.name)?;
         }
+        self.commit(restore)
+    }
+    pub(crate) fn commit(&self, restore: bool) -> Result<()> {
         // Serialize cooperating writers only during commit, never while waiting for approval.
         let state = store()?.parent().ok_or(STORAGE)?.to_path_buf();
         fs::create_dir_all(&state).map_err(|_| STORAGE)?;

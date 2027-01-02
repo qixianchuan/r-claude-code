@@ -385,6 +385,72 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[1]['approval'], 'confirm')
         self.assertEqual(self.tool_results(self.server.requests[-1]), ['Declined'])
 
+    def test_remembered_approval_is_exact_and_scoped_to_one_question(self):
+        rules = self.rules([
+            {'tool': 'Shell', 'match': 'echo ask*', 'decision': 'ask'},
+        ])
+        audit = self.dir / 'remembered-audit.jsonl'
+        commands = ['echo ask', 'echo ask', 'echo ask other', 'echo ask other', 'echo ask']
+        self.server.responses = [
+            (200, tools(frame('Shell', dict(command=command)))) for command in commands
+        ] + [(200, mock.ANSWER)]
+        command = [
+            str(mock.BIN), '-p', 'run', '--root', str(self.root), '--allow-shell',
+            '--rules', rules, '--rules-audit', str(audit),
+        ]
+        with subprocess.Popen(
+            command, env=self.env, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            log = b''
+            prompts = []
+
+            def answer(suffix):
+                nonlocal log
+                while line := proc.stderr.readline():
+                    log += line
+                    if line.startswith(b'Confirm '):
+                        token = line.split()[1]
+                        proc.stdin.write(token + suffix)
+                        proc.stdin.flush()
+                        prompts.append(token)
+                        return True
+                return False
+
+            try:
+                # First call: Always. Second identical call: must not prompt.
+                self.assertTrue(answer(b'!\n'), log)
+                # A different command shares the rule but not the remembered call.
+                self.assertTrue(answer(b'\n'), log)
+                # Once was not remembered, so the same different command prompts again.
+                self.assertTrue(answer(b'\n'), log)
+                mock.close_stdin(proc)
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, log + err)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        self.assertEqual(len(prompts), 3, log + err)
+        self.assertEqual((log + err).count(b'Confirm '), 3, log + err)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(len(results), 5)
+        self.assertTrue(all('exit_code: 0' in result for result in results), results)
+        self.assertIn('ask other', results[2])
+        records = [
+            json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()
+        ]
+        self.assertEqual(len(records), 10)
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'] * 5)
+        self.assertTrue(all(r['decision'] == 'ask' for r in records[::2]))
+        self.assertTrue(all(r['status'] == 'ok' for r in records[1::2]))
+        self.assertEqual(
+            [r['approval'] for r in records[1::2]],
+            ['confirm', 'remembered', 'confirm', 'confirm', 'remembered'],
+        )
+
     def test_rules_audit_records_denial_reasons(self):
         (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
         audit = self.dir / 'deny-audit.jsonl'

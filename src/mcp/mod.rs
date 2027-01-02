@@ -899,7 +899,7 @@ async fn call_stdio(
 
 fn approve(preview: &str) -> Result<()> {
     eprintln!("{preview}");
-    crate::approval::confirm(preview).map_err(|e| {
+    crate::approval::confirm(preview).map(|_| ()).map_err(|e| {
         if e == crate::approval::CANCELLED {
             Error::Cancelled
         } else {
