@@ -1,7 +1,8 @@
 //! Hooks v0: trusted project event hooks (PreToolUse / PostToolUse / Stop).
 //!
 //! Hooks are loaded only when the user explicitly passes `--trust-hooks DIR`.
-//! Commands run in `DIR` with a 5s default timeout and 32 KiB per-stream output cap.
+//! Commands run in `DIR` with a 5s default timeout, 32 KiB per-stream output cap and a
+//! 4 MiB combined output cap.
 //! Event data is passed through `RCC_HOOK_EVENT`, `RCC_HOOK_TOOL` and
 //! `RCC_HOOK_PAYLOAD` (bounded JSON, legacy env vars truncated to 1024 chars) and
 //! the same JSON event is written to stdin (bounded to 16 KiB). Decisions are JSON on stdout:
@@ -437,6 +438,10 @@ fn run_entry(
     .map_err(|error| match error {
         shell::Error::Timeout(ms) => format!("hook timed out after {ms} ms"),
         shell::Error::Cancelled => "hook cancelled".into(),
+        shell::Error::OutputLimit => format!(
+            "hook output exceeded {} MiB",
+            shell::MAX_TOTAL_OUTPUT_BYTES / (1024 * 1024)
+        ),
         shell::Error::Spawn
         | shell::Error::Wait
         | shell::Error::SandboxUnavailable
@@ -828,6 +833,32 @@ mod tests {
             .stop("final answer", &AtomicBool::new(false))
             .unwrap_err();
         assert_eq!(reason, "hook chain total timeout exceeded");
+    }
+
+    #[test]
+    fn pre_output_over_total_limit_is_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("flood.txt"),
+            vec![b'x'; shell::MAX_TOTAL_OUTPUT_BYTES as usize + 1],
+        )
+        .unwrap();
+        let flood = script(dir.path(), "flood", "type flood.txt\r\n", "cat flood.txt\n");
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "PreToolUse": [{"matcher": "Read", "command": flood}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let reason = hooks
+            .pre_tool_use("Read", "a.txt", &AtomicBool::new(false))
+            .unwrap_err();
+        assert_eq!(reason, "hook output exceeded 4 MiB");
     }
 
     #[test]

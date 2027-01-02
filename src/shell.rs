@@ -3,7 +3,8 @@ use crate::sandbox::Sandbox;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,8 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 pub const MIN_TIMEOUT_MS: u64 = 100;
 pub const MAX_TIMEOUT_MS: u64 = 60_000;
 pub const MAX_STREAM_BYTES: usize = 32 * 1024;
+/// Combined stdout and stderr bytes one command (or hook) may produce before rcc stops it.
+pub const MAX_TOTAL_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 /// Windows creation flag for every background child (shell command, process-tree cleanup,
 /// MCP server). A console child created without it allocates a console of its own whenever
 /// rcc itself has none — one visible console window per command. `rcc` is a console
@@ -24,6 +27,7 @@ pub enum Error {
     Wait,
     Timeout(u64),
     Cancelled,
+    OutputLimit,
     SandboxUnavailable,
     SandboxFailed,
 }
@@ -252,16 +256,62 @@ unsafe extern "system" {
     fn GetACP() -> u32;
 }
 
-fn drain<R: Read + Send + 'static>(mut reader: R, limit: usize) -> JoinHandle<(Vec<u8>, u64)> {
+/// Bytes read across one command's stdout and stderr. Both drain threads charge the same
+/// counter; once it passes `MAX_TOTAL_OUTPUT_BYTES` they stop reading and the runner kills the
+/// process tree, so an unbounded producer cannot keep the command alive until its timeout.
+struct OutputBudget {
+    used: AtomicU64,
+    exceeded: AtomicBool,
+}
+
+impl OutputBudget {
+    fn new() -> Self {
+        Self {
+            used: AtomicU64::new(0),
+            exceeded: AtomicBool::new(false),
+        }
+    }
+
+    /// Returns true while this chunk still fits within the shared total.
+    fn charge(&self, bytes: u64) -> bool {
+        let after = self
+            .used
+            .fetch_add(bytes, Ordering::AcqRel)
+            .saturating_add(bytes);
+        if after > MAX_TOTAL_OUTPUT_BYTES {
+            self.exceeded.store(true, Ordering::Release);
+            false
+        } else {
+            true
+        }
+    }
+
+    fn exceeded(&self) -> bool {
+        self.exceeded.load(Ordering::Acquire)
+    }
+}
+
+fn drain<R: Read + Send + 'static>(
+    mut reader: R,
+    limit: usize,
+    budget: &Arc<OutputBudget>,
+) -> JoinHandle<(Vec<u8>, u64)> {
+    let budget = Arc::clone(budget);
     thread::spawn(move || {
         let mut kept = Vec::new();
         let mut buf = [0u8; 8192];
         let mut total = 0u64;
         loop {
+            if budget.exceeded() {
+                break;
+            }
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(n) => {
                     total = total.saturating_add(n as u64);
+                    if !budget.charge(n as u64) {
+                        break;
+                    }
                     if kept.len() < limit {
                         let take = (limit - kept.len()).min(n);
                         kept.extend_from_slice(&buf[..take]);
@@ -526,8 +576,9 @@ fn run_inner(
     #[cfg(not(windows))]
     let launched = spawn_std(command_text, root, envs, stdin_text, sandbox.as_ref())?;
     let (mut child, stdout, stderr, stdin) = launched;
-    let stdout = drain(stdout, MAX_STREAM_BYTES);
-    let stderr = drain(stderr, MAX_STREAM_BYTES);
+    let budget = Arc::new(OutputBudget::new());
+    let stdout = drain(stdout, MAX_STREAM_BYTES, &budget);
+    let stderr = drain(stderr, MAX_STREAM_BYTES, &budget);
     let writer = stdin_text.map(|text| {
         let bytes = text.as_bytes().to_vec();
         thread::spawn(move || {
@@ -542,6 +593,10 @@ fn run_inner(
         if stop_flag.load(Ordering::Relaxed) {
             stop(child.as_mut(), sandbox.as_ref());
             break Err(Error::Cancelled);
+        }
+        if budget.exceeded() {
+            stop(child.as_mut(), sandbox.as_ref());
+            break Err(Error::OutputLimit);
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
@@ -562,6 +617,11 @@ fn run_inner(
     }
     let (stdout, stdout_total) = stdout.join().unwrap_or((Vec::new(), 0));
     let (stderr, stderr_total) = stderr.join().unwrap_or((Vec::new(), 0));
+    // A command that writes past the total and exits before the next poll still fails.
+    let status = match status {
+        Ok(_) if budget.exceeded() => Err(Error::OutputLimit),
+        other => other,
+    };
     status.map(|status| Output {
         sandbox: sandbox.as_ref().map(|_| Sandbox::name()),
         code: status.code(),
@@ -597,9 +657,11 @@ mod tests {
 
     #[test]
     fn drain_keeps_limit_and_still_counts_all() {
-        let (kept, total) = drain(std::io::repeat(b'x').take(70_000), 32_768)
+        let budget = Arc::new(OutputBudget::new());
+        let (kept, total) = drain(std::io::repeat(b'x').take(70_000), 32_768, &budget)
             .join()
             .unwrap();
+        assert!(!budget.exceeded());
         assert_eq!(kept.len(), 32_768);
         assert_eq!(total, 70_000);
         let output = Output {
@@ -611,6 +673,61 @@ mod tests {
             stderr_total: 0,
         };
         assert!(output.format().contains("[truncated: 32768/70000 bytes]"));
+    }
+
+    #[test]
+    fn drain_stops_at_the_combined_output_limit() {
+        let exact = Arc::new(OutputBudget::new());
+        let (kept, total) = drain(
+            std::io::repeat(b'x').take(MAX_TOTAL_OUTPUT_BYTES),
+            MAX_STREAM_BYTES,
+            &exact,
+        )
+        .join()
+        .unwrap();
+        assert_eq!(kept.len(), MAX_STREAM_BYTES);
+        assert_eq!(total, MAX_TOTAL_OUTPUT_BYTES);
+        assert!(!exact.exceeded());
+
+        let over = Arc::new(OutputBudget::new());
+        let (kept, total) = drain(
+            std::io::repeat(b'x').take(MAX_TOTAL_OUTPUT_BYTES + 1),
+            MAX_STREAM_BYTES,
+            &over,
+        )
+        .join()
+        .unwrap();
+        assert!(over.exceeded());
+        assert!(total > MAX_TOTAL_OUTPUT_BYTES);
+        assert!(kept.len() <= MAX_STREAM_BYTES);
+    }
+
+    #[test]
+    fn drains_share_the_combined_output_limit() {
+        let half = MAX_TOTAL_OUTPUT_BYTES / 2;
+        let exact = Arc::new(OutputBudget::new());
+        let stdout = drain(std::io::repeat(b'x').take(half), MAX_STREAM_BYTES, &exact);
+        let stderr = drain(std::io::repeat(b'y').take(half), MAX_STREAM_BYTES, &exact);
+        let (stdout, stdout_total) = stdout.join().unwrap();
+        let (stderr, stderr_total) = stderr.join().unwrap();
+        assert!(!exact.exceeded());
+        assert_eq!(stdout_total + stderr_total, MAX_TOTAL_OUTPUT_BYTES);
+        assert_eq!(stdout.len(), MAX_STREAM_BYTES);
+        assert_eq!(stderr.len(), MAX_STREAM_BYTES);
+
+        let over = Arc::new(OutputBudget::new());
+        let stdout = drain(std::io::repeat(b'x').take(half), MAX_STREAM_BYTES, &over);
+        let stderr = drain(
+            std::io::repeat(b'y').take(half + 1),
+            MAX_STREAM_BYTES,
+            &over,
+        );
+        let (stdout, stdout_total) = stdout.join().unwrap();
+        let (stderr, stderr_total) = stderr.join().unwrap();
+        assert!(over.exceeded());
+        assert_eq!(stdout_total + stderr_total, MAX_TOTAL_OUTPUT_BYTES + 1);
+        assert!(stdout.len() <= MAX_STREAM_BYTES);
+        assert!(stderr.len() <= MAX_STREAM_BYTES);
     }
 
     #[test]

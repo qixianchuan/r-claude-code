@@ -86,7 +86,7 @@ const GLOB: &str = "List indexed file paths matching a glob pattern. Use it to f
 const GREP: &str = "Search every indexed file line by line and return `path:line:snippet` rows. Use it to find where something is defined or used, then Read those files. Batch it with other Read, Glob and Grep calls in the same turn. At most 100 lines (32 KiB) are returned with snippets cut at 200 characters, ending with `[truncated: shown/count]` when cut: tighten the pattern, there is no paging. `No matches` means nothing indexed fits.";
 const EDIT: &str = "Replace one exact passage of the authorized file with new text. Read the target in its current state first, and Read it again after every applied change; submit Edit as the only tool call in the turn. The user approves a diff of each change; the reply is `Applied` or the reason it was refused, such as `No exact match` or `Ambiguous match`. Prefer several small Edits over one long `old_string`.";
 const WRITE: &str = "Create the authorized file with the given content. It is offered only while the file does not exist; once created, Edit takes over, so `content` is the complete first version. Submit Write as the only tool call in the turn; the user approves the full content. UTF-8 text up to 64 KiB.";
-const SHELL: &str = "Run one command in the authorized root and return its `exit_code`, `stdout` and `stderr`. Use it for what file tools cannot do: builds, tests, linters, git, code generators, inspecting the environment. Submit Shell as the only tool call in the turn; the user approves each command unless a rule allows it. Each output stream keeps up to 32 KiB and the rest is cut and counted, so filter or summarize inside the command. A non-zero exit code is a result, not a failure: read `stderr` before retrying.";
+const SHELL: &str = "Run one command in the authorized root and return its `exit_code`, `stdout` and `stderr`. Use it for builds, tests, linters, git, code generators and inspecting the environment. Submit Shell as the only tool call in the turn; the user approves each command unless a rule allows it. Each stream keeps up to 32 KiB and the rest is cut and counted; over 4 MiB combined output fails, so filter or summarize inside the command. A non-zero exit code is a result, not a failure: read `stderr` before retrying.";
 const SUBAGENT: &str = "Run a read-only helper in a fresh context over the same readable files (Read, Glob and Grep only). Use it for broad exploration that would flood your context with raw output, such as surveying many files or tracing a call chain; you get back only the conclusion. It cannot see this conversation, so `prompt` must be self-contained. Submit Subagent as the only tool call in the turn; it runs synchronously for up to 4 tool rounds and returns a summary of at most 8 KiB. Read its findings before editing.";
 const SKILL: &str = "Load the full instructions of one available skill by name. Use it when the task matches a skill listed in the system prompt, which contains only names and descriptions. Batch it with Read, Glob and Grep calls in the same turn. The returned text is guidance only, grants no permissions, and is bounded to 32 KiB.";
 const READ_PATH: &str = "Relative path with `/` separators, as listed by Glob.";
@@ -568,6 +568,10 @@ impl Registry {
             Err(shell::Error::Cancelled) => Outcome::Cancelled,
             Err(shell::Error::Timeout(ms)) => Outcome::Failed(format!(
                 "Shell timed out after {ms} ms; process tree terminated"
+            )),
+            Err(shell::Error::OutputLimit) => Outcome::Failed(format!(
+                "Shell output exceeded {} MiB; process tree terminated",
+                shell::MAX_TOTAL_OUTPUT_BYTES / (1024 * 1024)
             )),
             Err(shell::Error::Spawn) => Outcome::Failed("Cannot start command".into()),
             Err(shell::Error::Wait) => Outcome::Failed("Cannot wait for command".into()),
@@ -1325,6 +1329,10 @@ mod tests {
         assert!(total <= DESCRIPTIONS_CAP, "{total} bytes of descriptions");
         // Numbers quoted in prose follow the constants they describe.
         assert!(SHELL.contains(&format!("{} KiB", shell::MAX_STREAM_BYTES / 1024)));
+        assert!(SHELL.contains(&format!(
+            "over {} MiB combined output fails",
+            shell::MAX_TOTAL_OUTPUT_BYTES / (1024 * 1024)
+        )));
         assert!(SUBAGENT.contains(&format!("up to {} tool rounds", crate::subagent::BUDGET)));
         assert!(SUBAGENT.contains(&format!(
             "at most {} KiB",

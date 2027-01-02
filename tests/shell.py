@@ -291,6 +291,55 @@ class Shell(unittest.TestCase):
         self.assertIn('[truncated: 32768/40000 bytes]', result)
         self.assertLess(len(result), 70_000)
 
+    def test_combined_output_over_limit_fails_and_kills_tree(self):
+        (self.root / 'flood.py').write_text(
+            "import os, subprocess, sys, time\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+            "with open('pids.txt', 'w') as f:\n"
+            "    f.write(f'{os.getpid()} {child.pid}')\n"
+            "chunk = 'x' * 65536\n"
+            "try:\n"
+            "    for _ in range(34):\n"
+            "        sys.stdout.write(chunk); sys.stdout.flush()\n"
+            "        sys.stderr.write(chunk); sys.stderr.flush()\n"
+            "except (BrokenPipeError, OSError):\n"
+            "    pass\n"
+            "time.sleep(30)\n")
+        command = f'"{sys.executable}" flood.py'
+        code, log, _ = self.run_approved(
+            frame('Shell', dict(command=command, timeout_ms=3000)))
+        self.assertEqual(code, 0, log)
+        pids = self.wait_pids()
+        self.wait_dead(pids)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('exceeded 4 MiB', result)
+        self.assertIn('process tree terminated', result)
+        self.assertNotIn('exit_code:', result)
+
+    def test_output_at_combined_limit_succeeds(self):
+        (self.root / 'exact.py').write_text(
+            "import sys\n"
+            "chunk = 'x' * 1048576\n"
+            "for _ in range(2):\n"
+            "    sys.stdout.write(chunk); sys.stdout.flush()\n"
+            "    sys.stderr.write(chunk); sys.stderr.flush()\n")
+        command = f'"{sys.executable}" exact.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('exit_code: 0', result)
+        self.assertEqual(result.count('[truncated: 32768/2097152 bytes]'), 2, result[-300:])
+
+    def test_output_over_limit_fails_after_a_quick_exit(self):
+        (self.root / 'spit.py').write_text(
+            "import sys\nsys.stdout.write('x' * (4 * 1024 * 1024 + 1))\nsys.stdout.flush()\n")
+        command = f'"{sys.executable}" spit.py'
+        code, log, _ = self.run_approved(frame('Shell', dict(command=command)))
+        self.assertEqual(code, 0, log)
+        result = self.server.requests[-1][2]['messages'][-1]['content']
+        self.assertIn('exceeded 4 MiB', result)
+        self.assertNotIn('exit_code:', result)
+
     def write_spawner(self):
         (self.root / 'spawn.py').write_text(
             "import os, subprocess, sys, time\n"
