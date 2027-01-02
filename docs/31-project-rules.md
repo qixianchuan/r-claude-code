@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.10` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.2.12` 追加用户级 `~/.rcc/rules.json` 自动加载，见 [33 · 用户级权限规则文件](33-user-rules.md)；本文保留 `0.2.10` 项目来源快照。
+> 后续变更：`0.2.12` 追加用户级 `~/.rcc/rules.json` 自动加载，见 [33 · 用户级权限规则文件](33-user-rules.md)；`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（非跨会话持久化，见 [96](96-allow-always-approval.md)）；本文保留 `0.2.10` 项目来源快照。
 
 在 `--rules FILE` 显式规则文件之上，新增**显式信任的项目规则目录** `--trust-rules DIR`：从 `DIR/.rcc/rules.json` 加载规则，与 `--rules FILE` 合并，仍遵守 CLI 授权硬下限和 **Deny > Ask > Allow**。
 

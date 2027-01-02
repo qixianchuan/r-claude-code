@@ -4,6 +4,8 @@
 
 对应 [21 · Harness 五轮学习](21-harness-5-rounds.md) 第 2 轮的 L2：把原先分散在 `Registry` 字段与 `allowed()` 里的权限判断收敛为 `Allow / Ask / Deny` 规则判定，并加入会话内拒绝计数。现有 CLI 行为与工具 schema 保持不变。
 
+> 后续变更：`0.3.54` 起结果审计为 `status:"denied"` 增加封闭 `reason`（见 [95](95-result-denial-reason.md)）；`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（`approval:"remembered"`，见 [96](96-allow-always-approval.md)）；下文保留 `0.2.2` 历史快照。
+
 ## 决策模型
 
 - `Decision { Allow, Ask, Deny }`；`Rule { kind: Option<Kind>, decision }`；`Policy::decide(kind)` 按 **Deny > Ask > Allow** 合并匹配规则，没有任何规则命中默认 **Deny**（`src/permissions.rs:7-61`）。
@@ -58,4 +60,4 @@
 - 规则只按工具类型匹配（`Rule.kind` 为 `None` 或单个 `Kind`），尚无路径/命令 glob 规则、项目/用户规则文件、持久化规则或 allow-always；扩展前需设计规则语法与来源优先级。
 - 拒绝计数只在内存、按精确的 `(工具, 目标字符串)` 键计数；同一路径的不同写法（如 `./a.txt`）或同一命令的不同空白/引号写法视为不同目标；`/clear`、成功切模型、恢复/切换会话、进程退出都会清空。
 - 计数覆盖权限策略拒绝、`Read denied`（未授权快照路径）与审批 `Declined`；用户 `Cancelled`、超时或其它执行失败不算拒绝，且会清除该目标的连续计数；第 3 次拒绝之后的同调用直接 Deny，不再弹确认码。
-- 未实现 approval 的 always-allow / always-deny 选择、拒绝原因分类统计或跨会话审计日志（`0.3.54` 起结果记录对 `status:"denied"` 提供封闭 `reason`，见 [95](95-result-denial-reason.md)；always-allow 与跨会话审计仍未实现）。
+- 未实现 approval 的 always-deny 选择、拒绝原因分类统计或跨会话审计日志；always-allow 已由 `0.3.55` 在单个用户问题内按精确调用实现（不跨问题、不写规则，结果记 `approval:"remembered"`，见 [96](96-allow-always-approval.md)、[101](review/101-allow-always-approval.md)）；拒绝结果原因已由 `0.3.54` 为 `status:"denied"` 提供封闭 `reason`（见 [95](95-result-denial-reason.md)）。
