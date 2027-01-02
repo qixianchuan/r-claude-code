@@ -687,6 +687,7 @@ pub(crate) fn append_result_audit(
     status: &str,
     approval: &str,
     message: Option<&str>,
+    reason: Option<&str>,
 ) -> Result<(), &'static str> {
     let since = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -703,6 +704,12 @@ pub(crate) fn append_result_audit(
     if let Some(message) = message {
         // Why a tool failed, bounded like the target: no arguments, no result body.
         record["message"] = serde_json::json!(audit_clamp(message));
+    }
+    if status == "denied"
+        && let Some(reason) = reason
+    {
+        // Why a call was denied: a closed set of causes, never free-form tool output.
+        record["reason"] = serde_json::json!(reason);
     }
     let mut line = record.to_string();
     line.push('\n');
@@ -1471,14 +1478,24 @@ mod tests {
             }),
         );
         let long = "失".repeat(300);
-        append_result_audit(&path, &target, "failed", "auto", Some(&long)).unwrap();
-        append_result_audit(&path, &target, "denied", "none", None).unwrap();
+        append_result_audit(&path, &target, "failed", "auto", Some(&long), None).unwrap();
+        append_result_audit(&path, &target, "denied", "none", None, Some("base_deny")).unwrap();
+        append_result_audit(
+            &path,
+            &target,
+            "failed",
+            "auto",
+            Some("boom"),
+            Some("rule_deny"),
+        )
+        .unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         let records: Vec<serde_json::Value> = text
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        assert_eq!(records.len(), 2);
+        assert_eq!(records.len(), 3);
+        assert!(records[0].get("reason").is_none());
         let message = records[0]["message"].as_str().unwrap();
         assert_eq!(message.chars().count(), 257);
         assert!(message.ends_with('…'));
@@ -1486,6 +1503,9 @@ mod tests {
         assert_eq!(records[0]["approval"], "auto");
         assert!(records[1].get("message").is_none());
         assert_eq!(records[1]["status"], "denied");
+        assert_eq!(records[1]["reason"], "base_deny");
+        assert_eq!(records[2]["status"], "failed");
+        assert!(records[2].get("reason").is_none());
     }
 
     fn rules(json: &str) -> Rules {

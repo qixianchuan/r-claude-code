@@ -110,6 +110,7 @@
 - [92-shared-hook-budget.md](92-shared-hook-budget.md) — HOOK-02：同一问题内共享 hook 总预算（`Hooks` 持有 `ChainBudget`，Pre/Post/Stop 与同批多调用共享，只按 hook 实际运行时长扣减；`total_timeout_ms` 缺省仍不限）
 - [93-subagent-description.md](93-subagent-description.md) — SUBAGENT-01：子代理可选 `description` 标签（1 到 120 个 Unicode 字符、无控制字符；仅在 Ask 审批预览显示，不参与规则匹配、审批标签或子代理上下文）
 - [94-shell-output-cap.md](94-shell-output-cap.md) — SH-01：Shell/hook 合并输出总量上限（每次命令 stdout+stderr 共享 4 MiB 硬上限，超过即终止进程树并返回失败；4 MiB 以内仍按每流 32 KiB 保留并截断）
+- [95-result-denial-reason.md](95-result-denial-reason.md) — PERM-03：拒绝结果的原因入审计（结果记录仅对 `status=denied` 写入封闭 `reason`：`base_deny`/`rule_deny`/`repeated_denial`/`audit_failed`/`read_unavailable`/`execution_deny`；预检与其他状态不变，denied 仍不写 `message`）
 
 ## 4. 审查与复核（review/）
 
@@ -195,10 +196,11 @@
 | 同一问题内共享 hook 总预算 `0.3.51` | `total_timeout_ms` 从每链独立改为同一问题内 Pre/Post/Stop 与同批多调用共享，`Arc<Mutex<Duration>>` 只扣 hook 实际运行时长；新增 2 单测 + 2 e2e，Rust 148 单测 + 11 集成、Python 250、覆盖率 93.19% | [97-shared-hook-budget.md](review/97-shared-hook-budget.md) |
 | 子代理可选 description 标签 `0.3.52` | `Subagent` 新增可选 `description`（trim 后非空、≤120 Unicode 字符、无控制字符），schema/wire/Ask 预览接线；权限规则、审批 token、拒绝计数、Hook 输入与子代理 prompt 仍只认 `prompt`；Rust 149 单测 + 11 集成、Python 250、覆盖率 93.25% | [98-subagent-description.md](review/98-subagent-description.md) |
 | Shell 合并输出总量上限 `0.3.53` | 一次 Shell/hook 命令的 stdout+stderr 合并读取上限 4 MiB（超限终止进程树并失败，恰好 4 MiB 成功）；新增 3 单测 + 3 e2e，Rust 152 单测 + 11 集成、Python 253、覆盖率 93.31% | [99-shell-output-cap.md](review/99-shell-output-cap.md) |
+| 拒绝结果原因入审计 `0.3.54` | 结果记录对 `status:denied` 增加封闭 `reason` 六分类（`base_deny` / `rule_deny` / `repeated_denial` / `audit_failed` / `read_unavailable` / `execution_deny`），预检与其他状态不变、denied 仍无 `message`；新增 2 单测并扩展 1 单测 + 1 e2e，Rust 154 单测 + 11 集成、Python 254、覆盖率 93.42% | [100-result-denial-reason.md](review/100-result-denial-reason.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.53` / 416 测试 / LLVM 行覆盖 93.31%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.54` / 419 测试 / LLVM 行覆盖 93.42%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

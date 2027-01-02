@@ -249,33 +249,86 @@ enum Counter {
     Clear,
 }
 
+/// Why a denied call was refused. The result audit records one of these labels; the policy
+/// variant is resolved against the policy snapshot when the result is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DenialCause {
+    Policy,
+    Repeated,
+    AuditFailed,
+    ReadUnavailable,
+    Defense,
+}
+
+impl DenialCause {
+    fn label(self, policy: &Policy, call: &Call) -> &'static str {
+        match self {
+            DenialCause::Policy => {
+                let (decision, matched) = policy.explain_call(call);
+                if decision != Decision::Deny {
+                    "execution_deny"
+                } else if matched.is_some() {
+                    "rule_deny"
+                } else {
+                    "base_deny"
+                }
+            }
+            DenialCause::Repeated => "repeated_denial",
+            DenialCause::AuditFailed => "audit_failed",
+            DenialCause::ReadUnavailable => "read_unavailable",
+            DenialCause::Defense => "execution_deny",
+        }
+    }
+}
+
 /// One judgement per failure message: the `status` the audit result record reports, the bounded
-/// `message` it attaches, and what the counter does. `finish` reads both halves from here, so
-/// "audit says denied while the counter treats it as an ordinary failure" cannot happen.
+/// `message` it attaches, the denial `reason` it carries, and what the counter does. `finish`
+/// reads all of them from here, so "audit says denied while the counter treats it as an ordinary
+/// failure" cannot happen.
+#[derive(Clone, Copy)]
 struct Failure<'a> {
     status: &'static str,
     message: Option<&'a str>,
     counter: Counter,
+    reason: Option<DenialCause>,
 }
 
 fn failure(msg: &str) -> Failure<'_> {
     // The failure messages that mean "the permission layer said no" rather than "the tool ran
     // and failed" are spelled out once, here, instead of in a predicate plus a `match` guard.
-    let (status, counter, message) = match msg {
-        "Tool denied" | "Read denied" => ("denied", Counter::Record, None),
-        "Declined" => ("declined", Counter::Record, None),
-        _ if msg.starts_with("Tool denied: repeated ") => ("denied", Counter::Retain, None),
+    let (status, counter, message, reason) = match msg {
+        "Tool denied" => ("denied", Counter::Record, None, Some(DenialCause::Policy)),
+        "Read denied" => (
+            "denied",
+            Counter::Record,
+            None,
+            Some(DenialCause::ReadUnavailable),
+        ),
+        "Declined" => ("declined", Counter::Record, None, None),
+        _ if msg.starts_with("Tool denied: repeated ") => {
+            ("denied", Counter::Retain, None, Some(DenialCause::Repeated))
+        }
         // A denial whose precheck could not write its own audit record: reported as denied, but
         // it never reached the decision, so it clears the entry like any other failure.
-        _ if msg.starts_with("Tool denied:") => ("denied", Counter::Clear, None),
+        _ if msg.starts_with("Tool denied: permission audit failed (") => (
+            "denied",
+            Counter::Clear,
+            None,
+            Some(DenialCause::AuditFailed),
+        ),
+        // Any other `Tool denied:` prefix is a defensive refusal outside the precheck decision.
+        _ if msg.starts_with("Tool denied:") => {
+            ("denied", Counter::Clear, None, Some(DenialCause::Defense))
+        }
         // Only a tool that ran and failed explains itself; denials and declines are already
         // described by the status and the precheck record.
-        _ => ("failed", Counter::Clear, Some(msg)),
+        _ => ("failed", Counter::Clear, Some(msg), None),
     };
     Failure {
         status,
         message,
         counter,
+        reason,
     }
 }
 
@@ -366,30 +419,39 @@ impl Registry {
     }
     pub fn finish(&mut self, call: &Call, outcome: &Outcome) {
         let approval = self.take_approval(call);
+        let verdict = match outcome {
+            Outcome::Failed(msg) => Some(failure(msg)),
+            _ => None,
+        };
         let (status, message) = match outcome {
             Outcome::Content(_) => ("ok", None),
-            Outcome::Failed(msg) => {
-                let failure = failure(msg);
+            Outcome::Failed(_) => {
+                let failure = verdict.unwrap();
                 (failure.status, failure.message)
             }
             Outcome::Cancelled => ("cancelled", None),
             Outcome::InvalidStop => ("invalid_stop", None),
             Outcome::BudgetExhausted => ("budget_exhausted", None),
         };
+        let reason = verdict
+            .and_then(|failure| failure.reason)
+            .map(|cause| cause.label(&self.policy, call));
         if let Some(path) = &self.audit
-            && crate::permissions::append_result_audit(path, call, status, approval, message)
-                .is_err()
+            && crate::permissions::append_result_audit(
+                path, call, status, approval, message, reason,
+            )
+            .is_err()
         {
             eprintln!("Permission audit result failed");
         }
-        match outcome {
-            Outcome::Failed(msg) => match failure(msg).counter {
+        match verdict {
+            Some(failure) => match failure.counter {
                 Counter::Record => self.denials.record(call),
                 Counter::Retain => {}
                 Counter::Clear => self.denials.reset(call),
             },
-            Outcome::Content(_) => self.denials.reset(call),
-            Outcome::Cancelled | Outcome::InvalidStop | Outcome::BudgetExhausted => {}
+            None if matches!(outcome, Outcome::Content(_)) => self.denials.reset(call),
+            None => {}
         }
     }
     pub fn schemas(&self) -> Vec<Value> {
@@ -1426,5 +1488,175 @@ mod tests {
             .map(|(kind, text)| (kind.name().to_string(), text.to_string()))
             .collect();
         assert_eq!(seen, expected);
+    }
+
+    fn audit_records(path: &std::path::Path) -> Vec<serde_json::Value> {
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn denied_results_record_their_reason_without_changing_precheck() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("secret.txt"), "hidden").unwrap();
+        std::fs::write(temp.path().join("ok.txt"), "hello").unwrap();
+        let rules = temp.path().join("rules.json");
+        std::fs::write(
+            &rules,
+            r#"{"rules":[{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        )
+        .unwrap();
+        let root = temp.path().to_str().unwrap().to_string();
+        let rules = rules.to_str().unwrap().to_string();
+        let options = vec![
+            "--root".to_string(),
+            root,
+            "--share-project".to_string(),
+            "--rules".to_string(),
+            rules,
+        ];
+        let stop = AtomicBool::new(false);
+        let audit = temp.path().join("audit.jsonl");
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let secret = Call {
+            id: "c".into(),
+            input: ToolInput::Read("secret.txt".into()),
+        };
+        assert_eq!(
+            registry.batch(&[secret], &stop),
+            vec![Outcome::Failed("Tool denied".into())]
+        );
+        let records = audit_records(&audit);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0]["phase"], "precheck");
+        assert!(records[0].get("reason").is_none());
+        assert_eq!(records[1]["phase"], "result");
+        assert_eq!(records[1]["status"], "denied");
+        assert_eq!(records[1]["approval"], "none");
+        assert_eq!(records[1]["reason"], "rule_deny");
+        assert!(records[1].get("message").is_none());
+
+        let audit = temp.path().join("unavailable.jsonl");
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let missing = || Call {
+            id: "m".into(),
+            input: ToolInput::Read("missing.txt".into()),
+        };
+        for _ in 0..crate::permissions::DENIAL_LIMIT {
+            assert_eq!(
+                registry.batch(&[missing()], &stop),
+                vec![Outcome::Failed("Read denied".into())]
+            );
+        }
+        let repeated = registry.batch(&[missing()], &stop);
+        match repeated.as_slice() {
+            [Outcome::Failed(message)] => assert!(
+                message.starts_with("Tool denied: repeated attempts for Read"),
+                "{message}"
+            ),
+            other => panic!("expected repeated denial, got {other:?}"),
+        }
+        let records = audit_records(&audit);
+        assert_eq!(records.len(), 8);
+        let prechecks: Vec<&serde_json::Value> = records
+            .iter()
+            .filter(|record| record["phase"].as_str() == Some("precheck"))
+            .collect();
+        assert_eq!(prechecks.len(), 4);
+        assert!(
+            prechecks
+                .iter()
+                .all(|record| record.get("reason").is_none())
+        );
+        let results: Vec<&serde_json::Value> = records
+            .iter()
+            .filter(|record| record["phase"].as_str() == Some("result"))
+            .collect();
+        assert_eq!(
+            results
+                .iter()
+                .map(|record| record["reason"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec![
+                "read_unavailable",
+                "read_unavailable",
+                "read_unavailable",
+                "repeated_denial"
+            ]
+        );
+        assert!(
+            results
+                .iter()
+                .all(|record| { record["status"] == "denied" && record.get("message").is_none() })
+        );
+
+        let audit = temp.path().join("base.jsonl");
+        let mut registry = crate::permissions::registry(&[], &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let ok = Call {
+            id: "b".into(),
+            input: ToolInput::Read("ok.txt".into()),
+        };
+        assert_eq!(
+            registry.batch(&[ok], &stop),
+            vec![Outcome::Failed("Tool denied".into())]
+        );
+        let records = audit_records(&audit);
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[1]["status"], "denied");
+        assert_eq!(records[1]["reason"], "base_deny");
+    }
+
+    #[test]
+    fn denied_result_reason_covers_audit_and_defense_and_only_applies_to_denied() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("ok.txt"), "hello").unwrap();
+        let root = temp.path().to_str().unwrap().to_string();
+        let options = vec!["--root".to_string(), root, "--share-project".to_string()];
+        let audit = temp.path().join("audit.jsonl");
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        registry.audit = Some(audit.clone());
+        let ok = Call {
+            id: "d".into(),
+            input: ToolInput::Read("ok.txt".into()),
+        };
+        registry.finish(&ok, &Outcome::Failed("Tool denied".into()));
+        registry.finish(
+            &ok,
+            &Outcome::Failed("Tool denied: permission audit failed (denied)".into()),
+        );
+        registry.finish(
+            &ok,
+            &Outcome::Failed("Tool denied: future defensive refusal".into()),
+        );
+        registry.finish(&ok, &Outcome::Failed("boom".into()));
+        registry.finish(&ok, &Outcome::Failed("Declined".into()));
+        registry.finish(&ok, &Outcome::Content("hello".into()));
+        registry.finish(&ok, &Outcome::Cancelled);
+        let records = audit_records(&audit);
+        assert_eq!(records.len(), 7);
+        assert_eq!(records[0]["status"], "denied");
+        assert_eq!(records[0]["reason"], "execution_deny");
+        assert!(records[0].get("message").is_none());
+        assert_eq!(records[1]["status"], "denied");
+        assert_eq!(records[1]["reason"], "audit_failed");
+        assert!(records[1].get("message").is_none());
+        assert_eq!(records[2]["status"], "denied");
+        assert_eq!(records[2]["reason"], "execution_deny");
+        assert!(records[2].get("message").is_none());
+        assert_eq!(records[3]["status"], "failed");
+        assert_eq!(records[3]["message"], "boom");
+        assert!(records[3].get("reason").is_none());
+        assert_eq!(records[4]["status"], "declined");
+        assert!(records[4].get("reason").is_none());
+        assert_eq!(records[5]["status"], "ok");
+        assert!(records[5].get("reason").is_none());
+        assert_eq!(records[6]["status"], "cancelled");
+        assert!(records[6].get("reason").is_none());
     }
 }
