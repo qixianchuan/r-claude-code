@@ -28,8 +28,8 @@ class Subagent(unittest.TestCase):
         session.Session.setUp(self)
         (self.root / 'a.txt').write_text('secret-alpha', encoding='utf-8')
 
-    def cli(self, *args, text='', code=0, cwd=None):
-        return session.Session.cli(self, *args, text=text, code=code, cwd=cwd)
+    def cli(self, *args, text='', code=0, cwd=None, env=None):
+        return session.Session.cli(self, *args, text=text, code=code, cwd=cwd, env=env or self.env)
 
     def test_subagent_has_fresh_context_same_readonly_snapshot_and_summary(self):
         self.server.responses = [
@@ -69,6 +69,44 @@ class Subagent(unittest.TestCase):
         self.assertEqual([m['role'] for m in final_parent['messages']], ['system', 'user', 'assistant', 'tool'])
         self.assertEqual(final_parent['messages'][-1]['content'], 'inner summary')
         self.assertNotIn('secret-alpha', json.dumps(final_parent, ensure_ascii=False))
+
+    def test_subagent_inherits_project_preferences(self):
+        (self.root / 'RCC.md').write_text('answer in project style', encoding='utf-8')
+        responses = [
+            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, mock.read('a.txt') + mock.DONE),
+            (200, answer('inner summary')),
+            (200, answer('outer final')),
+        ]
+        args = ('-p', 'ask', '--root', '.', '--allow-read', 'a.txt', '--allow-subagent')
+        self.server.responses = list(responses)
+        out, _ = self.cli(*args)
+        self.assertEqual(out, 'outer final\n')
+        parent = self.server.requests[0][2]
+        self.assertEqual([m['role'] for m in parent['messages']], ['system', 'user', 'user'])
+        head = {'role': 'user',
+                'content': 'Project preferences from RCC.md:\nanswer in project style'}
+        self.assertEqual(parent['messages'][1], head)
+
+        inner = self.server.requests[1][2]
+        self.assertEqual([m['role'] for m in inner['messages']], ['system', 'user', 'user'])
+        self.assertEqual(inner['messages'][1], head)
+        self.assertEqual(inner['messages'][2], {'role': 'user', 'content': 'summarize a.txt'})
+        self.assertNotIn('builtin:rust-review', json.dumps(inner))
+        self.assertEqual(names(inner), ['Read'])
+        inner_after_read = self.server.requests[2][2]
+        self.assertEqual(
+            [m['role'] for m in inner_after_read['messages']],
+            ['system', 'user', 'user', 'assistant', 'tool'])
+        self.assertEqual(inner_after_read['messages'][1], head)
+
+        self.server.requests.clear()
+        self.server.responses = list(responses)
+        out, _ = self.cli(*args, env=dict(self.env, RCC_NO_RCC='1'))
+        self.assertEqual(out, 'outer final\n')
+        inner = self.server.requests[1][2]
+        self.assertNotIn('Project preferences', json.dumps(inner))
+        self.assertEqual(inner['messages'], [{'role': 'user', 'content': 'summarize a.txt'}])
 
     def test_summary_truncated_to_8k_bytes(self):
         long = '蓝' * 3000

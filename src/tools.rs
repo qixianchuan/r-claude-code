@@ -697,7 +697,7 @@ impl Registry {
             .policy
             .target_rules_for(&[Kind::Read, Kind::Glob, Kind::Grep]);
         Registry {
-            instructions: None,
+            instructions: self.instructions.clone(),
             files: self.files.clone(),
             project: self.project,
             trace: false,

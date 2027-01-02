@@ -1,5 +1,6 @@
-//! Synchronous read-only subagent (L6): fresh context, same read-only snapshot,
-//! bounded inner `try_run` budget, summary capped at 8 KiB.
+//! Synchronous read-only subagent (L6): fresh context, same read-only snapshot and
+//! the same `RCC.md` project preferences, bounded inner `try_run` budget, summary
+//! capped at 8 KiB.
 use crate::provider::ChatProvider;
 use crate::{context, editor, tools::Registry};
 use rcc::{Call, Message, Outcome, Status, ToolInput, try_run};

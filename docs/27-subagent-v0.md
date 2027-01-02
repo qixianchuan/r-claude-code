@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.6` · 平台：Windows x86_64 MSVC · 来源：[21 · 第 5 轮 D5.1](21-harness-5-rounds.md)
 
-> 后续变更：`0.2.16` 起子代理内部请求的 token 与缺失计数计入父 `/usage` 与持久化 Pair（见 [37 · 子代理用量](37-subagent-usage.md)）；`0.3.47` 起 `Subagent` 规则支持 `ask`：命中时在子代理启动前打印有界 prompt 预览并要求六位确认，批准后才启动子代理，默认 `--allow-subagent`（`Allow`）仍不询问（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；`0.3.52` 起 `Subagent` 支持可选 `description` 短标签（1 到 120 个 Unicode 字符、无控制字符），只在需要确认的审批预览中显示，不参与规则匹配、审批标签或子代理上下文（见 [93 · 子代理可选 description 标签](93-subagent-description.md)）；本文保留 `0.2.6` 只读同步子代理 v0 快照。
+> 后续变更：`0.2.16` 起子代理内部请求的 token 与缺失计数计入父 `/usage` 与持久化 Pair（见 [37 · 子代理用量](37-subagent-usage.md)）；`0.3.47` 起 `Subagent` 规则支持 `ask`：命中时在子代理启动前打印有界 prompt 预览并要求六位确认，批准后才启动子代理，默认 `--allow-subagent`（`Allow`）仍不询问（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；`0.3.52` 起 `Subagent` 支持可选 `description` 短标签（1 到 120 个 Unicode 字符、无控制字符），只在需要确认的审批预览中显示，不参与规则匹配、审批标签或子代理上下文（见 [93 · 子代理可选 description 标签](93-subagent-description.md)）；`0.3.57` 起子注册表继承父会话已加载的 `RCC.md` 项目偏好，子请求开头带同一份 `Project preferences from RCC.md` 用户消息，父未加载或 `RCC_NO_RCC=1` 时仍只有 `prompt`（见 [98 · 子代理继承 RCC.md 项目偏好](98-subagent-project-preferences.md)）；本文保留 `0.2.6` 只读同步子代理 v0 快照。
 
 ## 1. 范围与开关
 
@@ -40,7 +40,7 @@
 - `files`：克隆父会话的已授权文件快照（`--allow-read` 的有限文件，或 `--share-project` 的只读项目快照）；不重新扫描磁盘，不能读取父快照之外的文件。
 - `project`：沿用父值（决定 `Read` 参数是否带枚举以及 `Glob`/`Grep` 的范围）。
 - `policy`：仅当父注册表对 `Read` / `Glob` / `Grep` 的 `decision` 为 `Allow` 时，子注册表才允许对应工具；`Edit` / `Write` / `Shell` / `Subagent` 一律无规则（默认 Deny）。因此 `--share-project` 子代理可见 `Read`/`Glob`/`Grep`，`--allow-read` 子代理只可见 `Read`；不存在写工具、Shell 工具或递归子代理。
-- `instructions: None`、`target: None`、`shell: None`、`hooks: Hooks::empty()`、`trace: false`、`read_first: false`、独立 `DenialTracker`；不注入父会话 `RCC.md`，不读取父会话 `Pair`/历史，也不运行业务项目的 Hooks（父的 Pre/Post Hook 只看到外层 `Subagent` 调用本身）。
+- `instructions`（`0.3.57` 起为父 `instructions.clone()`，即同一份 `RCC.md` 项目偏好；此前为 `None`）、`target: None`、`shell: None`、`hooks: Hooks::empty()`、`trace: false`、`read_first: false`、独立 `DenialTracker`；不注入父会话技能索引，不读取父会话 `Pair`/历史，也不运行业务项目的 Hooks（父的 Pre/Post Hook 只看到外层 `Subagent` 调用本身）。
 - 子代理使用同一 provider/model/endpoint，内部是独立 `rcc::try_run`：初始 history 只有用户消息 `prompt`，预算固定 **4 轮**；内部只读工具批由子注册表 `batch` 执行（沿用最多 4 路并行读、整批校验、取消标志与拒绝计数）。子请求不输出流式预览，`usage` 传 `None`（不计入父 `/usage` 统计）；不写会话文件，不保存子对话，父会话只记录外层 `Subagent` 工具名与状态（L4 Pair 元数据）。
 
 ## 4. 执行、取消与摘要截断

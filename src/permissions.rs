@@ -1259,6 +1259,37 @@ mod tests {
     }
 
     #[test]
+    fn readonly_child_inherits_the_parent_project_preferences() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("RCC.md"), "project note").unwrap();
+        let root = dir.to_str().unwrap().to_string();
+        let options = || -> Vec<String> {
+            vec![
+                "--root".into(),
+                root.clone(),
+                "--allow-read".into(),
+                "a.txt".into(),
+                "--allow-subagent".into(),
+            ]
+        };
+        let parent = registry(&options(), &|| false).unwrap();
+        assert_eq!(parent.instructions.as_deref(), Some("project note"));
+        let child = parent.readonly_child();
+        assert_eq!(child.instructions.as_deref(), Some("project note"));
+        assert_eq!(child.decision(Kind::Read), Decision::Allow);
+        assert_eq!(child.decision(Kind::Edit), Decision::Deny);
+        assert_eq!(child.decision(Kind::Subagent), Decision::Deny);
+        assert!(child.skills.is_none());
+
+        std::fs::remove_file(dir.join("RCC.md")).unwrap();
+        let parent = registry(&options(), &|| false).unwrap();
+        assert_eq!(parent.instructions, None);
+        assert_eq!(parent.readonly_child().instructions, None);
+    }
+
+    #[test]
     fn skill_catalog_trust_and_edit_shell_gates() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
