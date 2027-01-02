@@ -108,6 +108,7 @@
 - [90-mcp-handshake-esc.md](90-mcp-handshake-esc.md) — MCP-02：MCP 握手与列表阶段 ESC 取消（`request` 增加 `interactive` 开关并抽出 `request_cancelable`；增强终端 `call_stdio` 的初始化握手与 `tools/list` 响应 ESC，CLI/启动发现/非 TTY 保持 false，`call_tool` 与 close 不变）
 - [91-session-save-as.md](91-session-save-as.md) — STORE-02：会话另存快照与按路径恢复（`/save PATH` 原子新建快照、拒绝覆盖/空会话/`--no-save`；`--resume PATH`/`/resume PATH` 恢复并追加写回快照；侧车锁 `<PATH>.lock`、cwd 校验、不进 `/sessions` 不被 prune）
 - [92-shared-hook-budget.md](92-shared-hook-budget.md) — HOOK-02：同一问题内共享 hook 总预算（`Hooks` 持有 `ChainBudget`，Pre/Post/Stop 与同批多调用共享，只按 hook 实际运行时长扣减；`total_timeout_ms` 缺省仍不限）
+- [93-subagent-description.md](93-subagent-description.md) — SUBAGENT-01：子代理可选 `description` 标签（1 到 120 个 Unicode 字符、无控制字符；仅在 Ask 审批预览显示，不参与规则匹配、审批标签或子代理上下文）
 
 ## 4. 审查与复核（review/）
 
@@ -191,10 +192,11 @@
 | MCP 握手与列表阶段 ESC 取消 `0.3.49` | 增强终端 `Bridge::call` 中初始化握手与分页 `tools/list` 响应 ESC（`request_cancelable` 的取消优先于 Ctrl+C 与超时），`Cancelled` 经 `Bridge` 置 stop 并以 130 退出；CLI、启动发现、`-p` 与非 TTY 保持非交互，`call_tool` 与 close 不变；握手/列表取消不发送 `notifications/cancelled`；Rust 145 单测 + 11 集成、Python 243、覆盖率 93.12% | [95-mcp-handshake-esc.md](review/95-mcp-handshake-esc.md) |
 | 会话另存快照与按路径恢复 `0.3.50` | `/save PATH` 原子新建快照（拒绝覆盖、空会话与 `--no-save`），`--resume PATH`/`/resume PATH` 恢复并追加写回快照，原日志不变；侧车锁、cwd 校验、不进 `/sessions` 不被 prune；Rust 146 单测 + 11 集成、Python 248、覆盖率 93.21% | [96-session-save-as.md](review/96-session-save-as.md) |
 | 同一问题内共享 hook 总预算 `0.3.51` | `total_timeout_ms` 从每链独立改为同一问题内 Pre/Post/Stop 与同批多调用共享，`Arc<Mutex<Duration>>` 只扣 hook 实际运行时长；新增 2 单测 + 2 e2e，Rust 148 单测 + 11 集成、Python 250、覆盖率 93.19% | [97-shared-hook-budget.md](review/97-shared-hook-budget.md) |
+| 子代理可选 description 标签 `0.3.52` | `Subagent` 新增可选 `description`（trim 后非空、≤120 Unicode 字符、无控制字符），schema/wire/Ask 预览接线；权限规则、审批 token、拒绝计数、Hook 输入与子代理 prompt 仍只认 `prompt`；Rust 149 单测 + 11 集成、Python 250、覆盖率 93.25% | [98-subagent-description.md](review/98-subagent-description.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.51` / 409 测试 / LLVM 行覆盖 93.19%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.52` / 410 测试 / LLVM 行覆盖 93.25%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

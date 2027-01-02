@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.6` · 平台：Windows x86_64 MSVC · 来源：[21 · 第 5 轮 D5.1](21-harness-5-rounds.md)
 
-> 后续变更：`0.2.16` 起子代理内部请求的 token 与缺失计数计入父 `/usage` 与持久化 Pair（见 [37 · 子代理用量](37-subagent-usage.md)）；`0.3.47` 起 `Subagent` 规则支持 `ask`：命中时在子代理启动前打印有界 prompt 预览并要求六位确认，批准后才启动子代理，默认 `--allow-subagent`（`Allow`）仍不询问（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；本文保留 `0.2.6` 只读同步子代理 v0 快照。
+> 后续变更：`0.2.16` 起子代理内部请求的 token 与缺失计数计入父 `/usage` 与持久化 Pair（见 [37 · 子代理用量](37-subagent-usage.md)）；`0.3.47` 起 `Subagent` 规则支持 `ask`：命中时在子代理启动前打印有界 prompt 预览并要求六位确认，批准后才启动子代理，默认 `--allow-subagent`（`Allow`）仍不询问（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；`0.3.52` 起 `Subagent` 支持可选 `description` 短标签（1 到 120 个 Unicode 字符、无控制字符），只在需要确认的审批预览中显示，不参与规则匹配、审批标签或子代理上下文（见 [93 · 子代理可选 description 标签](93-subagent-description.md)）；本文保留 `0.2.6` 只读同步子代理 v0 快照。
 
 ## 1. 范围与开关
 

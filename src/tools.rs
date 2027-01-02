@@ -19,11 +19,17 @@ pub fn wire_args(call: &Call) -> String {
         ToolInput::Edit(args) => json!(args),
         ToolInput::Write(args) => json!(args),
         ToolInput::Shell(args) => json!(args),
-        ToolInput::Read(s)
-        | ToolInput::Glob(s)
-        | ToolInput::Grep(s)
-        | ToolInput::Subagent(s)
-        | ToolInput::Skill(s) => {
+        ToolInput::Subagent {
+            prompt,
+            description,
+        } => {
+            let mut args = json!({"prompt": prompt});
+            if let Some(description) = description {
+                args["description"] = json!(description);
+            }
+            args
+        }
+        ToolInput::Read(s) | ToolInput::Glob(s) | ToolInput::Grep(s) | ToolInput::Skill(s) => {
             json!({(call.kind().field()):s})
         }
         ToolInput::Mcp { .. } => unreachable!(),
@@ -93,6 +99,8 @@ const EDIT_ALL: &str = "Replace every occurrence instead of requiring a unique m
 const WRITE_CONTENT: &str = "Complete content of the new file: UTF-8 text up to 64 KiB.";
 const SHELL_COMMAND: &str = "One command line, up to 4096 bytes. Run by `cmd /D /S /C` on Windows or `/bin/sh -c` elsewhere, with the root as working directory and stdin closed.";
 const SUBAGENT_PROMPT: &str = "Self-contained brief for a helper that cannot see this conversation: goal, where to look, what to report. Up to 4096 bytes.";
+const SUBAGENT_DESCRIPTION_LIMIT: usize = 120;
+const SUBAGENT_DESCRIPTION: &str = "Optional short label shown in the approval preview; 1 to 120 characters, no control characters.";
 const SKILL_NAME: &str = "Skill name or `source:name` from the system prompt index. Use the source prefix when more than one source shares the name.";
 /// Per-description and total byte caps keep the tool list from growing with every request.
 #[cfg(test)]
@@ -194,10 +202,26 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
             #[serde(deny_unknown_fields)]
             struct SubagentArgs {
                 prompt: String,
+                #[serde(default)]
+                description: Option<String>,
             }
-            let prompt = serde_json::from_str::<SubagentArgs>(args).ok()?.prompt;
-            (!prompt.trim().is_empty() && prompt.len() <= 4096 && !prompt.contains('\0'))
-                .then_some(ToolInput::Subagent(prompt))
+            let SubagentArgs {
+                prompt,
+                description,
+            } = serde_json::from_str::<SubagentArgs>(args).ok()?;
+            let valid_description = |text: &str| {
+                !text.trim().is_empty()
+                    && text.chars().count() <= SUBAGENT_DESCRIPTION_LIMIT
+                    && !text.chars().any(char::is_control)
+            };
+            (!prompt.trim().is_empty()
+                && prompt.len() <= 4096
+                && !prompt.contains('\0')
+                && description.as_deref().is_none_or(valid_description))
+            .then_some(ToolInput::Subagent {
+                prompt,
+                description,
+            })
         }
         Kind::Skill => {
             #[derive(serde::Deserialize)]
@@ -373,7 +397,10 @@ impl Registry {
             if k == Kind::Subagent {
                 return json!({"type":"function","function":{
                     "name":"Subagent","description":SUBAGENT,
-                    "parameters":{"type":"object","properties":{"prompt":{"type":"string","description":SUBAGENT_PROMPT}},"required":["prompt"],"additionalProperties":false}
+                    "parameters":{"type":"object","properties":{
+                        "prompt":{"type":"string","description":SUBAGENT_PROMPT},
+                        "description":{"type":"string","maxLength":SUBAGENT_DESCRIPTION_LIMIT,"description":SUBAGENT_DESCRIPTION}
+                    },"required":["prompt"],"additionalProperties":false}
                 }});
             }
             if k == Kind::Skill {
@@ -591,7 +618,11 @@ impl Registry {
         if !approve {
             return Ok(());
         }
-        let ToolInput::Subagent(prompt) = &calls[0].input else {
+        let ToolInput::Subagent {
+            prompt,
+            description,
+        } = &calls[0].input
+        else {
             return Err("Requires approval");
         };
         let mut shown = crate::edit::visible(&prompt.replace(['\n', '\r'], " "));
@@ -602,7 +633,15 @@ impl Registry {
                 prompt.len()
             );
         }
-        eprintln!("SUBAGENT\nprompt {shown}");
+        let mut preview = String::from("SUBAGENT");
+        if let Some(description) = description {
+            preview.push_str(&format!(
+                "\ndescription {}",
+                crate::edit::visible(description)
+            ));
+        }
+        preview.push_str(&format!("\nprompt {shown}"));
+        eprintln!("{preview}");
         crate::approval::confirm(&format!("subagent:{prompt}"))
     }
     pub fn prepare_mcp(&self, calls: &[Call], approve: bool) -> Result<(), &'static str> {
@@ -917,13 +956,42 @@ mod tests {
     }
     #[test]
     fn subagent_parse_and_batch_guard() {
-        assert!(parse("Subagent", &json!({"prompt":"inspect a.txt"}).to_string()).is_some());
+        assert_eq!(
+            parse("Subagent", &json!({"prompt":"inspect a.txt"}).to_string()),
+            Some(ToolInput::Subagent {
+                prompt: "inspect a.txt".into(),
+                description: None,
+            })
+        );
+        assert_eq!(
+            parse(
+                "Subagent",
+                &json!({"prompt":"inspect a.txt","description":"read the file"}).to_string()
+            ),
+            Some(ToolInput::Subagent {
+                prompt: "inspect a.txt".into(),
+                description: Some("read the file".into()),
+            })
+        );
+        assert!(
+            parse(
+                "Subagent",
+                &json!({"prompt":"ok","description":"蓝".repeat(SUBAGENT_DESCRIPTION_LIMIT)})
+                    .to_string()
+            )
+            .is_some()
+        );
         for bad in [
             json!({"prompt":"   "}),
             json!({"prompt":"a".repeat(4097)}),
             json!({"prompt":"a\0b"}),
             json!({"description":"x"}),
             json!({"prompt":"ok","prompt_extra":"x"}),
+            json!({"prompt":"ok","description":"   "}),
+            json!({"prompt":"ok","description":"a".repeat(SUBAGENT_DESCRIPTION_LIMIT + 1)}),
+            json!({"prompt":"ok","description":"a\nb"}),
+            json!({"prompt":"ok","description":"a\0b"}),
+            json!({"prompt":"ok","description":5}),
         ] {
             assert!(parse("Subagent", &bad.to_string()).is_none(), "{bad}");
         }
@@ -931,7 +999,10 @@ mod tests {
         let stop = AtomicBool::new(false);
         let subagent = Call {
             id: "s".into(),
-            input: ToolInput::Subagent("inspect".into()),
+            input: ToolInput::Subagent {
+                prompt: "inspect".into(),
+                description: None,
+            },
         };
         assert_eq!(
             registry.batch(std::slice::from_ref(&subagent), &stop),
@@ -949,6 +1020,59 @@ mod tests {
                 Outcome::Failed("Submit Subagent alone".into())
             ]
         );
+    }
+    #[test]
+    fn subagent_description_schema_and_wire_roundtrip() {
+        let call = Call {
+            id: "s".into(),
+            input: ToolInput::Subagent {
+                prompt: "inspect a.txt".into(),
+                description: Some("Read the file".into()),
+            },
+        };
+        let args = wire_args(&call);
+        assert_eq!(
+            serde_json::from_str::<Value>(&args).unwrap(),
+            json!({"prompt":"inspect a.txt","description":"Read the file"})
+        );
+        assert_eq!(parse("Subagent", &args), Some(call.input.clone()));
+
+        let bare = Call {
+            id: "s".into(),
+            input: ToolInput::Subagent {
+                prompt: "inspect".into(),
+                description: None,
+            },
+        };
+        assert_eq!(wire_args(&bare), json!({"prompt":"inspect"}).to_string());
+
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("a.txt"), "x").unwrap();
+        let root = temp.path().to_str().unwrap().to_string();
+        let registry = crate::permissions::registry(
+            &[
+                "--root".into(),
+                root,
+                "--allow-read".into(),
+                "a.txt".into(),
+                "--allow-subagent".into(),
+            ],
+            &|| false,
+        )
+        .unwrap();
+        let schemas = registry.schemas();
+        let schema = schemas
+            .iter()
+            .find(|schema| schema["function"]["name"].as_str() == Some("Subagent"))
+            .unwrap();
+        let params = &schema["function"]["parameters"];
+        assert_eq!(params["required"], json!(["prompt"]));
+        assert_eq!(params["properties"]["description"]["type"], "string");
+        assert_eq!(
+            params["properties"]["description"]["maxLength"],
+            SUBAGENT_DESCRIPTION_LIMIT
+        );
+        assert_eq!(params["additionalProperties"], false);
     }
     #[test]
     fn skill_parse_batch_and_invocation() {

@@ -222,7 +222,7 @@ pub(crate) fn target_of(call: &Call) -> &str {
         ToolInput::Edit(edit) => &edit.file_path,
         ToolInput::Write(create) => &create.file_path,
         ToolInput::Shell(shell) => &shell.command,
-        ToolInput::Subagent(prompt) => prompt,
+        ToolInput::Subagent { prompt, .. } => prompt,
         ToolInput::Skill(name) => name,
         ToolInput::Mcp { name, .. } => name,
     }
@@ -721,7 +721,7 @@ impl DenialTracker {
             ToolInput::Edit(e) => e.file_path.clone(),
             ToolInput::Write(c) => c.file_path.clone(),
             ToolInput::Shell(s) => s.command.clone(),
-            ToolInput::Subagent(prompt) => prompt.clone(),
+            ToolInput::Subagent { prompt, .. } => prompt.clone(),
             ToolInput::Skill(name) => name.clone(),
             ToolInput::Mcp { name, arguments } => format!("{name}:{arguments}"),
         };
@@ -2079,15 +2079,30 @@ mod tests {
             &|| false,
         )
         .unwrap();
-        let subagent = |prompt: &str| call("s", ToolInput::Subagent(prompt.into()));
+        let subagent = |prompt: &str, description: Option<&str>| {
+            call(
+                "s",
+                ToolInput::Subagent {
+                    prompt: prompt.into(),
+                    description: description.map(str::to_string),
+                },
+            )
+        };
         assert_eq!(
-            reg.decision_call(&subagent("summarize a.txt")),
+            reg.decision_call(&subagent("summarize a.txt", None)),
             Decision::Ask
         );
-        assert_eq!(reg.decision_call(&subagent("other task")), Decision::Allow);
+        assert_eq!(
+            reg.decision_call(&subagent("summarize a.txt", Some("unrelated label"))),
+            Decision::Ask
+        );
+        assert_eq!(
+            reg.decision_call(&subagent("other task", Some("summarize a.txt"))),
+            Decision::Allow
+        );
         assert_eq!(
             reg.readonly_child()
-                .decision_call(&subagent("summarize a.txt")),
+                .decision_call(&subagent("summarize a.txt", None)),
             Decision::Deny
         );
     }
