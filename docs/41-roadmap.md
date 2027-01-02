@@ -79,7 +79,7 @@ REL-01 进展（2027-01-01）：Anthropic 协议真实验收打通，`scripts/ac
 
 - **REL-01 剩余**：仅剩 Gitee CI 结果核对。（OpenAI 真实 R1–R11 已由 `0.3.27` 通过；Anthropic 协议 R1–R11 已于 2027-01-01 用 `claude-sonnet-5-5` 经第三方中转端点 **11/11 通过**，协议实现已验证，见 [03](03-acceptance.md)；Linux / macOS 已由 `0.3.26` GitHub Actions `verify.py` 覆盖。整体仍不关闭。）
 - **REL-02**：许可证已由项目所有者确定为 MIT OR Apache-2.0（`LICENSE-MIT` / `LICENSE-APACHE`）；剩余第三方声明、签名与发行附件。
-- **SH-01（部分落地）**：`0.3.28` 完成 Shell 沙箱第一批（`--sandbox`：Windows Job Object / Linux Landlock 写隔离，见 [69](69-shell-sandbox.md)），`0.3.29` 完成第二批 Windows 低完整性写隔离（见 [70](70-low-integrity-sandbox.md)），`0.3.30` 完成第三批 Linux 沙箱临时目录（见 [71](71-linux-sandbox-tmpdir.md)）；仍缺 Linux seccomp/网络限制、读隔离、macOS 沙箱、后台/流式/会话命令、输出总量预算与文件授权组合。
+- **SH-01（部分落地）**：`0.3.28` 完成 Shell 沙箱第一批（`--sandbox`：Windows Job Object / Linux Landlock 写隔离，见 [69](69-shell-sandbox.md)），`0.3.29` 完成第二批 Windows 低完整性写隔离（见 [70](70-low-integrity-sandbox.md)），`0.3.30` 完成第三批 Linux 沙箱临时目录（见 [71](71-linux-sandbox-tmpdir.md)）；`0.3.53` 完成合并输出总量上限（[94](94-shell-output-cap.md)）：一次 Shell 或 hook 命令的 stdout+stderr 合并读取上限为 4 MiB，超过即终止进程树并失败；仍缺 Linux seccomp/网络限制、读隔离、macOS 沙箱、后台/流式/会话命令与文件授权组合。
 - **FS-01（P1）**：同一状态目录的 RCC 写入增加提交锁，需断电/强杀恢复测试。`0.3.9` 已落地检查点 staging 原子发布、提交锁内遗留 staging 清理、强杀锁释放/只读目标回归（见 [50](50-state-checkpoint-durability.md)）；剩余外部非协作竞态、真实断电与 Windows 目录项持久性。
 
 ## 三、版本策略

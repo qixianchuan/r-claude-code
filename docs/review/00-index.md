@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell 合并输出总量上限 · 0.3.53
+
+基线 `e6acb8a`（`0.3.52`）。SH-01：一次 Shell/hook 命令的 stdout 与 stderr 共享 4 MiB 合并读取上限（每块 8 KiB 原子计数），超过即停止读取并终止进程树，返回 `Shell output exceeded 4 MiB; process tree terminated`（hook 为 `hook output exceeded 4 MiB`）；恰好 4 MiB 成功，4 MiB 以内仍按每流 32 KiB 保留并标截断；快速退出在 join 后复检，已返回的取消/超时不被覆盖；Pre/Stop fail-closed 与 Post 只告警不变。
+
+| 专题 | 结论 |
+|---|---|
+|[99 Shell 合并输出总量上限复核](99-shell-output-cap.md)|Rust 152 单测 + 11 集成 = 163、Python 253、合计 416、覆盖率 10835/11612 = 93.31%、Release `rcc 0.3.53` 10,793,984 字节（10.29 MiB）；新增 3 单测 + 3 e2e；实现期无产品逻辑修正；未实测 Unix、沙箱洪泛与 Post/Stop 输出上限 e2e|
+
 ## 子代理可选 description 标签 · 0.3.52
 
 基线 `582a0eb`（`0.3.51`）。SUBAGENT-01：`Subagent` 新增可选 `description` 短标签（trim 后非空、≤120 Unicode 字符、无控制字符），出现在 schema、`wire_args` 与 Ask 审批预览的 `description <已转义标签>` 行；权限匹配、拒绝计数、Hook 输入、审批 token 与子代理 prompt 仍只认 `prompt`，标签不发送给子模型。
