@@ -1045,6 +1045,7 @@ pub fn registry(
         policy: Policy::new(rules).with_target_rules(rule_file.target_rules),
         denials: DenialTracker::default(),
         pending_approval: Default::default(),
+        remembered_approvals: Default::default(),
     })
 }
 

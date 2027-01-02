@@ -2,6 +2,8 @@
 
 日期：2026-12-30 · 版本：`0.2.9` · 平台：Windows x86_64 MSVC（实测）
 
+> 后续变更：`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（[96](96-allow-always-approval.md)）；本文保留 `0.2.9` 快照。
+
 对应 [29 · 权限规则文件 v0](29-permission-rules.md) 的后续：修复 v0 中 `Glob` / `Grep` 规则只匹配 `pattern` 参数、`Read` 路径 `deny` 无法阻止搜索命中敏感文件的问题。`0.2.9` 起，`Glob` / `Grep` 的目标规则改为在搜索时**按实际候选文件路径逐文件过滤**。
 
 > 后续变更（`0.3.25`）：`Read` 的 `Deny` 规则现在也会过滤 `Glob`/`Grep` 候选路径（仅传播 Deny，`Read` Allow 不充当搜索白名单），见 [66 · Read deny 自动过滤 Glob/Grep](66-read-deny-filter-search.md)。

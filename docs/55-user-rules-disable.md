@@ -2,6 +2,8 @@
 
 日期：2026-12-31 · 版本：`0.3.14` · 平台：Windows x86_64 MSVC（实测）
 
+> 后续变更：`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（[96](96-allow-always-approval.md)）；本文保留 `0.3.14` 快照。
+
 对应 [OPEN-ITEMS](OPEN-ITEMS.md) 的 **PERM-03** 剩余项“用户规则禁用开关”。此前用户级 `~/.rcc/rules.json`（Windows 为 `%LOCALAPPDATA%\.rcc\rules.json`）会被自动读取并合并，无法在不移动/删除文件的情况下临时禁用，也无法在脚本/测试中明确验证无用户规则配置。
 
 ## 行为

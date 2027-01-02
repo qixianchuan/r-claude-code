@@ -2,6 +2,8 @@
 
 日期：2026-12-30 · 版本：`0.2.12` · 平台：Windows x86_64 MSVC（实测）
 
+> 后续变更：`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（[96](96-allow-always-approval.md)）；本文保留 `0.2.12` 快照。
+
 对应 [31 · 项目权限规则文件](31-project-rules.md) 的后续：权限规则来源从“CLI `--rules` + 显式项目 `--trust-rules`”扩展到**用户级规则文件** `~/.rcc/rules.json`。用户级规则自动发现，但仍需严格校验、沿用 CLI 授权硬下限与 **Deny > Ask > Allow**。
 
 ## 路径与加载

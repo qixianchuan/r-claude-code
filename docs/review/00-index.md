@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 同一问题内 allow-always 审批记忆 · 0.3.55
+
+基线 `b6742bc`（`0.3.54`）。PERM-03：交互确认新增 `!` 后缀，`Registry.remembered_approvals` 只在当前用户问题按精确调用键（排除调用 ID）记住；`precheck` 仅在最终 `Ask` 且通过审计/连续拒绝/策略拒绝后查询，命中记 `approval:"remembered"` 并跳过确认输入、仍输出预览；首次 `Always` 记 `confirm`，`Once` 不记住；`Deny`/CLI 下限/重复拒绝/审计失败不被越过，新问题/新进程/只读子代理清空，CLI 直接审批仍一次性。
+
+| 专题 | 结论 |
+|---|---|
+|[101 同一问题内 allow-always 审批记忆复核](101-allow-always-approval.md)|Rust 157 单测 + 11 集成 = 168、Python 255、合计 423、覆盖率 11216/12001 = 93.46%、Release `rcc 0.3.55` 10,842,624 字节（10.34 MiB）；新增 3 单测 + 1 e2e；修前 0.3.54 基线新 e2e `AssertionError: 5 != 3`（旧提示五次均询问）；实现期修正新单测 clippy `slice::from_ref`；未实测真实 TTY 按键级流程、Unix 与真实模型|
+
 ## 拒绝结果原因入审计 · 0.3.54
 
 基线 `728cb73`（`0.3.53`）。PERM-03：结果审计对 `status:"denied"` 增加封闭 `reason` 字段，区分 `base_deny` / `rule_deny` / `repeated_denial` / `audit_failed` / `read_unavailable` / `execution_deny`；预检记录、其他结果状态与 denied 无 `message` 不变，拒绝原因与计数器同源。

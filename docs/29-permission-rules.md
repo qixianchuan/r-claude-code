@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.8` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.2.9` 把 `Glob`/`Grep` 规则从“匹配 pattern 参数”改为“搜索时按实际候选文件路径过滤”，见 [30 · 权限规则按实际文件过滤搜索](30-permission-path-filter.md)；`0.3.47` 起 `Subagent` 规则支持 `ask`（命中时启动前预览 prompt 并六位确认，默认 `--allow-subagent` 仍不询问），`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；本文保留 `0.2.8` 当时的实现与边界快照，其余工具语义不变。
+> 后续变更：`0.2.9` 把 `Glob`/`Grep` 规则从“匹配 pattern 参数”改为“搜索时按实际候选文件路径过滤”，见 [30 · 权限规则按实际文件过滤搜索](30-permission-path-filter.md)；`0.3.47` 起 `Subagent` 规则支持 `ask`（命中时启动前预览 prompt 并六位确认，默认 `--allow-subagent` 仍不询问），`Read`/`Glob`/`Grep`/`Skill` 仍拒绝 `ask`（见 [88 · Subagent 规则的 ask 审批](88-subagent-ask-rules.md)）；`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（`approval:"remembered"`，不跨问题、不写规则，见 [96](96-allow-always-approval.md)）；本文保留 `0.2.8` 当时的实现与边界快照，其余工具语义不变。
 
 对应[权限判定内核（L2）](23-permission-kernel.md)的后续：在原有 CLI flag → `Allow / Ask / Deny` 内核之上，新增**显式规则文件** `--rules FILE`，按工具参数做 glob 匹配，支持目标级 `deny` 与 `allow`，并保留“CLI 授权是硬下限、Deny 永远优先”的安全边界。
 
@@ -84,7 +84,7 @@
 ## 已知边界（PERM-02）
 
 - 规则只匹配调用参数文本，不解析 shell 语法、不检查实际文件集合；`Glob`/`Grep` 的路径级拒绝需要专门设计过滤实际文件/命中行的机制。
-- 不支持项目/用户规则文件自动发现、来源优先级、`allow-always` 交互记忆、审计日志或跨会话持久化。
+- 不支持项目/用户规则文件自动发现、来源优先级、`allow-always` 交互记忆、审计日志或跨会话持久化（`0.3.55` 起问题内精确调用的 `allow-always` 已支持，见 [96](96-allow-always-approval.md)；项目/用户规则来源与审计见 [31](31-project-rules.md)、[33](33-user-rules.md)、[35](35-rules-audit.md)；本文保留 0.2.8 快照）。
 - `ask` 只对原本需要六位确认的四个工具有效，只读工具不支持 `ask`；`allow` 不能越过 CLI 未授予的工具能力。
 - 规则文件每条问题重新读取；未提供文件变更监听或热重载提示。
 - `DenialTracker` 的键/生命周期不变（精确 `(Kind, target)`，内存计数，`/clear`、切模型、恢复会话与进程退出清空）。
