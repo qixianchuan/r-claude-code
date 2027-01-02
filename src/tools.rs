@@ -892,6 +892,15 @@ impl Registry {
         }
         results
     }
+    /// Ask 规则命中只读调用时，在执行前打印目标并走六位确认；`!` 记忆同样适用。
+    fn confirm_read(&self, call: &Call) -> Result<(), &'static str> {
+        let ToolInput::Read(path) = &call.input else {
+            return Err("Requires approval");
+        };
+        eprintln!("READ {}", crate::edit::visible(path));
+        let label = format!("read:{path}");
+        self.approve_or_remember(call, &label)
+    }
     fn read_batch(&mut self, calls: &[Call], stop: &AtomicBool) -> Vec<Outcome> {
         let mut results = Vec::with_capacity(calls.len());
         for group in calls.chunks(4) {
@@ -900,11 +909,52 @@ impl Registry {
                 break;
             }
             let mut slots: Vec<Option<Outcome>> = (0..group.len()).map(|_| None).collect();
-            let mut run = Vec::new();
             for (index, call) in group.iter().enumerate() {
-                match self.precheck(call) {
-                    Err(outcome) => slots[index] = Some(outcome),
-                    Ok(()) => run.push(index),
+                // Ask 调用的 precheck 延后到确认循环内，审计记录的确认方式
+                // （confirm/remembered）才反映确认那一刻的记忆状态。
+                if self.decision_call(call) != Decision::Ask
+                    && let Err(outcome) = self.precheck(call)
+                {
+                    slots[index] = Some(outcome);
+                }
+            }
+            // Ask 规则命中的只读调用在并行执行前按调用顺序逐个确认；
+            // 一次取消即取消本组其余尚未执行的调用。
+            let mut run = Vec::new();
+            let mut cancelled = false;
+            for (index, call) in group.iter().enumerate() {
+                if slots[index].is_some() {
+                    continue;
+                }
+                if cancelled || stop.load(Ordering::Relaxed) {
+                    cancelled = true;
+                    continue;
+                }
+                if self.decision_call(call) == Decision::Ask {
+                    if let Err(outcome) = self.precheck(call) {
+                        slots[index] = Some(outcome);
+                        continue;
+                    }
+                    match self.confirm_read(call) {
+                        Ok(()) => {}
+                        Err(crate::approval::CANCELLED) => {
+                            cancelled = true;
+                            continue;
+                        }
+                        Err(error) => {
+                            slots[index] = Some(Outcome::Failed(error.into()));
+                            continue;
+                        }
+                    }
+                }
+                run.push(index);
+            }
+            if cancelled {
+                run.clear();
+                for slot in slots.iter_mut() {
+                    if slot.is_none() {
+                        *slot = Some(Outcome::Cancelled);
+                    }
                 }
             }
             if let [index] = run.as_slice() {
@@ -1521,6 +1571,61 @@ mod tests {
             vec![Outcome::Failed("Tool denied".into())]
         );
         assert!(!dir.join("marker.txt").exists());
+    }
+
+    #[test]
+    fn read_ask_rules_confirm_before_reading_and_remember_exact_calls() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::fs::write(root.join("a.txt"), "AAA").unwrap();
+        std::fs::write(root.join(".env"), "SECRET=1").unwrap();
+        let rules = root.join("rules.json");
+        std::fs::write(
+            &rules,
+            r#"{"rules":[{"tool":"Read","match":"*.env","decision":"ask"}]}"#,
+        )
+        .unwrap();
+        let options = vec![
+            "--root".to_string(),
+            root.to_str().unwrap().to_string(),
+            "--allow-read".to_string(),
+            "a.txt".to_string(),
+            "--allow-read".to_string(),
+            ".env".to_string(),
+            "--rules".to_string(),
+            rules.to_str().unwrap().to_string(),
+        ];
+        let stop = AtomicBool::new(false);
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        let plain = Call {
+            id: "p".into(),
+            input: ToolInput::Read("a.txt".into()),
+        };
+        let secret = Call {
+            id: "s".into(),
+            input: ToolInput::Read(".env".into()),
+        };
+        // 未命中 Ask 的读取不询问，直接执行。
+        assert_eq!(
+            registry.batch(std::slice::from_ref(&plain), &stop),
+            vec![Outcome::Content("AAA".into())]
+        );
+        // 命中 Ask 的读取在确认前不会读到内容：测试进程没有交互终端，确认按拒绝处理。
+        assert_eq!(
+            registry.batch(std::slice::from_ref(&secret), &stop),
+            vec![Outcome::Failed("Declined".into())]
+        );
+        // 交互式确认由 e2e 覆盖；这里直接播种记忆，批内同一调用不再询问。
+        registry.remember(&secret);
+        assert_eq!(
+            registry.batch(std::slice::from_ref(&plain), &stop),
+            vec![Outcome::Content("AAA".into())]
+        );
+        assert_eq!(
+            registry.batch(std::slice::from_ref(&secret), &stop),
+            vec![Outcome::Content("SECRET=1".into())]
+        );
+        assert!(!registry.readonly_child().remembered(&secret));
     }
 
     #[test]

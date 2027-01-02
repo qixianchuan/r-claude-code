@@ -451,6 +451,90 @@ class Rules(unittest.TestCase):
             ['confirm', 'remembered', 'confirm', 'confirm', 'remembered'],
         )
 
+    def read_ask_run(self, answers, calls):
+        rules = self.rules([
+            {'tool': 'Read', 'match': '**/.env', 'decision': 'ask'},
+        ])
+        audit = self.dir / 'read-ask-audit.jsonl'
+        self.server.responses = [(200, tools(*calls))] + [(200, mock.ANSWER)]
+        command = [
+            str(mock.BIN), '-p', 'run', '--root', str(self.root),
+            '--allow-read', 'a.txt', '--allow-read', '.env',
+            '--rules', rules, '--rules-audit', str(audit),
+        ]
+        with subprocess.Popen(
+            command, env=self.env, stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) as proc:
+            timer = threading.Timer(15, proc.kill)
+            timer.start()
+            log = b''
+            prompts = []
+
+            def answer(suffix):
+                nonlocal log
+                while line := proc.stderr.readline():
+                    log += line
+                    if line.startswith(b'Confirm '):
+                        token = line.split()[1]
+                        proc.stdin.write(token + suffix)
+                        proc.stdin.flush()
+                        prompts.append(token)
+                        return True
+                return False
+
+            try:
+                for suffix in answers:
+                    self.assertTrue(answer(suffix), log)
+                mock.close_stdin(proc)
+                out, err = proc.communicate(timeout=10)
+                self.assertEqual(proc.returncode, 0, log + err)
+            finally:
+                timer.cancel()
+                if proc.poll() is None:
+                    proc.kill()
+        records = [
+            json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()
+        ]
+        return prompts, log + err, records
+
+    def test_read_ask_rules_confirm_before_reading_and_remember_the_call(self):
+        (self.root / 'a.txt').write_text('AAA', encoding='utf-8')
+        (self.root / '.env').write_text('SECRET=1', encoding='utf-8')
+        # One batch of three calls: the stream parser keys deltas by index, so
+        # each call needs its own index (and therefore its own id).
+        read = lambda n, path: frame('Read', dict(file_path=path), index=n)
+        prompts, log, records = self.read_ask_run(
+            [b'!\n'], [read(0, 'a.txt'), read(1, '.env'), read(2, '.env')]
+        )
+        # a.txt never prompts; .env prompts once and the exact repeat is remembered.
+        self.assertEqual(len(prompts), 1, log)
+        self.assertIn(b'READ .env', log)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(results, ['AAA', 'SECRET=1', 'SECRET=1'])
+        # Read batches audit every precheck first and then every result.
+        self.assertEqual([r['phase'] for r in records], ['precheck'] * 3 + ['result'] * 3)
+        self.assertEqual([r['decision'] for r in records[:3]], ['allow', 'ask', 'ask'])
+        self.assertEqual(
+            [r['approval'] for r in records[3:]], ['auto', 'confirm', 'remembered']
+        )
+        self.assertTrue(all(r['status'] == 'ok' for r in records[3:]))
+
+    def test_read_ask_rules_once_prompts_again_and_decline_skips_the_file(self):
+        (self.root / 'a.txt').write_text('AAA', encoding='utf-8')
+        (self.root / '.env').write_text('SECRET=1', encoding='utf-8')
+        read = lambda n, path: frame('Read', dict(file_path=path), index=n)
+        prompts, log, records = self.read_ask_run(
+            [b'\n', b'no\n'], [read(0, 'a.txt'), read(1, '.env'), read(2, '.env')]
+        )
+        self.assertEqual(len(prompts), 2, log)
+        results = self.tool_results(self.server.requests[-1])
+        self.assertEqual(results, ['AAA', 'SECRET=1', 'Declined'])
+        self.assertEqual(
+            [r['approval'] for r in records[3:]], ['auto', 'confirm', 'confirm']
+        )
+        self.assertEqual([r['status'] for r in records[3:]], ['ok', 'ok', 'declined'])
+
     def test_rules_audit_records_denial_reasons(self):
         (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
         audit = self.dir / 'deny-audit.jsonl'
@@ -703,7 +787,7 @@ class Rules(unittest.TestCase):
 
     def test_invalid_and_duplicate_rules_fail_before_network(self):
         bad = self.rules([
-            {'tool': 'Read', 'match': '*', 'decision': 'ask'},
+            {'tool': 'Glob', 'match': '*', 'decision': 'ask'},
         ])
         proc = self.run_plain(
             '--root', str(self.root), '--share-project', '--rules', bad

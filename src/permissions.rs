@@ -492,10 +492,17 @@ impl Rules {
             if decision == Decision::Ask
                 && !matches!(
                     kind,
-                    Kind::Edit | Kind::Write | Kind::Shell | Kind::Subagent | Kind::Mcp
+                    Kind::Read
+                        | Kind::Edit
+                        | Kind::Write
+                        | Kind::Shell
+                        | Kind::Subagent
+                        | Kind::Mcp
                 )
             {
-                return Err("Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules");
+                return Err(
+                    "Ask is only supported for Read, Edit, Write, Shell, Mcp and Subagent rules",
+                );
             }
             if raw.pattern.is_empty()
                 || raw.pattern.len() > MAX_RULE_PATTERN_BYTES
@@ -1856,6 +1863,48 @@ mod tests {
     }
 
     #[test]
+    fn read_ask_rules_decide_calls_and_leave_search_filters_alone() {
+        let target = rules(
+            r#"{"rules":[{"tool":"Read","match":"**/.env","decision":"ask"},{"tool":"Read","match":"secret.txt","decision":"deny"}]}"#,
+        );
+        let policy = Policy::new(vec![Rule {
+            kind: Some(Kind::Read),
+            decision: Decision::Allow,
+        }])
+        .with_target_rules(target.target_rules);
+        assert_eq!(
+            policy.explain_call(&call("a", ToolInput::Read(".env".into()))),
+            (Decision::Ask, Some((RuleSource::Cli, "**/.env")))
+        );
+        assert_eq!(
+            policy
+                .explain_call(&call("b", ToolInput::Read("sub/.env".into())))
+                .0,
+            Decision::Ask
+        );
+        assert_eq!(
+            policy.explain_call(&call("c", ToolInput::Read("secret.txt".into()))),
+            (Decision::Deny, Some((RuleSource::Cli, "secret.txt")))
+        );
+        assert_eq!(
+            policy.explain_call(&call("d", ToolInput::Read("a.txt".into()))),
+            (Decision::Allow, None)
+        );
+        assert_eq!(
+            policy.matched_rules(&call("e", ToolInput::Read(".env".into()))),
+            vec![RuleHit {
+                decision: Decision::Ask,
+                source: RuleSource::Cli,
+                pattern: "**/.env",
+            }]
+        );
+        // Ask 规则不过滤搜索候选（只在 Read 时确认）；Deny 仍然隐藏。
+        assert!(policy.path_allowed(Kind::Grep, ".env"));
+        assert!(!policy.path_allowed(Kind::Grep, "secret.txt"));
+        assert!(policy.path_allowed(Kind::Glob, "a.txt"));
+    }
+
+    #[test]
     fn rules_file_validation_and_load_bounds() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
@@ -1901,14 +1950,14 @@ mod tests {
                 "Invalid decision in rules file",
             ),
             (
-                "ask-read",
-                r#"{"rules":[{"tool":"Read","match":"*","decision":"ask"}]}"#,
-                "Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules",
-            ),
-            (
                 "ask-glob",
                 r#"{"rules":[{"tool":"Glob","match":"*","decision":"ask"}]}"#,
-                "Ask is only supported for Edit, Write, Shell, Mcp and Subagent rules",
+                "Ask is only supported for Read, Edit, Write, Shell, Mcp and Subagent rules",
+            ),
+            (
+                "ask-skill",
+                r#"{"rules":[{"tool":"Skill","match":"*","decision":"ask"}]}"#,
+                "Ask is only supported for Read, Edit, Write, Shell, Mcp and Subagent rules",
             ),
             (
                 "empty-pattern",
