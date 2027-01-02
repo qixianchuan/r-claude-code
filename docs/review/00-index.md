@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 子代理可选 description 标签 · 0.3.52
+
+基线 `582a0eb`（`0.3.51`）。SUBAGENT-01：`Subagent` 新增可选 `description` 短标签（trim 后非空、≤120 Unicode 字符、无控制字符），出现在 schema、`wire_args` 与 Ask 审批预览的 `description <已转义标签>` 行；权限匹配、拒绝计数、Hook 输入、审批 token 与子代理 prompt 仍只认 `prompt`，标签不发送给子模型。
+
+| 专题 | 结论 |
+|---|---|
+|[98 子代理可选 description 标签复核](98-subagent-description.md)|Rust 149 单测 + 11 集成 = 160、Python 250、合计 410、覆盖率 10713/11489 = 93.25%、Release `rcc 0.3.52` 10,799,616 字节（10.30 MiB）；新增 1 个 Rust 单测并增强解析、权限与 e2e 断言；实现期修正单测 registry 参数与 `THIRD-PARTY.md` 头行；未实测 Unix 与真实模型标签产出|
+
 ## 同一问题内共享 hook 总预算 · 0.3.51
 
 基线 `d6a07f0`（`0.3.50`）。HOOK-02：`total_timeout_ms` 从每条 Pre/Post/Stop 链独立计时改为同一用户问题内全部 hook 事件与同批多调用共享；`Hooks` 持有 `ChainBudget`（`Option<Arc<Mutex<Duration>>>`），`timeout()` 截短、`consume()` 只扣 hook 实际运行时长、`check()` 在耗尽时报错；未设置仍不限，校验范围 100..=300000 不变；Pre/Stop fail-closed、Post 单条告警语义不变。
