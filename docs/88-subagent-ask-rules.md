@@ -2,7 +2,9 @@
 
 日期：2027-01-02 · 版本：`0.3.47` · 平台：Windows 11 x86_64 MSVC（本地实测）
 
-对应需求：[OPEN-ITEMS · PERM-03](OPEN-ITEMS.md)（“`ask` 仅支持 Edit/Write/Shell/Mcp”的剩余边界）。本批把 `ask` 扩展到 `Subagent`：规则把子代理调用判为 `Ask` 时，在子代理启动前打印有界的 prompt 预览并要求六位确认；`--allow-subagent` 默认的 `Allow` 行为与输出完全不变，`Read`/`Glob`/`Grep`/`Skill` 仍不支持 `ask`。
+> 后续变更：`0.3.60` 起 `Read` 规则也支持 `ask`（读取前打印 `READ <path>` 并六位确认，见 [101](101-read-ask-rules.md)）；`Glob`/`Grep`/`Skill` 仍拒绝。本文保留 `0.3.47` 快照。
+
+对应需求：[OPEN-ITEMS · PERM-03](OPEN-ITEMS.md)（“`ask` 仅支持 Edit/Write/Shell/Mcp”的剩余边界）。本批把 `ask` 扩展到 `Subagent`：规则把子代理调用判为 `Ask` 时，在子代理启动前打印有界的 prompt 预览并要求六位确认；`--allow-subagent` 默认的 `Allow` 行为与输出完全不变，当时 `Read`/`Glob`/`Grep`/`Skill` 仍不支持 `ask`。
 
 ## 一、问题
 

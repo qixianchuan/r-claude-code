@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.9` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（[96](96-allow-always-approval.md)）；本文保留 `0.2.9` 快照。
+> 后续变更：`0.3.55` 起同一用户问题内支持按精确调用的 `allow-always` 审批记忆（[96](96-allow-always-approval.md)）；`0.3.60` 起 `Read` 规则支持 `ask`（[101](101-read-ask-rules.md)），`Glob`/`Grep` 的 `ask` 仍被拒绝；本文保留 `0.2.9` 快照。
 
 对应 [29 · 权限规则文件 v0](29-permission-rules.md) 的后续：修复 v0 中 `Glob` / `Grep` 规则只匹配 `pattern` 参数、`Read` 路径 `deny` 无法阻止搜索命中敏感文件的问题。`0.2.9` 起，`Glob` / `Grep` 的目标规则改为在搜索时**按实际候选文件路径逐文件过滤**。
 
@@ -20,7 +20,7 @@
     3. 否则（只有 deny 规则或没有规则）→ 保留未被拒绝的路径。
   - 先过滤再执行 glob 匹配或逐行正则匹配；被过滤的文件不会出现在 `Glob` 列表、`Grep` 命中行或计数中。全部被过滤时返回 `No matches`。
   - 只读子代理 `readonly_child()` 仍继承父策略的 `Read`/`Glob`/`Grep` 目标规则，因此子代理搜索同样受限。
-- `target_rules_tune_only_enabled_tools_and_keep_precedence` 的基础能力测试保持有效；`Glob`/`Grep` 的 `ask` 仍在规则加载时被拒绝（只读工具不提供审批 UI）。
+- `target_rules_tune_only_enabled_tools_and_keep_precedence` 的基础能力测试保持有效；`Glob`/`Grep` 的 `ask` 仍在规则加载时被拒绝（搜索工具不提供审批 UI；`Read` 自 `0.3.60` 起支持 `ask`，见 [101](101-read-ask-rules.md)）。
 
 示例：
 

@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Read 规则的 ask 审批 · 0.3.60
+
+基线 `7e85cde`（`0.3.59`）。PERM-03：规则文件的 `ask` 此前只覆盖 Edit/Write/Shell/Mcp/Subagent，`Read` 写 `ask` 在加载时即被拒绝，`**/.env` 这类“可读但每次都该让人看见”的文件只能整类 deny 或整类放行；本批把 `ask` 扩到 `Read`：命中时在读取前打印 `READ <path>` 并六位确认，`!` 记入本问题内的精确调用记忆（之后仍打印 `READ` 行但不再询问），拒绝返回 `Declined` 且不读，Esc 取消本组其余调用；`read_batch` 第一遍只预检非 Ask 调用，Ask 调用在确认循环内先 precheck 再确认（审计 `approval` 如实记 `confirm`/`remembered`），通过后才并行执行；`Glob`/`Grep`/`Skill` 仍拒绝 `ask`，Deny > Ask > Allow、CLI 硬下限、默认 `--allow-read` 行为与输出不变。
+
+| 专题 | 结论 |
+|---|---|
+|[106 Read 规则的 ask 审批复核](106-read-ask-rules.md)|Rust 163 单测 + 11 集成 = 174、Python 262（12 文件）、合计 436、覆盖率 11719/12519 = 93.61%、Release `rcc 0.3.60` 10,832,896 字节（10.33 MiB）；新增 2 单测 + 2 e2e；修前基线加载规则即拒绝 `Read` 的 `ask`（联网前退出码 2）；e2e 发现整组预检把同批记忆调用提前记成 `confirm`，改为 Ask 调用延后预检后修正|
+
 ## Shell 可选 stdin · 0.3.59
 
 基线 `c046f8f`（`0.3.58`）。SH-01：Shell 工具此前 stdin 固定为 null，模型只能把数据拼进命令行（经过 shell 引号/转义解析、占用 4096 字节命令上限）或落临时文件；本批给 `Shell` 加可选 `stdin` 文本（≤16384 字节、无 NUL，联网前校验），经 `shell::run_with_env_input` 的管道写线程一次性写入子进程；预览在 `$ <command>` 后新增 `stdin <shown>` 行（转义、512 字符截断并附字节数）；`--sandbox` 下所有平台统一在打印预览前拒绝（`Shell stdin is not supported under the sandbox`，Windows 启动器无 stdin 管道）；`hook_input`、规则 `target`、连续拒绝计数与审批标签仍只看 `command`，`allow-always` 记忆键含 `stdin`；不带 `stdin` 的调用路径逐字节不变。
