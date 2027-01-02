@@ -1,4 +1,4 @@
-//! Hooks v0: trusted project event hooks (PreToolUse / PostToolUse / Stop).
+//! Hooks v0: trusted project event hooks (PreToolUse / PostToolUse / Stop / UserPromptSubmit).
 //!
 //! Hooks are loaded only when the user explicitly passes `--trust-hooks DIR`.
 //! Commands run in `DIR` with a 5s default timeout, 32 KiB per-stream output cap and a
@@ -46,6 +46,8 @@ struct Config {
     pre_tool_use: Vec<Entry>,
     #[serde(rename = "PostToolUse", default)]
     post_tool_use: Vec<Entry>,
+    #[serde(rename = "UserPromptSubmit", default)]
+    user_prompt_submit: Vec<Entry>,
     #[serde(rename = "Stop", default)]
     stop: Vec<Entry>,
     #[serde(default)]
@@ -150,13 +152,17 @@ impl Hooks {
         let config: Config = serde_json::from_str(text).map_err(|_| "Invalid .rcc/hooks.json")?;
         validate_entries(&config.pre_tool_use, "PreToolUse", true)?;
         validate_entries(&config.post_tool_use, "PostToolUse", true)?;
+        validate_entries(&config.user_prompt_submit, "UserPromptSubmit", false)?;
         validate_entries(&config.stop, "Stop", false)?;
         if let Some(total) = config.total_timeout_ms
             && !(MIN_TOTAL_HOOK_TIMEOUT_MS..=MAX_TOTAL_HOOK_TIMEOUT_MS).contains(&total)
         {
             return Err("Invalid hook total timeout");
         }
-        if config.pre_tool_use.len() + config.post_tool_use.len() + config.stop.len()
+        if config.pre_tool_use.len()
+            + config.post_tool_use.len()
+            + config.stop.len()
+            + config.user_prompt_submit.len()
             > MAX_TOTAL_HOOKS
         {
             return Err("Too many hooks (max 32 total)");
@@ -355,6 +361,36 @@ impl Hooks {
         }
         Ok(())
     }
+
+    /// Run UserPromptSubmit hooks before the prompt is sent to the model.
+    /// Empty output or `{"decision":"allow"}` permits the prompt; a `block`
+    /// decision, non-zero exit, timeout, malformed output or truncation fails
+    /// closed and rejects the prompt without contacting the model.
+    pub fn user_prompt_submit(&self, prompt: &str, stop: &AtomicBool) -> Result<(), String> {
+        let Some(root) = &self.root else {
+            return Ok(());
+        };
+        for entry in &self.config.user_prompt_submit {
+            let (env_payload, stdin_payload) = prompt_payloads(prompt);
+            let output = run_entry(
+                Invocation {
+                    root,
+                    entry,
+                    event: "UserPromptSubmit",
+                    tool: "",
+                    payloads: &(env_payload, stdin_payload),
+                },
+                HOOK_TIMEOUT_MS,
+                stop,
+                &self.budget,
+            )?;
+            if output.stdout_total > output.stdout.len() as u64 {
+                return Err("hook output exceeded 32 KiB".into());
+            }
+            let _ = decision_outcome(&output)?;
+        }
+        Ok(())
+    }
 }
 
 type RewriteNormalizer<'a> = &'a mut dyn FnMut(&serde_json::Value) -> Result<String, String>;
@@ -367,6 +403,9 @@ fn post_payloads(tool: &str, outcome: &str) -> (String, String) {
 }
 fn stop_payloads(answer: &str) -> (String, String) {
     payload_pair("Stop", None, "answer", answer)
+}
+fn prompt_payloads(prompt: &str) -> (String, String) {
+    payload_pair("UserPromptSubmit", None, "prompt", prompt)
 }
 fn payload_pair(event: &str, tool: Option<&str>, field: &str, value: &str) -> (String, String) {
     let build = |limit: usize| {
@@ -587,6 +626,12 @@ mod tests {
         assert!(Hooks::load(dir.path()).is_err());
         fs::write(
             state.join("hooks.json"),
+            r#"{"UserPromptSubmit":[{"matcher":"Read","command":"x"}]}"#,
+        )
+        .unwrap();
+        assert!(Hooks::load(dir.path()).is_err());
+        fs::write(
+            state.join("hooks.json"),
             r#"{"PreToolUse":[{"matcher":"Read","command":"   "}]}"#,
         )
         .unwrap();
@@ -639,6 +684,16 @@ mod tests {
         let clipped = parsed["input"].as_str().unwrap();
         assert!(clipped.chars().count() <= 3800);
         assert!(clipped.ends_with(TRUNCATED_SUFFIX));
+
+        let (env, stdin) = prompt_payloads("hello prompt");
+        let env_json: serde_json::Value = serde_json::from_str(&env).unwrap();
+        let stdin_json: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+        assert_eq!(
+            env_json,
+            serde_json::json!({"event": "UserPromptSubmit", "prompt": "hello prompt"})
+        );
+        assert_eq!(stdin_json, env_json);
+        assert!(env_json.get("tool").is_none());
     }
 
     #[test]
@@ -1053,6 +1108,61 @@ mod tests {
         let stop = AtomicBool::new(false);
         assert_eq!(hooks.stop("done", &stop).unwrap_err(), "keep going");
         assert!(hooks.stop("done", &stop).is_ok());
+    }
+
+    #[test]
+    fn user_prompt_submit_blocks_and_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let allow = script(
+            dir.path(),
+            "prompt_allow",
+            "@echo off\r\nexit /b 0\r\n",
+            "#!/bin/sh\nexit 0\n",
+        );
+        let block = script(
+            dir.path(),
+            "prompt_block",
+            "@echo off\r\necho {\"decision\":\"block\",\"reason\":\"no prompt\"}\r\n",
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"no prompt\"}\\n'\n",
+        );
+        let invalid = script(
+            dir.path(),
+            "prompt_invalid",
+            "@echo off\r\necho not-json\r\n",
+            "#!/bin/sh\necho not-json\n",
+        );
+        let fail = script(
+            dir.path(),
+            "prompt_fail",
+            "@echo off\r\necho bad >&2\r\nexit /b 1\r\n",
+            "#!/bin/sh\necho bad >&2\nexit 1\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        let stop = AtomicBool::new(false);
+        for (command, expected) in [
+            (allow, None),
+            (block, Some("no prompt")),
+            (invalid, Some("invalid hook output")),
+            (fail, Some("exit 1")),
+        ] {
+            fs::write(
+                state.join("hooks.json"),
+                serde_json::to_string(&json!({
+                    "UserPromptSubmit": [{"command": command}]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+            let hooks = Hooks::load(dir.path()).unwrap();
+            match expected {
+                None => assert!(hooks.user_prompt_submit("hello", &stop).is_ok()),
+                Some(part) => {
+                    let reason = hooks.user_prompt_submit("hello", &stop).unwrap_err();
+                    assert!(reason.contains(part), "{reason}");
+                }
+            }
+        }
     }
 
     #[test]

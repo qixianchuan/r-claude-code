@@ -319,6 +319,64 @@ class Hooks(unittest.TestCase):
         self.assertIn('keep going', messages[3]['content'])
         self.assertTrue((self.root / 'stop.once').exists())
 
+    def test_user_prompt_submit_blocks_and_fails_closed_before_model(self):
+        block = self.script(
+            'prompt_block',
+            '@echo off\r\necho {"decision":"block","reason":"no-prompt"}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"no-prompt\"}\\n'\n",
+        )
+        self.hooks({'UserPromptSubmit': [{'command': block}]})
+        _, err = self.cli('-p', 'hi', '--trust-hooks', '.', code=2)
+        self.assertIn('Hook blocked: no-prompt', err)
+        self.assertFalse(self.server.requests)
+
+        invalid = self.script(
+            'prompt_invalid',
+            '@echo off\r\necho not-json\r\n',
+            "#!/bin/sh\necho not-json\n",
+        )
+        self.hooks({'UserPromptSubmit': [{'command': invalid}]})
+        _, err = self.cli('-p', 'hi', '--trust-hooks', '.', code=2)
+        self.assertIn('Hook blocked: invalid hook output', err)
+        self.assertFalse(self.server.requests)
+
+        out, _ = self.cli('-p', 'hi')
+        self.assertEqual(out, '蓝色\n')
+        self.assertEqual(len(self.server.requests), 1)
+
+    def test_user_prompt_submit_receives_prompt_on_stdin_and_allows(self):
+        probe = self.root / 'prompt_probe.py'
+        probe.write_text(
+            "import os, sys\n"
+            "open('prompt_stdin.json', 'w', encoding='utf-8').write(sys.stdin.read())\n"
+            "open('prompt_env.json', 'w', encoding='utf-8').write(os.environ.get('RCC_HOOK_PAYLOAD', ''))\n"
+            "print('{\"decision\":\"allow\"}')\n",
+            encoding='utf-8',
+        )
+        self.hooks({'UserPromptSubmit': [
+            {'matcher': '*', 'command': f'"{sys.executable}" {probe.name}'},
+        ]})
+        out, _ = self.cli('-p', 'hello prompt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        self.assertEqual(len(self.server.requests), 1)
+        stdin_data = json.loads((self.root / 'prompt_stdin.json').read_text(encoding='utf-8'))
+        env_data = json.loads((self.root / 'prompt_env.json').read_text(encoding='utf-8'))
+        self.assertEqual(stdin_data, {'event': 'UserPromptSubmit', 'prompt': 'hello prompt'})
+        self.assertEqual(env_data, stdin_data)
+
+    def test_chat_user_prompt_submit_block_continues_without_saving(self):
+        block = self.script(
+            'chat_prompt_block',
+            '@echo off\r\necho {"decision":"block","reason":"no-chat-prompt"}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"block\",\"reason\":\"no-chat-prompt\"}\\n'\n",
+        )
+        self.hooks({'UserPromptSubmit': [{'command': block}]})
+        out, err = self.cli(
+            'chat', '--trust-hooks', '.', '--no-save', text='hi\n/exit\n', code=2)
+        self.assertEqual(out, '')
+        self.assertIn('Hook blocked: no-chat-prompt; turn not saved', err)
+        self.assertFalse(self.server.requests)
+
     def test_invalid_trusted_hooks_rejected(self):
         (self.hook_dir / 'hooks.json').write_text('{bad', encoding='utf-8')
         _, err = self.cli('-p', 'hi', '--trust-hooks', '.', code=2)

@@ -789,6 +789,9 @@ pub fn start(args: &[String]) -> Result<u8> {
                     meta,
                 )?;
             }
+            (Status::Blocked, Some(Message::Meta(reason))) => {
+                eprintln!("{reason}; turn not saved");
+            }
             (status, _) => eprintln!("{status}; turn not saved"),
         }
     }

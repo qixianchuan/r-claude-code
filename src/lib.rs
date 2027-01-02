@@ -122,6 +122,7 @@ pub struct Turn {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Status {
     Complete,
+    Blocked,
     ProtocolError,
     RequestFailed,
     Http(u16),
@@ -142,6 +143,7 @@ impl Status {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Complete => 0,
+            Self::Blocked => 2,
             Self::ProtocolError => 3,
             Self::Limit | Self::ContextFull | Self::OutputLimit => 4,
             Self::Http(_) | Self::Timeout | Self::RequestFailed | Self::StreamError => 5,
@@ -168,6 +170,7 @@ impl std::fmt::Display for Status {
                 f.write_str("ContextFull: shorten the prompt, instructions or tool arguments")
             }
             Self::Timeout => f.write_str("Model request timed out"),
+            Self::Blocked => f.write_str("Blocked by UserPromptSubmit hook"),
             Self::StreamError => f.write_str("Provider reported a streaming error"),
             Self::OutputLimit => f.write_str("Model output truncated at max_tokens"),
             Self::ProtocolError => {
