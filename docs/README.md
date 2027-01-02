@@ -53,7 +53,7 @@
 - [35-rules-audit.md](35-rules-audit.md) — PERM-03：权限审计日志 `--rules-audit FILE`、JSONL 决策记录与写失败闭合
 - [36-hook-input-rewrite.md](36-hook-input-rewrite.md) — HOOK-02：Hooks v0.3 `PreToolUse` `updated_input` 输入改写与重新授权
 - [37-subagent-usage.md](37-subagent-usage.md) — SUBAGENT-01：子代理 token/缺失计数计入父 `/usage` 与持久化 Pair
-- [38-hook-total-timeout.md](38-hook-total-timeout.md) — HOOK-02：Hooks 链总时长预算 `total_timeout_ms`、单链截短与失败闭合
+- [38-hook-total-timeout.md](38-hook-total-timeout.md) — HOOK-02：Hooks 总时长预算 `total_timeout_ms`（`0.3.51` 起同一问题内跨事件与同批调用共享，仅计 hook 运行时长）
 - [39-session-save-retry.md](39-session-save-retry.md) — STORE-02：`/save` 人发起重试落盘，首次创建失败新建、续写失败追加，成功恢复常规落盘
 - [40-rust-advantage.md](40-rust-advantage.md) — 同机对照：启动 / 峰值内存 / 体积 / 搜索吞吐（rcc vs jcc native vs jcc jar），缺测项与优势兑现记录（搜索并行化已由 `0.3.5` 落地，模型摘要 opt-in 已由 `0.3.6` 落地）
 - [41-roadmap.md](41-roadmap.md) — 路线图：L8–L12 批次表、0.4.0 / 1.0.0 触发条件与明确不做
@@ -107,6 +107,7 @@
 - [89-f2-paste-overflow.md](89-f2-paste-overflow.md) — TERM-01：F2 粘贴模式超限整笔回滚（进入 F2 时快照草稿、超限恢复并忽略后续插入直到 Enter 清提示；非 F2 括号粘贴不变）
 - [90-mcp-handshake-esc.md](90-mcp-handshake-esc.md) — MCP-02：MCP 握手与列表阶段 ESC 取消（`request` 增加 `interactive` 开关并抽出 `request_cancelable`；增强终端 `call_stdio` 的初始化握手与 `tools/list` 响应 ESC，CLI/启动发现/非 TTY 保持 false，`call_tool` 与 close 不变）
 - [91-session-save-as.md](91-session-save-as.md) — STORE-02：会话另存快照与按路径恢复（`/save PATH` 原子新建快照、拒绝覆盖/空会话/`--no-save`；`--resume PATH`/`/resume PATH` 恢复并追加写回快照；侧车锁 `<PATH>.lock`、cwd 校验、不进 `/sessions` 不被 prune）
+- [92-shared-hook-budget.md](92-shared-hook-budget.md) — HOOK-02：同一问题内共享 hook 总预算（`Hooks` 持有 `ChainBudget`，Pre/Post/Stop 与同批多调用共享，只按 hook 实际运行时长扣减；`total_timeout_ms` 缺省仍不限）
 
 ## 4. 审查与复核（review/）
 
@@ -189,10 +190,11 @@
 | F2 粘贴超限整笔回滚 `0.3.48` | 进入 F2 时快照草稿，超限恢复进入前草稿并忽略后续插入直到 Enter 清掉提示；第一次 Enter 不提交不换行；非 F2 括号粘贴不变；Rust 144 单测 + 11 集成、Python 243、覆盖率 93.11% | [94-f2-paste-overflow.md](review/94-f2-paste-overflow.md) |
 | MCP 握手与列表阶段 ESC 取消 `0.3.49` | 增强终端 `Bridge::call` 中初始化握手与分页 `tools/list` 响应 ESC（`request_cancelable` 的取消优先于 Ctrl+C 与超时），`Cancelled` 经 `Bridge` 置 stop 并以 130 退出；CLI、启动发现、`-p` 与非 TTY 保持非交互，`call_tool` 与 close 不变；握手/列表取消不发送 `notifications/cancelled`；Rust 145 单测 + 11 集成、Python 243、覆盖率 93.12% | [95-mcp-handshake-esc.md](review/95-mcp-handshake-esc.md) |
 | 会话另存快照与按路径恢复 `0.3.50` | `/save PATH` 原子新建快照（拒绝覆盖、空会话与 `--no-save`），`--resume PATH`/`/resume PATH` 恢复并追加写回快照，原日志不变；侧车锁、cwd 校验、不进 `/sessions` 不被 prune；Rust 146 单测 + 11 集成、Python 248、覆盖率 93.21% | [96-session-save-as.md](review/96-session-save-as.md) |
+| 同一问题内共享 hook 总预算 `0.3.51` | `total_timeout_ms` 从每链独立改为同一问题内 Pre/Post/Stop 与同批多调用共享，`Arc<Mutex<Duration>>` 只扣 hook 实际运行时长；新增 2 单测 + 2 e2e，Rust 148 单测 + 11 集成、Python 250、覆盖率 93.19% | [97-shared-hook-budget.md](review/97-shared-hook-budget.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.50` / 405 测试 / LLVM 行覆盖 93.21%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.51` / 409 测试 / LLVM 行覆盖 93.19%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。

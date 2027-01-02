@@ -16,6 +16,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const HOOK_TIMEOUT_MS: u64 = 5_000;
@@ -77,6 +78,7 @@ struct HookOutput {
 pub struct Hooks {
     root: Option<PathBuf>,
     config: Config,
+    budget: ChainBudget,
 }
 
 fn validate_entries(
@@ -158,9 +160,11 @@ impl Hooks {
         {
             return Err("Too many hooks (max 32 total)");
         }
+        let budget = ChainBudget::new(config.total_timeout_ms);
         Ok(Self {
             root: Some(root),
             config,
+            budget,
         })
     }
 
@@ -195,7 +199,6 @@ impl Hooks {
         let Some(root) = &self.root else {
             return Ok(None);
         };
-        let budget = ChainBudget::new(self.config.total_timeout_ms);
         let mut updated = None;
         for entry in self.matching(&self.config.pre_tool_use, tool) {
             let (env_payload, stdin_payload) = pre_payloads(tool, input);
@@ -209,7 +212,7 @@ impl Hooks {
                 },
                 timeout_ms,
                 stop,
-                &budget,
+                &self.budget,
             )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
@@ -229,7 +232,6 @@ impl Hooks {
         if stop.load(Ordering::Relaxed) {
             return Vec::new();
         }
-        let budget = ChainBudget::new(self.config.total_timeout_ms);
         let mut warnings = Vec::new();
         for entry in self.matching(&self.config.post_tool_use, tool) {
             let (env_payload, stdin_payload) = post_payloads(tool, outcome);
@@ -243,7 +245,7 @@ impl Hooks {
                 },
                 HOOK_TIMEOUT_MS,
                 stop,
-                &budget,
+                &self.budget,
             ) {
                 Err(reason) => {
                     warnings.push(format!("PostToolUse hook for {tool}: {reason}"));
@@ -299,7 +301,6 @@ impl Hooks {
         let Some(root) = &self.root else {
             return Ok(());
         };
-        let budget = ChainBudget::new(self.config.total_timeout_ms);
         for entry in &self.config.stop {
             let (env_payload, stdin_payload) = stop_payloads(answer);
             let output = run_entry(
@@ -312,7 +313,7 @@ impl Hooks {
                 },
                 HOOK_TIMEOUT_MS,
                 stop,
-                &budget,
+                &self.budget,
             )?;
             if output.stdout_total > output.stdout.len() as u64 {
                 return Err("hook output exceeded 32 KiB".into());
@@ -348,25 +349,47 @@ fn payload_pair(event: &str, tool: Option<&str>, field: &str, value: &str) -> (S
     (env_payload, stdin_payload)
 }
 
-#[derive(Clone, Copy)]
-struct ChainBudget(Option<Instant>);
+#[derive(Clone, Debug, Default)]
+struct ChainBudget {
+    /// One shared pool per Hooks instance (one user question): every
+    /// PreToolUse / PostToolUse / Stop hook chain draws from it, and only
+    /// actual hook runtime is deducted. `None` means unlimited.
+    remaining: Option<Arc<Mutex<Duration>>>,
+}
 impl ChainBudget {
     fn new(total_ms: Option<u64>) -> Self {
-        Self(total_ms.map(|ms| Instant::now() + Duration::from_millis(ms)))
+        Self {
+            remaining: total_ms.map(|ms| Arc::new(Mutex::new(Duration::from_millis(ms)))),
+        }
     }
     fn timeout(&self, requested_ms: u64) -> Result<(u64, bool), String> {
-        let Some(deadline) = self.0 else {
+        let Some(remaining) = &self.remaining else {
             return Ok((requested_ms, false));
         };
-        let now = Instant::now();
-        if now >= deadline {
+        let remaining = remaining.lock().unwrap_or_else(|error| error.into_inner());
+        if remaining.is_zero() {
             return Err(CHAIN_BUDGET_EXCEEDED.into());
         }
-        let remaining = deadline.saturating_duration_since(now).as_millis().max(1) as u64;
-        Ok((requested_ms.min(remaining), remaining < requested_ms))
+        if *remaining < Duration::from_millis(requested_ms) {
+            let capped = (remaining.as_millis().max(1) as u64).min(requested_ms);
+            Ok((capped, true))
+        } else {
+            Ok((requested_ms, false))
+        }
+    }
+    fn consume(&self, elapsed: Duration) {
+        let Some(remaining) = &self.remaining else {
+            return;
+        };
+        let mut remaining = remaining.lock().unwrap_or_else(|error| error.into_inner());
+        *remaining = remaining.saturating_sub(elapsed);
     }
     fn check(&self) -> Result<(), String> {
-        if self.0.is_some_and(|deadline| Instant::now() >= deadline) {
+        let Some(remaining) = &self.remaining else {
+            return Ok(());
+        };
+        let remaining = remaining.lock().unwrap_or_else(|error| error.into_inner());
+        if remaining.is_zero() {
             Err(CHAIN_BUDGET_EXCEEDED.into())
         } else {
             Ok(())
@@ -402,6 +425,7 @@ fn run_entry(
         ("RCC_HOOK_TOOL", tool),
         ("RCC_HOOK_PAYLOAD", payloads.0.as_str()),
     ];
+    let started = Instant::now();
     let result = shell::run_with_env_input(
         root,
         &entry.command,
@@ -418,12 +442,14 @@ fn run_entry(
         | shell::Error::SandboxUnavailable
         | shell::Error::SandboxFailed => "hook failed to run".into(),
     });
+    let elapsed = started.elapsed();
     let result = match result {
         Err(reason) if capped_by_chain && reason.starts_with("hook timed out") => {
             Err(CHAIN_BUDGET_EXCEEDED.into())
         }
         other => other,
     };
+    budget.consume(elapsed);
     budget.check()?;
     result
 }
@@ -914,5 +940,61 @@ mod tests {
         let stop = AtomicBool::new(false);
         assert_eq!(hooks.stop("done", &stop).unwrap_err(), "keep going");
         assert!(hooks.stop("done", &stop).is_ok());
+    }
+
+    #[test]
+    fn chain_budget_is_shared_but_counts_only_hook_runtime() {
+        let budget = ChainBudget::new(Some(100));
+        assert_eq!(budget.timeout(5_000), Ok((100, true)));
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(budget.timeout(5_000), Ok((100, true)));
+        let shared = budget.clone();
+        shared.consume(Duration::from_millis(60));
+        assert_eq!(budget.timeout(5_000), Ok((40, true)));
+        shared.consume(Duration::from_millis(40));
+        assert_eq!(budget.check().unwrap_err(), CHAIN_BUDGET_EXCEEDED);
+        assert_eq!(budget.timeout(5_000).unwrap_err(), CHAIN_BUDGET_EXCEEDED);
+
+        let unlimited = ChainBudget::new(None);
+        assert_eq!(unlimited.timeout(5_000), Ok((5_000, false)));
+        unlimited.consume(Duration::from_secs(100));
+        assert!(unlimited.check().is_ok());
+    }
+
+    #[test]
+    fn total_timeout_is_shared_across_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let sleep = script(
+            dir.path(),
+            "shared_sleep_budget",
+            "@echo off\r\nping -n 3 127.0.0.1 >nul\r\n",
+            "#!/bin/sh\nsleep 3\n",
+        );
+        let allow = script(
+            dir.path(),
+            "shared_allow",
+            "@echo off\r\nexit /b 0\r\n",
+            "#!/bin/sh\nexit 0\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "total_timeout_ms": 150,
+                "PreToolUse": [{"matcher": "Read", "command": sleep}],
+                "Stop": [{"command": allow}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let stop = AtomicBool::new(false);
+        let reason = hooks
+            .pre_tool_use_with_timeout("Read", "a.txt", &stop, 5_000)
+            .unwrap_err();
+        assert_eq!(reason, CHAIN_BUDGET_EXCEEDED);
+        let reason = hooks.stop("done", &stop).unwrap_err();
+        assert_eq!(reason, CHAIN_BUDGET_EXCEEDED);
     }
 }

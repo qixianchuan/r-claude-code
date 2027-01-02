@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## 同一问题内共享 hook 总预算 · 0.3.51
+
+基线 `d6a07f0`（`0.3.50`）。HOOK-02：`total_timeout_ms` 从每条 Pre/Post/Stop 链独立计时改为同一用户问题内全部 hook 事件与同批多调用共享；`Hooks` 持有 `ChainBudget`（`Option<Arc<Mutex<Duration>>>`），`timeout()` 截短、`consume()` 只扣 hook 实际运行时长、`check()` 在耗尽时报错；未设置仍不限，校验范围 100..=300000 不变；Pre/Stop fail-closed、Post 单条告警语义不变。
+
+| 专题 | 结论 |
+|---|---|
+|[97 同一问题内共享 hook 总预算复核](97-shared-hook-budget.md)|Rust 148 单测 + 11 集成 = 159、Python 250、合计 409、覆盖率 10601/11376 = 93.19%、Release `rcc 0.3.51` 10,833,920 字节（10.33 MiB）；新增 2 单测 + 2 e2e（同批共享、Pre/Post 共享）；实现期修正 rustfmt 折行与 e2e 工具结果断言类型；未实测 Unix 与并行 hooks|
+
 ## 会话另存快照与按路径恢复 · 0.3.50
 
 基线 `9b07fc2`（`0.3.49`）。STORE-02：`/save PATH` 把当前问答以临时文件 + `sync_all` + `persist_noclobber` 原子新建快照（拒绝覆盖、空会话、`--no-save` 与缺失父目录）；`Session::resume` 对合法 16 位 id 走标准加载，否则按路径 `load_path`（校验 meta.id/version/cwd，侧车锁标准会话为 `<id>.lock`、其它路径为 `<PATH>.lock`）；`Log.path` 使恢复后追加写回快照而原日志不变；快照不进 `/sessions`、不被 `prune` 清理。

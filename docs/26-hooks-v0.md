@@ -2,6 +2,8 @@
 
 日期：2026-12-30 · 版本：`0.2.5`（后续 `0.2.11` 追加 stdin 事件 JSON 与单 hook `timeout_ms`，见 [32 · Hooks v0.2](32-hooks-stdin-timeout.md)；本文保留 v0 快照） · 平台：Windows x86_64 MSVC · 来源：[21 · 第 4 轮 D4.2](21-harness-5-rounds.md)
 
+> 后续变更（`0.3.51`）：顶层 `total_timeout_ms` 改为同一用户问题内跨 Pre/Post/Stop 与同批多调用共享，并只按 hook 实际运行时长扣减；详见 [92 · 同一问题内共享 hook 总预算](92-shared-hook-budget.md)。本文其余内容保留 `0.2.5` v0 快照。
+
 ## 1. 范围与开关
 
 Hooks v0 只做项目级三个事件：`PreToolUse`、`PostToolUse`、`Stop`。必须显式传入 `--trust-hooks DIR` 才会读取 `DIR/.rcc/hooks.json`；不传开关时不会扫描任何项目 hooks。
