@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## PreToolUse 改写链的输入衔接 · 0.3.56
+
+基线 `cbf4ec3`（`0.3.55`）。HOOK-02：同一调用的多个匹配 `PreToolUse` hook 依次执行，`pre_tool_use_inner` 以原始 `hook_input` 为 `current`，每个 `updated_input` 经 `main` 的 `normalize` 回调按原工具（MCP 用完整工具名）`tools::parse` 再映射为 `hook_input` 后更新 `current`，后续 hook 的事件 JSON 与环境变量 payload 都基于最新规范化输入；中间非法改写立即返回 `invalid updated_input`，后续 hook 不再运行、当前调用 `Hook blocked: invalid updated_input`、同批其它调用既有 `batch skipped` 文案，且不进入权限/审计/审批/执行与拒绝计数。单改写/无改写不变；`PostToolUse`/`Stop` 仍忽略改写，`block` 优先；末尾 `effective` 重解析保留作防御校验；`pre_tool_use`/`pre_tool_use_with_timeout` 仅在测试构建保留旧 last-wins 包装。
+
+| 专题 | 结论 |
+|---|---|
+|[102 PreToolUse 改写链输入衔接复核](102-chained-hook-input.md)|Rust 158 单测 + 11 集成 = 169、Python 256（12 文件）、合计 425、覆盖率 11298/12088 = 93.46%、Release `rcc 0.3.56` 10,796,544 字节（10.30 MiB）；新增 1 单测 + 1 e2e；修前 0.3.55 基线 `cbf4ec3` 新 e2e `Ran 1 test in 2.299s`、`AssertionError: 'Hook blocked: stale input' != 'BBB'`（`tests/hooks.py:196`）；实现期修正 clippy `very complex type used. Consider factoring parts into `type` definitions`（`src/hooks.rs:226`，引入 `RewriteNormalizer` 别名）；边界：同批多调用不共享改写链、失败前 hook 副作用不可撤回、无冲突检测、未实测 Unix 与真实模型|
+
 ## 同一问题内 allow-always 审批记忆 · 0.3.55
 
 基线 `b6742bc`（`0.3.54`）。PERM-03：交互确认新增 `!` 后缀，`Registry.remembered_approvals` 只在当前用户问题按精确调用键（排除调用 ID）记住；`precheck` 仅在最终 `Ask` 且通过审计/连续拒绝/策略拒绝后查询，命中记 `approval:"remembered"` 并跳过确认输入、仍输出预览；首次 `Always` 记 `confirm`，`Once` 不记住；`Deny`/CLI 下限/重复拒绝/审计失败不被越过，新问题/新进程/只读子代理清空，CLI 直接审批仍一次性。
