@@ -48,6 +48,28 @@ pub(crate) struct TargetRule {
     decision: Decision,
     path_mode: bool,
     source: RuleSource,
+    arguments: Vec<ArgumentRule>,
+}
+
+/// One `arguments` constraint of an `Mcp` rule: an argument name and a glob
+/// matched against the argument's scalar text (strings as-is, numbers and
+/// booleans as their JSON text; null, arrays and objects never match).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ArgumentRule {
+    name: String,
+    pattern: String,
+}
+
+impl ArgumentRule {
+    fn matches(&self, value: &serde_json::Value) -> bool {
+        let text = match value {
+            serde_json::Value::String(text) => text.clone(),
+            serde_json::Value::Number(number) => number.to_string(),
+            serde_json::Value::Bool(flag) => flag.to_string(),
+            _ => return false,
+        };
+        rule_glob(&self.pattern, true).is_ok_and(|glob| glob.compile_matcher().is_match(text))
+    }
 }
 
 impl TargetRule {
@@ -57,6 +79,28 @@ impl TargetRule {
             .backslash_escape(true)
             .build()
             .is_ok_and(|glob| glob.compile_matcher().is_match(target))
+    }
+
+    /// Whether this rule applies to a call: same kind, name glob matches the
+    /// target text and every `arguments` constraint matches a scalar argument.
+    fn applies(&self, call: &Call) -> bool {
+        if self.kind != call.kind() || !self.matches(target_of(call)) {
+            return false;
+        }
+        if self.arguments.is_empty() {
+            return true;
+        }
+        let ToolInput::Mcp { arguments, .. } = &call.input else {
+            return false;
+        };
+        let Ok(serde_json::Value::Object(map)) =
+            serde_json::from_str::<serde_json::Value>(arguments)
+        else {
+            return false;
+        };
+        self.arguments
+            .iter()
+            .all(|rule| map.get(&rule.name).is_some_and(|value| rule.matches(value)))
     }
 }
 
@@ -143,10 +187,9 @@ impl Policy {
         if matches!(call.kind(), Kind::Glob | Kind::Grep) {
             return (base, None);
         }
-        let target = target_of(call);
         let mut matched: Option<(Decision, RuleSource, &str)> = None;
         for rule in &self.target_rules {
-            if rule.kind != call.kind() || !rule.matches(target) {
+            if !rule.applies(call) {
                 continue;
             }
             let better = match matched {
@@ -174,10 +217,9 @@ impl Policy {
         if matches!(call.kind(), Kind::Glob | Kind::Grep) {
             return Vec::new();
         }
-        let target = target_of(call);
         self.target_rules
             .iter()
-            .filter(|rule| rule.kind == call.kind() && rule.matches(target))
+            .filter(|rule| rule.applies(call))
             .map(|rule| RuleHit {
                 decision: rule.decision,
                 source: rule.source,
@@ -231,6 +273,8 @@ pub(crate) fn target_of(call: &Call) -> &str {
 pub const MAX_RULES: usize = 64;
 pub const MAX_RULES_BYTES: usize = 16 * 1024;
 pub const MAX_RULE_PATTERN_BYTES: usize = 512;
+pub const MAX_RULE_ARGUMENTS: usize = 8;
+pub const MAX_RULE_ARGUMENT_NAME_BYTES: usize = 64;
 
 #[derive(Clone, Debug, Default)]
 pub struct Rules {
@@ -243,6 +287,13 @@ struct RulesFile {
     rules: Vec<RawRule>,
 }
 
+fn rule_glob(pattern: &str, path_mode: bool) -> Result<globset::Glob, globset::Error> {
+    GlobBuilder::new(pattern)
+        .literal_separator(path_mode)
+        .backslash_escape(true)
+        .build()
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRule {
@@ -250,6 +301,9 @@ struct RawRule {
     #[serde(rename = "match")]
     pattern: String,
     decision: String,
+    /// `Mcp` only: argument name -> glob on the argument's scalar text.
+    #[serde(default)]
+    arguments: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl Rules {
@@ -453,17 +507,38 @@ impl Rules {
                 kind,
                 Kind::Read | Kind::Glob | Kind::Grep | Kind::Edit | Kind::Write
             );
-            GlobBuilder::new(&raw.pattern)
-                .literal_separator(path_mode)
-                .backslash_escape(true)
-                .build()
-                .map_err(|_| "Invalid glob in rules file")?;
+            rule_glob(&raw.pattern, path_mode).map_err(|_| "Invalid glob in rules file")?;
+            let arguments = raw.arguments.unwrap_or_default();
+            if !arguments.is_empty() && kind != Kind::Mcp {
+                return Err("arguments is only supported for Mcp rules");
+            }
+            if arguments.len() > MAX_RULE_ARGUMENTS {
+                return Err("arguments supports 1..8 constraints");
+            }
+            let mut constraints = Vec::with_capacity(arguments.len());
+            for (name, pattern) in arguments {
+                if name.is_empty()
+                    || name.len() > MAX_RULE_ARGUMENT_NAME_BYTES
+                    || name.contains('\0')
+                {
+                    return Err("Invalid argument name in rules file");
+                }
+                if pattern.is_empty()
+                    || pattern.len() > MAX_RULE_PATTERN_BYTES
+                    || pattern.contains('\0')
+                {
+                    return Err("Invalid match pattern in rules file");
+                }
+                rule_glob(&pattern, true).map_err(|_| "Invalid glob in rules file")?;
+                constraints.push(ArgumentRule { name, pattern });
+            }
             target_rules.push(TargetRule {
                 kind,
                 pattern: raw.pattern,
                 decision,
                 path_mode,
                 source,
+                arguments: constraints,
             });
         }
         Ok(Self { target_rules })
@@ -1699,6 +1774,83 @@ mod tests {
     }
 
     #[test]
+    fn mcp_rules_match_scalar_arguments_only_when_constrained() {
+        let target = rules(
+            r#"{"rules":[
+                {"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"text":"*secret*"}},
+                {"tool":"Mcp","match":"mcp__demo__echo","decision":"allow","arguments":{"text":"hello*"}},
+                {"tool":"Mcp","match":"mcp__demo__big","decision":"deny","arguments":{"count":"4","flag":"true"}},
+                {"tool":"Mcp","match":"mcp__demo__obj","decision":"deny","arguments":{"o":"*"}},
+                {"tool":"Mcp","match":"mcp__demo__num","decision":"deny","arguments":{"n":"1.5"}}
+            ]}"#,
+        );
+        let policy = Policy::new(vec![Rule {
+            kind: Some(Kind::Mcp),
+            decision: Decision::Ask,
+        }])
+        .with_target_rules(target.target_rules);
+        let mcp = |name: &str, arguments: &str| {
+            call(
+                "m",
+                ToolInput::Mcp {
+                    name: name.into(),
+                    arguments: arguments.into(),
+                },
+            )
+        };
+        let echo = |text: &str| mcp("mcp__demo__echo", &format!(r#"{{"text":"{text}"}}"#));
+        let demo_deny = RuleHit {
+            decision: Decision::Deny,
+            source: RuleSource::Cli,
+            pattern: "mcp__demo__*",
+        };
+
+        assert_eq!(
+            policy.explain_call(&echo("secret plan")),
+            (Decision::Deny, Some((RuleSource::Cli, "mcp__demo__*"))),
+        );
+        assert_eq!(policy.matched_rules(&echo("secret plan")), vec![demo_deny]);
+        assert_eq!(
+            policy.explain_call(&echo("hello world")),
+            (Decision::Allow, Some((RuleSource::Cli, "mcp__demo__echo"))),
+        );
+        assert_eq!(policy.explain_call(&echo("other")), (Decision::Ask, None));
+        assert!(policy.matched_rules(&echo("other")).is_empty());
+        // A matching deny outranks the argument-constrained allow.
+        assert_eq!(policy.decide_call(&echo("hello secret")), Decision::Deny);
+        for arguments in [
+            r#"{"count":4,"flag":true}"#,
+            r#"{"count":"4","flag":"true"}"#,
+            r#"{"count":4,"flag":true,"extra":"x"}"#,
+        ] {
+            let big = mcp("mcp__demo__big", arguments);
+            assert_eq!(policy.decide_call(&big), Decision::Deny, "{arguments}");
+        }
+        for arguments in [r#"{"count":5,"flag":true}"#, r#"{"flag":true}"#, "{}"] {
+            let big = mcp("mcp__demo__big", arguments);
+            assert_eq!(policy.decide_call(&big), Decision::Ask, "{arguments}");
+        }
+        assert_eq!(
+            policy.decide_call(&mcp("mcp__demo__obj", r#"{"o":"x"}"#)),
+            Decision::Deny,
+        );
+        for arguments in [r#"{"o":null}"#, r#"{"o":[1]}"#, r#"{"o":{"x":1}}"#, "{}"] {
+            let obj = mcp("mcp__demo__obj", arguments);
+            assert_eq!(policy.decide_call(&obj), Decision::Ask, "{arguments}");
+        }
+        assert_eq!(
+            policy.decide_call(&mcp("mcp__demo__num", r#"{"n":1.5}"#)),
+            Decision::Deny,
+        );
+        assert_eq!(
+            policy.decide_call(&mcp("mcp__demo__num", r#"{"n":15}"#)),
+            Decision::Ask,
+        );
+        // The audit target stays the tool name; arguments are never part of it.
+        assert_eq!(target_of(&echo("x")), "mcp__demo__echo");
+    }
+
+    #[test]
     fn rules_file_validation_and_load_bounds() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
@@ -1764,9 +1916,44 @@ mod tests {
                 "Invalid glob in rules file",
             ),
             (
-                "nul-pattern",
-                r#"{"rules":[{"tool":"Read","match":"a\u0000b","decision":"deny"}]}"#,
+                "arguments-non-mcp",
+                r#"{"rules":[{"tool":"Read","match":"a.txt","decision":"deny","arguments":{"a":"b"}}]}"#,
+                "arguments is only supported for Mcp rules",
+            ),
+            (
+                "arguments-too-many",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"a":"1","b":"1","c":"1","d":"1","e":"1","f":"1","g":"1","h":"1","i":"1"}}]}"#,
+                "arguments supports 1..8 constraints",
+            ),
+            (
+                "arguments-long-name",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":"b"}}]}"#,
+                "Invalid argument name in rules file",
+            ),
+            (
+                "arguments-empty-name",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"":"b"}}]}"#,
+                "Invalid argument name in rules file",
+            ),
+            (
+                "arguments-nul-name",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"a\u0000b":"x"}}]}"#,
+                "Invalid argument name in rules file",
+            ),
+            (
+                "arguments-empty-pattern",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"a":""}}]}"#,
                 "Invalid match pattern in rules file",
+            ),
+            (
+                "arguments-bad-glob",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"a":"["}}]}"#,
+                "Invalid glob in rules file",
+            ),
+            (
+                "arguments-non-string",
+                r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"a":1}}]}"#,
+                "Invalid rules file",
             ),
         ] {
             let path = write(name, text);
@@ -2193,6 +2380,16 @@ mod tests {
                 |entry| entry.decision == Decision::Deny && entry.source == RuleSource::Project
             )
         );
+        std::fs::write(
+            dir.join(".rcc").join("rules.json"),
+            r#"{"rules":[{"tool":"Mcp","match":"mcp__demo__*","decision":"deny","arguments":{"text":"secret*"}}]}"#,
+        )
+        .unwrap();
+        let rules = Rules::load_project_auto_from(dir).unwrap();
+        assert_eq!(rules.target_rules.len(), 1);
+        assert_eq!(rules.target_rules[0].decision, Decision::Deny);
+        assert_eq!(rules.target_rules[0].source, RuleSource::Project);
+        assert_eq!(rules.target_rules[0].arguments.len(), 1);
         for decision in ["allow", "ask"] {
             std::fs::write(
                 dir.join(".rcc").join("rules.json"),
