@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-429%20green-10B981?style=flat-square&logo=rust&logoColor=white)
-![Coverage](https://img.shields.io/badge/LLVM%20line-93.53%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.58-f59e0b?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-432%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Coverage](https://img.shields.io/badge/LLVM%20line-93.60%25-10B981?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.59-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -136,16 +136,16 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 160 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 161 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.58`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.59`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (258 tests)
-python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.53%)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (260 tests)
+python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.60%)
 ```
 
 Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-latest` and `macos-latest`, with `scripts/coverage.py` on Ubuntu only; real models, PTY, soak, packaging and mutation scripts are not run in CI. See [67 · GitHub Actions cross-platform verification (Chinese)](docs/67-github-actions-matrix.md).
@@ -155,7 +155,7 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | Area | What it does |
 |---|---|
 | 🤖 **Agent loop** | Up to 8 rounds of model → batch validation → tools → results; up to 4 read-only tools in parallel with results restored in order; cooperative cancellation via Ctrl+C / ESC; exit codes 0/2/3/4/5/130 |
-| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation (stdout+stderr over 4 MiB fails and terminates the process tree) with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock; the temp directory is redirected inside the root) |
+| 🧩 **Tools & files** | 8 tools (`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell`, plus optional `Subagent` and `Skill`) · `.gitignore`-aware snapshot with parallel scanning · edit preview → six-digit confirmation → checkpoint → `restore` · Shell runs one foreground command after confirmation (stdout+stderr over 4 MiB fails and terminates the process tree; since `0.3.59` an optional `stdin` text of up to 16384 bytes is piped to the command and refused under `--sandbox`) with timeout/cancellation process-tree cleanup, optionally under `--sandbox` (Windows Job Object + Low-integrity write isolation, Linux Landlock; the temp directory is redirected inside the root) |
 | 🔌 **Dual protocol** | OpenAI Chat Completions and Anthropic Messages SSE · local `models` / `/model` switching (a successful switch opens a new session and resets permissions) |
 | 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste with whole-paste rollback on overflow), streaming preview, JSONL sessions, `/save PATH` snapshots and `--resume [ID|PATH]`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
@@ -163,13 +163,13 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`), and fails closed; successive matching rewrites are validated and normalized before the next hook sees them (an intermediate invalid rewrite blocks immediately and later hooks do not run) · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook timeouts and a per-question shared budget (hook runtime only), bounded payloads; a 4 MiB combined stdout+stderr read cap fails the hook with `hook output exceeded 4 MiB` and terminates the process tree |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot and the parent's loaded `RCC.md` project preferences (the child request starts with the same `Project preferences from RCC.md` message; none when the parent loaded none or `RCC_NO_RCC=1`; no skill index), ≤8 KiB summary, no write/Shell/recursion; a matching `Subagent` `ask` rule prints an optional `description` label (when supplied) and a bounded prompt preview, then requires six-digit confirmation before the child starts (the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations (interactive approval accepts the token for one call or token + `!` to remember that exact call for the current question; first Always logs `confirm`, later identical calls log `remembered` and skip the prompt while still showing the preview; Once is not stored; memory resets on a new question or process, is not persisted and never overrides Deny, the CLI floor, repeated denials or audit failures); `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression); `ask` rules also cover `Subagent` (bounded prompt preview plus six-digit confirmation before the child starts; the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`); result records carry `approval` as `auto`/`confirm`/`remembered`/`none`; since `0.3.54`, denied result records carry a closed `reason` (`base_deny`, `rule_deny`, `repeated_denial`, `audit_failed`, `read_unavailable`, `execution_deny`), while precheck and non-denied result records carry none |
-| ✅ **Quality** | 429 tests (Rust 171 + Python 258) · 93.53% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 432 tests (Rust 172 + Python 260) · 93.60% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.58` | `429` (Rust 171 + Python 258) | `8` / `17` | `2` | `93.53%` (11479/12271) | `10.29 MB` |
+| `0.3.59` | `432` (Rust 172 + Python 260) | `8` / `17` | `2` | `93.60%` (11603/12396) | `10.37 MiB` |
 
 ## 🔐 Security model (short version)
 
@@ -191,7 +191,7 @@ The model only ever sees these 8 tools, and only the ones your flags expose.
 | `Grep` | Rust regex per line (1-based line numbers, 200-character snippets) | `pattern` (required) |
 | `Edit` | Exact replacement in a file that was `Read` first | `file_path`, `old_string`, `new_string`, `replace_all` (optional) |
 | `Write` | Create an authorized file; never overwrites | `file_path`, `content` |
-| `Shell` | Run one foreground command in `--root` (needs `--allow-shell`) | `command` (required, ≤4096 bytes, non-blank, no NUL), `timeout_ms` (optional, `100..60000`, default `10000`) |
+| `Shell` | Run one foreground command in `--root` (needs `--allow-shell`) | `command` (required, ≤4096 bytes, non-blank, no NUL), `timeout_ms` (optional, `100..60000`, default `10000`), `stdin` (optional, ≤16384 bytes, no NUL; not available under `--sandbox`) |
 | `Subagent` | Read-only child agent in its own context (needs `--allow-subagent` plus `--share-project` or `--allow-read`) | `prompt` (required, ≤4096 bytes), `description` (optional, non-blank after trim, ≤120 Unicode characters, no control characters; shown only in the ask preview) |
 | `Skill` | Load one indexed skill body by name | `name` (required, ≤128 bytes; `source:name` disambiguates) |
 
@@ -280,8 +280,8 @@ The detailed design, acceptance and review documents are currently **Chinese-fir
 ## 🧱 Known boundaries
 
 - **Platform**: verified on Windows x86_64 MSVC locally; Linux/macOS pass GitHub Actions CI since `0.3.26` (`scripts/verify.py`; at `0.3.30` there were 229 tests, 6 Windows-only skips on Ubuntu and 7 on macOS — the extra one is the Shell sandbox rejection path — including the 2 console-window cases from [75](docs/75-windows-console-window.md); run `53061354542` Ubuntu coverage 8663/9378 = 92.38%). Gitee CI results are still unchecked. Two docs-only commits (`73e5cfd`, `e0ad340`; runs `53004100764` and `53062650117`) show a *cancelled* macOS job annotated `The job was not acquired by Runner of type hosted even after multiple attempts`: GitHub's hosted macOS arm64 runners were at capacity, the job never started and nothing was tested (their code is identical to the green runs `53003345666` and `53061354542`). Use **Re-run failed jobs** on such a run rather than reading it as a regression.
-- **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending.
-- **Shell output and side effects**: each stream keeps at most 32 KiB, and stdout and stderr share a 4 MiB combined read cap: exceeding it terminates the process tree and fails with `Shell output exceeded 4 MiB; process tree terminated` (no `exit_code` or retained fragments), while exactly 4 MiB succeeds; stdin is null; stdout/stderr that is not UTF-8 is decoded with the code page `cmd.exe` writes in (the console output code page), then with the OEM and ANSI ones when they are double-byte; text decoded with a single-byte code page is followed by a line saying so, because that decode is a guess, and only when no code page maps the bytes does it fall back to replacement characters (`0.3.31`, finalized in `0.3.37`). A character cut in half at the end of a stream is still UTF-8, and when only the last byte of a stream cannot be decoded the text before it is kept; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
+- **Shell**: foreground single-command execution only, no background sessions. Default has no OS sandbox; `--sandbox` covers Windows Job Object (512 MiB / 32 processes / kill-on-close) plus Low-integrity write isolation (`0.3.29`), and Linux Landlock write restriction to the root with `TMPDIR` redirected into the root (`0.3.30`); macOS is rejected. Network/read isolation, Linux seccomp, and macOS are still pending. An optional `stdin` text (`0.3.59`, ≤16384 bytes) is piped to the command outside the sandbox and refused under `--sandbox` on every platform.
+- **Shell output and side effects**: each stream keeps at most 32 KiB, and stdout and stderr share a 4 MiB combined read cap: exceeding it terminates the process tree and fails with `Shell output exceeded 4 MiB; process tree terminated` (no `exit_code` or retained fragments), while exactly 4 MiB succeeds; stdin is closed unless an optional `stdin` text (`0.3.59`, ≤16384 bytes, shown as an escaped `stdin` line in the approval preview) is supplied, and stdin is refused under `--sandbox`; stdout/stderr that is not UTF-8 is decoded with the code page `cmd.exe` writes in (the console output code page), then with the OEM and ANSI ones when they are double-byte; text decoded with a single-byte code page is followed by a line saying so, because that decode is a guess, and only when no code page maps the bytes does it fall back to replacement characters (`0.3.31`, finalized in `0.3.37`). A character cut in half at the end of a stream is still UTF-8, and when only the last byte of a stream cannot be decoded the text before it is kept; Ctrl+C / ESC ends the whole process tree, but effects that already happened are not rolled back.
 - **Plaintext storage**: session logs and edit checkpoints are unencrypted and never expire automatically; use `--no-save`, `/sessions prune KEEP --older-than DAYS` (filter by the last recorded pair timestamp without automatic expiry) or delete them by hand. Snapshots written by `/save PATH` live wherever PATH points, are plaintext JSONL and also never expire automatically; delete them by hand.
 - **Session snapshots**: `/save PATH` writes a new JSONL snapshot of the current Q&A pairs to any path (the parent directory must already exist; an existing target fails with `Save destination already exists`; an empty session fails with `No pairs to save`; `--no-save` refuses; temp file in the same parent + `sync_all` + `persist_noclobber`; the success line goes to stdout and prints the resume command). `--resume PATH` / `/resume PATH` loads a snapshot as a regular non-symlink file with a valid 16-character `meta.id`, `version=1` and `meta.cwd` equal to the current directory, holding the sidecar lock `<PATH>.lock`; subsequent pairs are appended back to the snapshot and the original session log is unchanged. Snapshots are not listed by `/sessions` and are not removed by `prune`. See [91](docs/91-session-save-as.md).
 - **`--root` sends `RCC.md`**: when `--root DIR` is given and `DIR/RCC.md` exists (UTF-8, ≤16 KiB), it is sent to the provider as project preferences; `RCC_NO_RCC=1` disables this.
