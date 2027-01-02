@@ -380,6 +380,119 @@ class Session(unittest.TestCase):
         self.assertIn('Saving is disabled by --no-save', err)
         self.assertEqual(set(self.folder.glob('*.jsonl')), logs)
 
+    def test_save_snapshot_to_alternative_path_and_resume(self):
+        out, err = self.cli(text='first\nsecond\n/save backup note.jsonl\n/exit\n')
+        self.assertTrue(out.startswith('蓝色\n蓝色\nSaved 2 pairs to backup note.jsonl '), out)
+        match = re.search(r'Saved 2 pairs to backup note\.jsonl \(session (s-[0-9A-Za-z]{16})\); resume with: rcc --resume backup note\.jsonl', out)
+        self.assertIsNotNone(match, out)
+        sid = match.group(1)
+        original = self.log()
+        snapshot = self.root / 'backup note.jsonl'
+        original_lines = original.read_bytes().splitlines()
+        snapshot_lines = snapshot.read_bytes().splitlines()
+        self.assertEqual(len(original_lines), 3)
+        self.assertEqual(len(snapshot_lines), 3)
+        meta = json.loads(snapshot_lines[0])
+        self.assertEqual(meta['id'], sid)
+        self.assertEqual(meta['version'], 1)
+        self.assertTrue(os.path.samefile(meta['cwd'], self.root))
+        self.assertEqual(meta['model'], 'mock')
+        self.assertTrue(meta['endpoint'].startswith('http://127.0.0.1:'))
+        self.assertTrue(meta['endpoint'].endswith('/v1/chat/completions'))
+        self.assertEqual(json.loads(original_lines[0])['id'], original.stem)
+        out, err = self.cli('--resume', 'backup note.jsonl', text='third\n/exit\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Resumed:', err)
+        self.assertEqual(len(snapshot.read_bytes().splitlines()), 4)
+        self.assertEqual(len(original.read_bytes().splitlines()), 3)
+        self.assertEqual(self.messages(), ['first', '蓝色', 'second', '蓝色', 'third'])
+        out, err = self.cli(text='/resume backup note.jsonl\n/history\n/exit\n')
+        self.assertIn('Resumed:', err)
+        self.assertIn('1: first', out)
+        self.assertIn('3: third', out)
+        self.assertNotIn(sid, self.cli('sessions')[0])
+
+    def test_save_snapshot_refuses_overwrite_no_save_and_empty(self):
+        out, err = self.cli(text='first\n/save backup.jsonl\n/exit\n')
+        self.assertTrue(out.startswith('蓝色\nSaved 1 pairs to backup.jsonl '), out)
+        snapshot = self.root / 'backup.jsonl'
+        before = snapshot.read_bytes()
+        self.assertEqual(len(before.splitlines()), 2)
+        out, err = self.cli('--resume', 'backup.jsonl', text='/save backup.jsonl\n/exit\n')
+        self.assertEqual(out, '')
+        self.assertIn('Save destination already exists', err)
+        self.assertEqual(snapshot.read_bytes(), before)
+        out, err = self.cli('--no-save', text='first\n/save x.jsonl\n/exit\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Saving is disabled by --no-save', err)
+        self.assertFalse((self.root / 'x.jsonl').exists())
+        out, err = self.cli(text='/save empty.jsonl\n/exit\n')
+        self.assertEqual(out, '')
+        self.assertIn('No pairs to save', err)
+        self.assertFalse((self.root / 'empty.jsonl').exists())
+        out, err = self.cli(text='first\n/save missing/note.jsonl\n/exit\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Save failed', err)
+        self.assertFalse((self.root / 'missing').exists())
+
+    def test_save_snapshot_rescues_degraded_session(self):
+        (self.home / '.rcc').mkdir()
+        block = self.home / '.rcc' / 'sessions'
+        block.write_text('not a directory', encoding='utf-8')
+        out, err = self.cli(text='first\nsecond\n/save rescue.jsonl\n/exit\n')
+        self.assertTrue(out.startswith('蓝色\n蓝色\nSaved 2 pairs to rescue.jsonl '), out)
+        self.assertEqual(err.count('session save failed'), 1, err)
+        snapshot = self.root / 'rescue.jsonl'
+        self.assertEqual(len(snapshot.read_bytes().splitlines()), 3)
+        self.assertEqual(block.read_text(encoding='utf-8'), 'not a directory')
+        out, err = self.cli('--resume', 'rescue.jsonl', text='third\n/exit\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Resumed:', err)
+        self.assertEqual(len(snapshot.read_bytes().splitlines()), 4)
+        self.assertEqual(self.messages(), ['first', '蓝色', 'second', '蓝色', 'third'])
+
+    def test_save_snapshot_rescues_externally_changed_session(self):
+        self.cli(text='first\n')
+        path = self.log()
+        os.chmod(path, 0o444)
+        with subprocess.Popen([mock.BIN, '--resume', path.stem], env=self.env, cwd=self.root,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as p:
+            p.stdin.write(b'second\n')
+            p.stdin.flush()
+            head = self.recover_after_warning(p, lambda: os.chmod(path, 0o666))
+            with path.open('ab') as changed:
+                changed.write(b'{}\n')
+            p.stdin.write(b'/save rescue.jsonl\n/exit\n')
+            p.stdin.flush()
+            out, tail = p.communicate(timeout=8)
+            out, err = out.decode(), (head + tail).decode()
+        self.assertEqual(p.returncode, 0, err)
+        self.assertTrue(out.startswith('蓝色\nSaved 2 pairs to rescue.jsonl '), out)
+        self.assertIn('session save failed', err)
+        self.assertNotIn('save failed again', err)
+        snapshot = self.root / 'rescue.jsonl'
+        self.assertEqual(len(snapshot.read_bytes().splitlines()), 3)
+        self.assertIn(b'{}\n', path.read_bytes())
+        out, err = self.cli('--resume', 'rescue.jsonl', text='third\n/exit\n')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn('Resumed:', err)
+        self.assertEqual(len(snapshot.read_bytes().splitlines()), 4)
+        self.assertEqual(self.messages(), ['first', '蓝色', 'second', '蓝色', 'third'])
+
+    def test_save_snapshot_path_lock_is_busy(self):
+        self.cli(text='first\n/save backup.jsonl\n')
+        with subprocess.Popen([mock.BIN, '--resume', 'backup.jsonl'], env=self.env, cwd=self.root,
+                              stdin=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            timer = threading.Timer(8, p.kill)
+            timer.start()
+            try:
+                self.assertIn(b'Resumed:', p.stderr.readline() + p.stderr.readline())
+                self.assertIn('busy', self.cli('--resume', 'backup.jsonl', code=2)[1])
+            finally:
+                timer.cancel()
+                p.communicate(b'/exit\n', timeout=3)
+
     def test_memory_and_multiline(self):
         out,_ = self.cli('--no-save',text='first\\\nsecond\n/history\n/help\n/exit\nignored\n')
         self.assertIn('1: first\nsecond',out)

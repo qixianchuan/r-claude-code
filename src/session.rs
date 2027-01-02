@@ -81,6 +81,7 @@ struct Log {
     committed: u64,
     _writer: File,
     meta: Meta,
+    path: PathBuf,
 }
 #[derive(Default)]
 pub struct Session {
@@ -140,16 +141,15 @@ fn append(file: &mut File, item: &impl Serialize) -> Result<()> {
 
 impl Log {
     fn record(&mut self, pair: &Pair) -> Result<()> {
-        let dir = dir()?;
-        let path = dir.join(format!("{}.jsonl", self.meta.id));
-        let mut file = open(&self.meta.id, true)?;
+        let path = self.path.clone();
+        let mut file = open_path(&path, true)?;
         let info = file.metadata().map_err(|_| IO)?;
         if info.len() != self.observed || info.modified().ok() != self.modified {
             return Err("Session changed externally; reopen before continuing");
         }
         if self.committed < self.observed {
             // Repair only when a new complete pair can be saved. Keep the old log on failure.
-            let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|_| IO)?;
+            let mut temp = tempfile::NamedTempFile::new_in(parent_dir(&path)).map_err(|_| IO)?;
             let copied = std::io::copy(&mut file.take(self.committed), temp.as_file_mut())
                 .map_err(|_| IO)?;
             if copied != self.committed {
@@ -160,31 +160,30 @@ impl Log {
             if info.len() != self.observed || info.modified().ok() != self.modified {
                 return Err("Session changed externally");
             }
-            file = temp.persist(path).map_err(|_| "Session repair failed")?;
+            file = temp.persist(&path).map_err(|_| "Session repair failed")?;
             eprintln!("Repaired incomplete session tail");
         } else {
             append(&mut file, pair)?;
         }
         self.observed = file.metadata().map_err(|_| IO)?.len();
         drop(file);
-        self.modified = dir_path(&self.meta.id)?
-            .metadata()
-            .map_err(|_| IO)?
-            .modified()
-            .ok();
+        self.modified = path.metadata().map_err(|_| IO)?.modified().ok();
         self.committed = self.observed;
         Ok(())
     }
-    fn lock(id: &str) -> Result<File> {
+    fn lock_file(path: &Path) -> Result<File> {
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(lock_path(id)?)
+            .open(path)
             .map_err(|_| IO)?;
         file.try_lock().map_err(|_| "Session busy")?;
         Ok(file)
+    }
+    fn lock(id: &str) -> Result<File> {
+        Self::lock_file(&lock_path(id)?)
     }
     fn create((endpoint, model): (&str, &str), pairs: &[Pair]) -> Result<Self> {
         if pairs.is_empty() {
@@ -219,15 +218,13 @@ impl Log {
         }
         let observed = temp.as_file().metadata().map_err(|_| IO)?.len();
         temp.keep().map_err(|_| IO)?;
+        let path = dir_path(&meta.id)?;
         Ok(Self {
-            modified: dir_path(&meta.id)?
-                .metadata()
-                .map_err(|_| IO)?
-                .modified()
-                .ok(),
+            modified: path.metadata().map_err(|_| IO)?.modified().ok(),
             observed,
             committed: observed,
             meta,
+            path,
             _writer: writer,
         })
     }
@@ -249,8 +246,26 @@ fn lock_path(id: &str) -> Result<PathBuf> {
     }
     Ok(dir()?.join(format!("{id}.lock")))
 }
-fn open(id: &str, write: bool) -> Result<File> {
-    let path = dir_path(id)?;
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+fn lock_path_for(path: &Path) -> PathBuf {
+    let standard = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(valid);
+    if standard {
+        path.with_extension("lock")
+    } else {
+        let mut lock = path.as_os_str().to_owned();
+        lock.push(".lock");
+        PathBuf::from(lock)
+    }
+}
+fn open_path(path: &Path, write: bool) -> Result<File> {
     let info = path.symlink_metadata().map_err(|_| BAD)?;
     if crate::files::linked(&info) || !info.is_file() || info.len() > MAX {
         return Err(BAD);
@@ -262,13 +277,34 @@ fn open(id: &str, write: bool) -> Result<File> {
         .map_err(|_| "Session cannot be opened")?;
     Ok(file)
 }
+fn open(id: &str, write: bool) -> Result<File> {
+    open_path(&dir_path(id)?, write)
+}
 
 fn load(id: &str) -> Result<Session> {
-    if !dir_path(id)?.is_file() {
+    let path = dir_path(id)?;
+    if !path.is_file() {
         return Err(BAD);
     }
     let writer = Log::lock(id)?;
-    let file = open(id, false)?;
+    load_from(&path, writer, Some(id))
+}
+
+fn load_path(path: &str) -> Result<Session> {
+    let path = Path::new(path);
+    if path.as_os_str().is_empty() || path.to_string_lossy().chars().any(char::is_control) {
+        return Err(BAD);
+    }
+    let info = path.symlink_metadata().map_err(|_| BAD)?;
+    if crate::files::linked(&info) || !info.is_file() || info.len() > MAX {
+        return Err(BAD);
+    }
+    let writer = Log::lock_file(&lock_path_for(path))?;
+    load_from(path, writer, None)
+}
+
+fn load_from(path: &Path, writer: File, expected_id: Option<&str>) -> Result<Session> {
+    let file = open_path(path, false)?;
     let initial = file.metadata().map_err(|_| IO)?;
     let observed = initial.len();
     if observed > MAX {
@@ -278,7 +314,11 @@ fn load(id: &str) -> Result<Session> {
     let mut line = Vec::new();
     let mut committed = reader.read_until(b'\n', &mut line).map_err(|_| IO)? as u64;
     let meta: Meta = serde_json::from_slice(&line).map_err(|_| BAD)?;
-    if meta.id != id || meta.version != 1 || meta.cwd != cwd()? {
+    if !valid(&meta.id)
+        || expected_id.is_some_and(|id| meta.id.as_str() != id)
+        || meta.version != 1
+        || meta.cwd != cwd()?
+    {
         return Err(BAD);
     }
     let mut pairs = Vec::new();
@@ -308,6 +348,7 @@ fn load(id: &str) -> Result<Session> {
             observed,
             committed,
             meta,
+            path: path.to_path_buf(),
             _writer: writer,
         }),
         save_failed: false,
@@ -534,6 +575,55 @@ pub fn export(path: &str, id: &str, pairs: &[Pair]) -> Result<()> {
     Ok(())
 }
 
+pub fn save_as(path: &str, identity: (&str, &str), pairs: &[Pair]) -> Result<String> {
+    if path.is_empty() || path.chars().any(char::is_control) {
+        return Err("Invalid save path");
+    }
+    if pairs.is_empty() {
+        return Err("No pairs to save");
+    }
+    let target = Path::new(path);
+    let parent = parent_dir(target);
+    let mut temp = tempfile::Builder::new()
+        .prefix("s-")
+        .suffix(".jsonl")
+        .rand_bytes(16)
+        .tempfile_in(parent)
+        .map_err(|_| "Save failed")?;
+    let id = temp
+        .path()
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or("Save failed")?
+        .to_owned();
+    let meta = Meta {
+        version: 1,
+        id: id.clone(),
+        cwd: cwd().map_err(|_| "Save failed")?,
+        endpoint: identity.0.into(),
+        model: identity.1.into(),
+        created: now(),
+    };
+    let written = (|| -> Result<()> {
+        append(temp.as_file_mut(), &meta)?;
+        for pair in pairs {
+            append(temp.as_file_mut(), pair)?;
+        }
+        temp.as_file().sync_all().map_err(|_| IO)?;
+        Ok(())
+    })();
+    if let Err(error) = written {
+        return Err(if error == IO { "Save failed" } else { error });
+    }
+    match temp.persist_noclobber(target) {
+        Ok(_) => Ok(id),
+        Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+            Err("Save destination already exists")
+        }
+        Err(_) => Err("Save failed"),
+    }
+}
+
 impl Session {
     pub fn latest() -> Result<String> {
         list()?
@@ -547,10 +637,22 @@ impl Session {
             Some(id) => id.to_owned(),
             None => Self::latest()?,
         };
-        load(&id)
+        if valid(&id) {
+            load(&id)
+        } else {
+            load_path(&id)
+        }
     }
     pub fn id(&self) -> &str {
         self.log.as_ref().map_or("(new)", |l| l.meta.id.as_str())
+    }
+    pub fn path(&self) -> Option<&Path> {
+        self.log.as_ref().map(|log| log.path.as_path())
+    }
+    pub fn saved_identity(&self) -> Option<(&str, &str)> {
+        self.log
+            .as_ref()
+            .map(|log| (log.meta.endpoint.as_str(), log.meta.model.as_str()))
     }
     pub fn verify(&self, identity: (&str, &str)) -> Result<()> {
         if let Some(log) = &self.log
@@ -775,6 +877,103 @@ mod tests {
         fs::write(&file, other).unwrap();
         assert!(load(&id).is_err());
         fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn snapshot_save_and_resume_from_alternative_path() {
+        if std::env::var_os("RCC_RESUME_CHILD").is_none() {
+            let temp = tempfile::tempdir().unwrap();
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "session::tests::snapshot_save_and_resume_from_alternative_path",
+                ])
+                .current_dir(temp.path())
+                .env("HOME", temp.path())
+                .env("LOCALAPPDATA", temp.path())
+                .env("RCC_RESUME_CHILD", "1")
+                .output()
+                .unwrap();
+            assert!(
+                child.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&child.stdout),
+                String::from_utf8_lossy(&child.stderr)
+            );
+            return;
+        }
+        let home = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+        let identity = ("mock", "m");
+        let lines = |path: &Path| {
+            fs::read(path)
+                .unwrap()
+                .iter()
+                .filter(|b| **b == b'\n')
+                .count()
+        };
+        let mut s = Session::default();
+        s.remember("q1".into(), "a1".into(), Usage::default(), true, identity)
+            .unwrap();
+        s.remember("q2".into(), "a2".into(), Usage::default(), true, identity)
+            .unwrap();
+        let original_id = s.id().to_owned();
+        let original = dir_path(&original_id).unwrap();
+        let original_bytes = fs::read(&original).unwrap();
+        let snapshot = home.join("backup snapshot.jsonl");
+        let snapshot_text = snapshot.to_string_lossy().into_owned();
+        let new_id = save_as(&snapshot_text, identity, &s.pairs).unwrap();
+        assert!(valid(&new_id));
+        assert_ne!(new_id, original_id);
+        assert_eq!(lines(&snapshot), 3);
+        let first = fs::read(&snapshot).unwrap();
+        let meta: Meta =
+            serde_json::from_slice(first.split(|b| *b == b'\n').next().unwrap()).unwrap();
+        assert_eq!((meta.id.as_str(), meta.version), (new_id.as_str(), 1));
+        assert_eq!((meta.endpoint.as_str(), meta.model.as_str()), identity);
+        assert_eq!(meta.cwd, cwd().unwrap());
+
+        let mut resumed = Session::resume(Some(&snapshot_text)).unwrap();
+        assert_eq!(resumed.id(), new_id.as_str());
+        assert_eq!(resumed.path(), Some(snapshot.as_path()));
+        assert_eq!(resumed.saved_identity(), Some(identity));
+        assert_eq!(resumed.pairs.len(), 2);
+        resumed
+            .remember("q3".into(), "a3".into(), Usage::default(), true, identity)
+            .unwrap();
+        assert_eq!(lines(&snapshot), 4);
+        assert_eq!(lines(&original), 3);
+        drop(resumed);
+        assert_eq!(
+            Session::resume(Some(&snapshot_text)).unwrap().pairs.len(),
+            3
+        );
+        assert_eq!(fs::read(&original).unwrap(), original_bytes);
+
+        let before = fs::read(&snapshot).unwrap();
+        assert_eq!(
+            save_as(&snapshot_text, identity, &s.pairs),
+            Err("Save destination already exists")
+        );
+        assert_eq!(fs::read(&snapshot).unwrap(), before);
+        assert_eq!(
+            save_as(&snapshot_text, identity, &[]),
+            Err("No pairs to save")
+        );
+        assert_eq!(save_as("", identity, &s.pairs), Err("Invalid save path"));
+        assert_eq!(
+            save_as("bad\nname", identity, &s.pairs),
+            Err("Invalid save path")
+        );
+
+        let broken = home.join("broken.jsonl");
+        let broken_text = broken.to_string_lossy().into_owned();
+        let mut bad = before.clone();
+        let start = bad.iter().position(|b| *b == b'\n').unwrap() + 1;
+        let end = bad[start..].iter().position(|b| *b == b'\n').unwrap() + start;
+        bad.splice(start..end, b"{}\n".iter().copied());
+        fs::write(&broken, bad).unwrap();
+        assert_eq!(Session::resume(Some(&broken_text)).err(), Some(BAD));
+        drop(s);
+        fs::remove_file(&original).unwrap();
     }
     #[test]
     fn save_retry_contract() {

@@ -9,7 +9,7 @@ use rcc::{Message, Outcome, Status};
 use std::io::{self, IsTerminal, Write};
 
 type Result<T> = std::result::Result<T, &'static str>;
-const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID]  /save  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP [--dry-run] [--older-than DAYS]  Delete old sessions for this directory (current session always kept; sidecar locks go with them)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
+const HELP: &str = "/help  /history  /usage  /sessions  /resume [ID|PATH]  /save [PATH]  /export PATH  /clear  /exit\n/mcp [status | list | schema openai|anthropic | call demo.echo TEXT]  In-memory demo\n/save  Retry writing a session that fell back to memory after a save failure\n/save PATH  Save the current transcript as a new session file (resume with --resume PATH)\n/export PATH  Write the current transcript as Markdown to a new file\n/sessions prune KEEP [--dry-run] [--older-than DAYS]  Delete old sessions for this directory (current session always kept; sidecar locks go with them)\nEnd a line with \\ to continue. /clear starts a new session and drops file access.";
 
 fn sessions() -> Result<()> {
     let entries = session::list()?;
@@ -123,6 +123,13 @@ fn input() -> Result<Option<String>> {
             text.push_str(line);
             return Ok(Some(text));
         }
+    }
+}
+
+fn same_file(arg: &str, path: &std::path::Path) -> bool {
+    match (std::fs::canonicalize(arg), std::fs::canonicalize(path)) {
+        (Ok(arg), Ok(path)) => arg == path,
+        _ => false,
     }
 }
 
@@ -632,14 +639,18 @@ pub fn start(args: &[String]) -> Result<u8> {
                     }
                 },
                 ["/sessions"] => sessions()?,
-                ["/resume"] | ["/resume", _] if save => {
-                    let latest = if words.len() == 1 {
-                        Session::latest().ok()
+                ["/resume", ..] if save => {
+                    let arg = trimmed["/resume".len()..].trim();
+                    let latest;
+                    let id = if arg.is_empty() {
+                        latest = Session::latest().ok();
+                        latest.as_deref()
                     } else {
-                        None
+                        Some(arg)
                     };
-                    let id = words.get(1).copied().or(latest.as_deref());
-                    if id == Some(current.id()) {
+                    let same = id
+                        .is_some_and(|arg| current.path().is_some_and(|path| same_file(arg, path)));
+                    if id == Some(current.id()) || same {
                         scope = Scope::default();
                         denials = DenialTracker::default();
                         eprintln!("Current session; no file access");
@@ -663,6 +674,34 @@ pub fn start(args: &[String]) -> Result<u8> {
                     } else if let Some(client) = &engine {
                         // `retry_save` prints the outcome; interactive commands keep the exit code.
                         let _ = current.retry_save(client.provider.identity());
+                    }
+                }
+                ["/save", ..] => {
+                    if !save {
+                        eprintln!("Saving is disabled by --no-save");
+                    } else {
+                        let path = trimmed["/save".len()..].trim();
+                        if path.is_empty() {
+                            eprintln!("Usage: /save [PATH]");
+                        } else if current.pairs.is_empty() {
+                            eprintln!("No pairs to save");
+                        } else {
+                            let identity = current.saved_identity().or_else(|| {
+                                engine.as_ref().map(|client| client.provider.identity())
+                            });
+                            match identity {
+                                Some(identity) => {
+                                    match session::save_as(path, identity, &current.pairs) {
+                                        Ok(id) => print_safe(&format!(
+                                            "Saved {} pairs to {path} (session {id}); resume with: rcc --resume {path}",
+                                            current.pairs.len()
+                                        )),
+                                        Err(e) => eprintln!("{e}"),
+                                    }
+                                }
+                                None => eprintln!("Save failed"),
+                            }
+                        }
                     }
                 }
                 _ => eprintln!("Unknown or unavailable command; use /help"),
