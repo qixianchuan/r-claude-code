@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Mcp 规则按参数约束 · 0.3.58
+
+基线 `b4c18d8`（`0.3.57`）。PERM-03：`Mcp` 规则此前只匹配完整工具名，`allow` 某工具等于自动批准它的所有参数，文档把它列为边界；本批给规则 `RawRule` 加可选 `arguments` 对象（仅 `Mcp`，1..8 个「参数名 → glob」，名称 1..64 字节、glob 1..512 字节、无 NUL、可编译，值必须是字符串），解析进 `TargetRule.arguments`；`TargetRule::matches` 先按工具名 glob 命中，再把 `hook_input` 的 canonical JSON 参数按名字取标量做文本匹配：字符串原样、数字/布尔按 JSON 文本、`null`/数组/对象永不匹配；列出的每个参数都必须存在且命中，未列出的参数忽略。只有名称与全部参数约束同时命中的规则才参与 Deny > Ask > Allow 合并，`explain_call`/`matched_rules`/`rule_match` 口径不变；CLI 下限、Deny 优先、重复拒绝计数、审批预览、`allow-always` 记忆与结果审计 `reason` 均未改动；隐式项目 deny 规则同样可用，非法规则仍联网前退出码 2。
+
+| 专题 | 结论 |
+|---|---|
+|[104 Mcp 规则按参数约束复核](104-mcp-argument-rules.md)|Rust 160 单测 + 11 集成 = 171、Python 258（12 文件）、合计 429、覆盖率 11479/12271 = 93.53%、Release `rcc 0.3.58` 10,785,792 字节（10.29 MiB）；新增 1 单测 + 1 e2e + 8 条非法单测用例 + 4 条非法 e2e；修前 0.3.57 基线 `b4c18d8` 新 e2e `Ran 1 test in 2.513s`、`FAILED (failures=1)`、`AssertionError: 2 != 0 : Invalid rules file`（`tests/mcp_stdio.py:369`，基线把 `arguments` 当未知字段拒绝、退出码 2）；实现期修正 apply_patch 锚点在 cargo fmt 重排后失配改用 node:fs、`Glob` 需 `globset::Glob` 与 match 臂类型统一、4 处 `assert_eq` 漏 `!`、版本升级后 `Cargo.lock` 需一次非 `--locked` 构建；边界：只按参数名 + 标量文本匹配、不解析语义、不进审计、不改 `Ask` 的确认文案与 `allow-always` 键（仍按完整参数串）、未实测 Unix 与真实模型|
+
 ## 子代理继承 RCC.md 项目偏好 · 0.3.57
 
 基线 `3bef4cb`（`0.3.56`）。SUBAGENT-01：`Registry::readonly_child` 此前硬编码 `instructions: None`，父请求以 `Project preferences from RCC.md` 开头而子请求只有 `prompt`；本批改为 `instructions: self.instructions.clone()`，子代理内层 `try_run` 仍经 `context::fit(body, History::default(), window, instructions, skills)` 组装请求，`instructions` 存在时生成与父相同的偏好用户消息再接 `prompt`，`skills` 仍为 `None` 不追加技能索引；父未加载（无 `RCC.md`、未传 `--root` 或 `RCC_NO_RCC=1`）时子请求仍恰为 `[{"role":"user","content":"<prompt>"}]`。不重新读取磁盘、不新增开关、不扩权限：子注册表只读规则、独立拒绝计数、`Hooks::empty()`、`Bridge::empty()`、审批/审计/预算与 `/usage` 口径均未改动。

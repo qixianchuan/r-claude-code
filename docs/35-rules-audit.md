@@ -34,7 +34,7 @@
 | `time_ms` | Unix 毫秒时间戳 |
 | `phase` | `precheck`（预检决策，`0.3.15` 起）或 `result`（调用结果，`0.3.15` 起） |
 | `tool` | 工具名：`Read` / `Glob` / `Grep` / `Edit` / `Write` / `Shell` / `Subagent` / `Mcp` |
-| `target` | 被审计的目标字符串，最多 256 字符（超出追加 `…`）；来源与权限规则的目标口径一致：`Read/Edit/Write` 为 `file_path`，`Glob/Grep` 为 `pattern`，`Shell` 为原始 `command`，`Subagent` 为 `prompt`，`Mcp` 为完整工具名（不含参数） |
+| `target` | 被审计的目标字符串，最多 256 字符（超出追加 `…`）；来源与权限规则的目标口径一致：`Read/Edit/Write` 为 `file_path`，`Glob/Grep` 为 `pattern`，`Shell` 为原始 `command`，`Subagent` 为 `prompt`，`Mcp` 为完整工具名（不含参数；`0.3.58` 起规则的 `arguments` 约束也不入审计，见 [99](99-mcp-argument-rules.md)） |
 | `base` | 仅 `precheck`：CLI 能力下限决策：`allow` / `ask` / `deny` |
 | `decision` | 仅 `precheck`：合并用户/CLI/项目规则后的调用决策；连续拒绝封锁时为 `deny` |
 | `repeated_denial` | 仅 `precheck`：是否触发“同工具同目标连续 3 次拒绝后直接拒绝”的封锁 |
@@ -79,5 +79,5 @@
 
 - `0.3.15` 起记录审批/执行结果状态（`phase=result` + `status`），`0.3.17` 起预检记录命中的规则来源与模式（`rule_source`/`rule_match`，只记最高优先级一条，同优先级取 user→cli→project 先出现者；Glob/Grep 逐文件过滤仍为 `base`），`0.3.20` 起追加持有 `<FILE>.lock` 独占锁并支持按大小轮转 `<FILE>.1..N`（`RCC_AUDIT_ROTATE_BYTES`；`0.3.45` 起 `RCC_AUDIT_ROTATE_GENERATIONS=1..=16` 控制代数，缺省单备份，见 [86](86-audit-multi-generation-rotation.md)），`0.3.21` 起结果记录以 `approval` 区分 `auto`/`confirm`/`none`（`auto` 不细分 base 与规则 allow，规则来源看 precheck 的 `rule_source`），`0.3.55` 起新增 `remembered`（当前问题内精确调用已用 `!` 记住，见 [96](96-allow-always-approval.md)），但仍不记录审批耗时、错误消息或规则文件绝对路径；全部命中规则自 `0.3.44` 起由预检记录的 `rule_matches` 列出（`Glob`/`Grep` 逐路径过滤仍不在其列）；不是完整安全事件日志。
 - 不做压缩归档；超过配置代数的最旧备份在轮转时删除；追加由 `<FILE>.lock` 侧车锁在 RCC 进程间串行化，外部非协作进程直接写审计文件不受约束。
-- `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数。
+- `target` 只保留前 256 字符，长命令/prompt 的命令尾部不会进入审计；`Mcp` 不记录参数（`0.3.58` 起规则可用 `arguments` 按参数约束，见 [99](99-mcp-argument-rules.md)，但 `target`/`rule_match`/`rule_matches` 仍只记工具名与名称 glob）。
 - 隐式项目规则自动发现已于 `0.3.43` 支持 deny-only（见 [84](84-project-rules-auto-discovery.md)）；`0.3.44` 起预检记录的 `rule_matches` 列出全部语法命中（见 [85](85-rule-hit-enumeration.md)），问题内精确调用的 `allow-always` 已由 `0.3.55` 支持（见 [96](96-allow-always-approval.md)），但仍无 always-deny、规则命中差异诊断或跨会话信任持久化；`Read` 路径 deny 不自动扩大为 Glob/Grep 过滤。
