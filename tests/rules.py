@@ -257,9 +257,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[0]['rule_match'], 'secret.txt')
         self.assertEqual(records[1]['tool'], 'Read')
         self.assertEqual(records[1]['target'], 'secret.txt')
+        self.assertNotIn('reason', records[0])
         self.assertEqual(records[1]['status'], 'denied')
         self.assertEqual(records[1]['approval'], 'none')
+        self.assertEqual(records[1]['reason'], 'rule_deny')
+        self.assertNotIn('message', records[1])
         self.assertEqual(records[2]['target'], 'ok.txt')
+        self.assertNotIn('reason', records[2])
         self.assertEqual(records[2]['decision'], 'allow')
         self.assertEqual(records[2]['rule_source'], 'base')
         self.assertIsNone(records[2]['rule_match'])
@@ -267,6 +271,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[3]['status'], 'ok')
         self.assertEqual(records[3]['approval'], 'auto')
         self.assertNotIn('content', records[3])
+        self.assertNotIn('reason', records[3])
 
         self.server.requests.clear()
         proc = self.run_plain(
@@ -379,6 +384,53 @@ class Rules(unittest.TestCase):
         self.assertEqual(records[1]['status'], 'declined')
         self.assertEqual(records[1]['approval'], 'confirm')
         self.assertEqual(self.tool_results(self.server.requests[-1]), ['Declined'])
+
+    def test_rules_audit_records_denial_reasons(self):
+        (self.root / 'ok.txt').write_text('hello', encoding='utf-8')
+        audit = self.dir / 'deny-audit.jsonl'
+        self.server.responses = [
+            (200, tools(frame('Read', dict(file_path='ok.txt')))),
+            (200, mock.ANSWER),
+        ]
+        proc = self.run_plain('--root', str(self.root), '--rules-audit', str(audit))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([r['phase'] for r in records], ['precheck', 'result'])
+        self.assertNotIn('reason', records[0])
+        self.assertEqual(records[1]['status'], 'denied')
+        self.assertEqual(records[1]['approval'], 'none')
+        self.assertEqual(records[1]['reason'], 'base_deny')
+        self.assertNotIn('message', records[1])
+        self.assertEqual(self.tool_results(self.server.requests[-1]), ['Tool denied'])
+
+        audit = self.dir / 'missing-audit.jsonl'
+        self.server.requests.clear()
+        self.server.responses = [
+            (200, tools({**frame('Read', dict(file_path='missing.txt')), 'id': f'm{i}'}))
+            for i in range(4)
+        ] + [(200, mock.ANSWER)]
+        proc = self.run_plain(
+            '--root', str(self.root), '--share-project', '--rules-audit', str(audit),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        records = [json.loads(line) for line in audit.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(len(records), 8)
+        prechecks = [r for r in records if r['phase'] == 'precheck']
+        results = [r for r in records if r['phase'] == 'result']
+        self.assertEqual(len(prechecks), 4)
+        self.assertTrue(all('reason' not in r for r in prechecks))
+        self.assertEqual(
+            [r['reason'] for r in results],
+            ['read_unavailable', 'read_unavailable', 'read_unavailable', 'repeated_denial'],
+        )
+        self.assertTrue(all(r['status'] == 'denied' for r in results))
+        self.assertTrue(all('message' not in r for r in results))
+        self.assertEqual(results[-1]['approval'], 'none')
+        self.assertTrue(
+            self.tool_results(self.server.requests[-1])[-1].startswith(
+                'Tool denied: repeated attempts for Read'
+            )
+        )
 
     def test_rules_audit_records_failure_reason(self):
         audit = self.dir / 'fail-audit.jsonl'
