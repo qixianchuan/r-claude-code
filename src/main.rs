@@ -140,7 +140,7 @@ fn hook_input(call: &Call) -> String {
         rcc::ToolInput::Edit(edit) => edit.file_path.clone(),
         rcc::ToolInput::Write(create) => create.file_path.clone(),
         rcc::ToolInput::Shell(shell) => shell.command.clone(),
-        rcc::ToolInput::Subagent(prompt) => prompt.clone(),
+        rcc::ToolInput::Subagent { prompt, .. } => prompt.clone(),
         rcc::ToolInput::Skill(name) => name.clone(),
         rcc::ToolInput::Mcp { name, arguments } => format!("{name} {arguments}"),
     }

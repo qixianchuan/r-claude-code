@@ -44,6 +44,12 @@ class Subagent(unittest.TestCase):
 
         parent = self.server.requests[0][2]
         self.assertEqual(names(parent), ['Read', 'Subagent', 'Skill'])
+        subagent_tool = next(
+            tool for tool in parent['tools'] if tool['function']['name'] == 'Subagent')
+        params = subagent_tool['function']['parameters']
+        self.assertEqual(params['required'], ['prompt'])
+        self.assertEqual(params['properties']['description']['type'], 'string')
+        self.assertEqual(params['properties']['description']['maxLength'], 120)
         self.assertEqual(parent['messages'][0]['role'], 'system')
         self.assertIn('builtin:rust-review', parent['messages'][0]['content'])
         self.assertEqual(parent['messages'][1], {'role': 'user', 'content': 'ask'})
@@ -169,6 +175,7 @@ class Subagent(unittest.TestCase):
                             break
                     self.assertIsNotNone(token, preview)
                     self.assertIn(b'SUBAGENT', preview)
+                    self.assertIn(b'description Summarize the file', preview)
                     self.assertIn(b'summarize a.txt', preview)
                     answer = token if reply else b'no'
                     out, err = p.communicate(answer + b'\n', timeout=5)
@@ -180,7 +187,8 @@ class Subagent(unittest.TestCase):
                         p.kill()
 
         out, requests = run([
-            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, call_event('Subagent', {
+                'prompt': 'summarize a.txt', 'description': 'Summarize the file'})),
             (200, answer('inner summary')),
             (200, answer('outer final')),
         ], True)
@@ -191,7 +199,8 @@ class Subagent(unittest.TestCase):
         ])
 
         out, requests = run([
-            (200, call_event('Subagent', {'prompt': 'summarize a.txt'})),
+            (200, call_event('Subagent', {
+                'prompt': 'summarize a.txt', 'description': 'Summarize the file'})),
             (200, answer('outer final')),
         ], False)
         self.assertEqual(out, 'outer final\n')

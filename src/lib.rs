@@ -38,9 +38,15 @@ pub enum ToolInput {
     Edit(Edit),
     Write(Create),
     Shell(Shell),
-    Subagent(String),
+    Subagent {
+        prompt: String,
+        description: Option<String>,
+    },
     Skill(String),
-    Mcp { name: String, arguments: String },
+    Mcp {
+        name: String,
+        arguments: String,
+    },
 }
 impl Call {
     pub fn kind(&self) -> Kind {
@@ -51,7 +57,7 @@ impl Call {
             ToolInput::Edit(_) => Kind::Edit,
             ToolInput::Write(_) => Kind::Write,
             ToolInput::Shell(_) => Kind::Shell,
-            ToolInput::Subagent(_) => Kind::Subagent,
+            ToolInput::Subagent { .. } => Kind::Subagent,
             ToolInput::Skill(_) => Kind::Skill,
             ToolInput::Mcp { .. } => Kind::Mcp,
         }

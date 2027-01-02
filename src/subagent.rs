@@ -35,7 +35,7 @@ pub fn run<P: ChatProvider>(
     stop: &AtomicBool,
     usage: Option<&mut crate::session::Usage>,
 ) -> Outcome {
-    let ToolInput::Subagent(prompt) = &call.input else {
+    let ToolInput::Subagent { prompt, .. } = &call.input else {
         return Outcome::Failed("Requires approval".into());
     };
     let child = std::cell::RefCell::new(child);
