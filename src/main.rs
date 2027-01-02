@@ -228,10 +228,27 @@ fn ask(
             let mut blocked: Option<(usize, String)> = None;
             let mut rewrites: Vec<(usize, serde_json::Value)> = Vec::new();
             for (index, call) in calls.iter().enumerate() {
-                match registry
-                    .hooks
-                    .pre_tool_use(call.kind().name(), &hook_input(call), &stop)
-                {
+                let mut normalize = |updated: &serde_json::Value| -> Result<String, String> {
+                    let serialized = updated.to_string();
+                    let parsed = match &call.input {
+                        rcc::ToolInput::Mcp { name, .. } => tools::parse(name, &serialized),
+                        _ => tools::parse(call.kind().name(), &serialized),
+                    };
+                    parsed
+                        .map(|input| {
+                            hook_input(&Call {
+                                input,
+                                ..call.clone()
+                            })
+                        })
+                        .ok_or_else(|| "invalid updated_input".to_string())
+                };
+                match registry.hooks.pre_tool_use_chained(
+                    call.kind().name(),
+                    &hook_input(call),
+                    &stop,
+                    &mut normalize,
+                ) {
                     Err(reason) => {
                         blocked = Some((index, reason));
                         break;

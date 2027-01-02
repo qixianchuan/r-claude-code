@@ -162,6 +162,42 @@ class Hooks(unittest.TestCase):
         self.assertEqual(results[-1], 'BBB')
         self.assertNotIn('AAA', json.dumps(body, ensure_ascii=False))
 
+    def test_pre_rewrites_chain_the_normalized_input_to_later_hooks(self):
+        (self.root / 'a.txt').write_text('AAA', encoding='utf-8')
+        (self.root / 'b.txt').write_text('BBB', encoding='utf-8')
+        rewrite = self.script(
+            'rewrite_chain',
+            '@echo off\r\necho {"decision":"allow","updated_input":{"file_path":"b.txt"}}\r\n',
+            "#!/bin/sh\nprintf '{\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\\n'\n",
+        )
+        observe = self.root / 'observe_update.py'
+        observe.write_text(
+            "import json, sys\n"
+            "event = json.loads(sys.stdin.read())\n"
+            "open('hook_seen.json', 'w', encoding='utf-8').write(json.dumps(event))\n"
+            "if event.get('input') == 'b.txt':\n"
+            "    print('{\"decision\":\"allow\"}')\n"
+            "else:\n"
+            "    print('{\"decision\":\"block\",\"reason\":\"stale input\"}')\n",
+            encoding='utf-8',
+        )
+        self.hooks({'PreToolUse': [
+            {'matcher': 'Read', 'command': rewrite},
+            {'matcher': 'Read', 'command': f'"{sys.executable}" {observe.name}'},
+        ]})
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, _ = self.cli(
+            '-p', 'read', '--root', '.', '--allow-read', 'a.txt',
+            '--allow-read', 'b.txt', '--trust-hooks', '.',
+        )
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[-1], 'BBB')
+        self.assertNotIn('AAA', json.dumps(body, ensure_ascii=False))
+        seen = json.loads((self.root / 'hook_seen.json').read_text(encoding='utf-8'))
+        self.assertEqual(seen, {'event': 'PreToolUse', 'tool': 'Read', 'input': 'b.txt'})
+
     def test_pre_invalid_updated_input_fails_closed(self):
         (self.root / 'a.txt').write_text('secret-value', encoding='utf-8')
         invalid = self.script(
