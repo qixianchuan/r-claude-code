@@ -12,6 +12,8 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 pub const MIN_TIMEOUT_MS: u64 = 100;
 pub const MAX_TIMEOUT_MS: u64 = 60_000;
 pub const MAX_STREAM_BYTES: usize = 32 * 1024;
+/// Largest `stdin` text the Shell tool accepts (SH-01, 0.3.59).
+pub const MAX_STDIN_BYTES: usize = 16 * 1024;
 /// Combined stdout and stderr bytes one command (or hook) may produce before rcc stops it.
 pub const MAX_TOTAL_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 /// Windows creation flag for every background child (shell command, process-tree cleanup,

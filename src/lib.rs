@@ -28,6 +28,9 @@ pub struct Shell {
     pub command: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+    /// Optional text piped to the command's stdin (SH-01, 0.3.59); stdin is closed when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stdin: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

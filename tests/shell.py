@@ -169,9 +169,33 @@ class Shell(unittest.TestCase):
         self.assertEqual(params['required'], ['command'])
         self.assertEqual(params['properties']['timeout_ms']['minimum'], 100)
         self.assertEqual(params['properties']['timeout_ms']['maximum'], 60000)
+        self.assertEqual(params['properties']['stdin']['type'], 'string')
         result = second[2]['messages'][-1]['content']
         self.assertIn('exit_code: 0', result)
         self.assertIn('hello', result)
+
+    def test_stdin_is_piped_to_the_command(self):
+        code, log, out = self.run_approved(frame('Shell', dict(command='sort', stdin='c\r\na\r\nb\r\n')))
+        self.assertEqual(code, 0, log)
+        self.assertIn(b'$ sort\n', log)
+        self.assertIn(b'stdin c\\na\\nb\\n\n', log)
+        self.assertIn(b'timeout 10000 ms', log)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertIn('exit_code: 0', result)
+        stdout = result.split('stdout:')[1].split('stderr:')[0]
+        self.assertEqual([line for line in stdout.splitlines() if line.strip()], ['a', 'b', 'c'])
+
+    def test_stdin_is_refused_under_the_sandbox_before_approval(self):
+        if sys.platform == 'darwin':
+            self.skipTest('Shell sandbox is not supported on macOS')
+        self.server.responses = [(200, tools(frame('Shell', dict(command='echo hi', stdin='x')))),
+                                 (200, mock.ANSWER)]
+        p = subprocess.run(self.command('--sandbox'), env=self.env, input=b'', capture_output=True, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertNotIn(b'Confirm', p.stderr)
+        self.assertNotIn(b'$ echo hi', p.stderr)
+        result = self.server.requests[1][2]['messages'][-1]['content']
+        self.assertEqual(result, 'Shell stdin is not supported under the sandbox')
 
     def test_declined_command_never_runs(self):
         self.server.responses = [
@@ -240,7 +264,8 @@ class Shell(unittest.TestCase):
     def test_invalid_arguments_rejected_before_approval(self):
         for args in [dict(command=''), dict(command='   '), dict(command='x', timeout_ms=99),
                      dict(command='x', timeout_ms=60001), dict(command='x', extra=True),
-                     dict(command='x\0y')]:
+                     dict(command='x\0y'),
+                     dict(command='x', stdin='a\0b'), dict(command='x', stdin='x' * 16385)]:
             self.server.requests = []
             self.server.responses = [(200, tools(frame('Shell', args)))]
             with subprocess.Popen(self.command(), env=self.env, stdin=subprocess.PIPE,

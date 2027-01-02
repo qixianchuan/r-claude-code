@@ -104,7 +104,22 @@ const EDIT_OLD: &str = "Exact text to replace, copied verbatim from the Read out
 const EDIT_NEW: &str = "Replacement text; must differ from `old_string`. Write `\\n` for new lines; the file's own line-ending style is preserved.";
 const EDIT_ALL: &str = "Replace every occurrence instead of requiring a unique match.";
 const WRITE_CONTENT: &str = "Complete content of the new file: UTF-8 text up to 64 KiB.";
-const SHELL_COMMAND: &str = "One command line, up to 4096 bytes. Run by `cmd /D /S /C` on Windows or `/bin/sh -c` elsewhere, with the root as working directory and stdin closed.";
+const SHELL_COMMAND: &str = "One command line, up to 4096 bytes. Run by `cmd /D /S /C` on Windows or `/bin/sh -c` elsewhere, with the root as working directory; stdin is closed unless `stdin` is supplied.";
+const SHELL_STDIN: &str = "Optional UTF-8 text piped to the command's stdin: up to 16384 bytes, no NUL. Not available under --sandbox.";
+const SHELL_SANDBOX_STDIN: &str = "Shell stdin is not supported under the sandbox";
+
+/// One preview line: control characters escaped, at most 512 characters plus the original byte count.
+fn preview_line(shown: &str, original: &str) -> String {
+    let mut shown = crate::edit::visible(shown);
+    if shown.chars().count() > 512 {
+        shown = format!(
+            "{}... ({} bytes)",
+            shown.chars().take(512).collect::<String>(),
+            original.len()
+        );
+    }
+    shown
+}
 const SUBAGENT_PROMPT: &str = "Self-contained brief for a helper that cannot see this conversation: goal, where to look, what to report. Up to 4096 bytes.";
 const SUBAGENT_DESCRIPTION_LIMIT: usize = 120;
 const SUBAGENT_DESCRIPTION: &str = "Optional short label shown in the approval preview; 1 to 120 characters, no control characters.";
@@ -201,7 +216,10 @@ pub fn parse(name: &str, args: &str) -> Option<ToolInput> {
             (!shell_args.command.trim().is_empty()
                 && shell_args.command.len() <= 4096
                 && !shell_args.command.contains('\0')
-                && (shell::MIN_TIMEOUT_MS..=shell::MAX_TIMEOUT_MS).contains(&timeout))
+                && (shell::MIN_TIMEOUT_MS..=shell::MAX_TIMEOUT_MS).contains(&timeout)
+                && shell_args.stdin.as_deref().is_none_or(|text| {
+                    text.len() <= shell::MAX_STDIN_BYTES && !text.contains('\0')
+                }))
             .then_some(ToolInput::Shell(shell_args))
         }
         Kind::Subagent => {
@@ -510,7 +528,8 @@ impl Registry {
                     "name":"Shell","description":SHELL,
                     "parameters":{"type":"object","properties":{
                         "command":{"type":"string","description":SHELL_COMMAND},
-                        "timeout_ms":{"type":"integer","minimum":shell::MIN_TIMEOUT_MS,"maximum":shell::MAX_TIMEOUT_MS,"description":shell_timeout_description()}
+                        "timeout_ms":{"type":"integer","minimum":shell::MIN_TIMEOUT_MS,"maximum":shell::MAX_TIMEOUT_MS,"description":shell_timeout_description()},
+                        "stdin":{"type":"string","description":SHELL_STDIN}
                     },"required":["command"],"additionalProperties":false}
                 }});
             }
@@ -622,11 +641,28 @@ impl Registry {
         if !(shell::MIN_TIMEOUT_MS..=shell::MAX_TIMEOUT_MS).contains(&timeout) {
             return Err("Invalid Shell timeout");
         }
+        // The Windows launcher has no stdin pipe, so every sandbox refuses stdin before prompting.
+        if self.sandbox && args.stdin.is_some() {
+            return Err(SHELL_SANDBOX_STDIN);
+        }
         eprintln!(
-            "SHELL {}\n$ {}\ntimeout {timeout} ms",
+            "SHELL {}\n$ {}",
             crate::edit::visible(&root.display().to_string()),
             crate::edit::visible(&args.command)
         );
+        if let Some(text) = &args.stdin {
+            eprintln!(
+                "stdin {}",
+                preview_line(
+                    &text
+                        .replace("\r\n", "\\n")
+                        .replace('\n', "\\n")
+                        .replace('\r', "\\r"),
+                    text
+                )
+            );
+        }
+        eprintln!("timeout {timeout} ms");
         if self.sandbox {
             eprintln!("sandbox: {}", crate::sandbox::Sandbox::name());
         }
@@ -648,6 +684,9 @@ impl Registry {
             return Outcome::Failed("Invalid Shell timeout".into());
         }
         let result = if self.sandbox {
+            if args.stdin.is_some() {
+                return Outcome::Failed(SHELL_SANDBOX_STDIN.into());
+            }
             // Sandbox state is set up once per registry (one question), not once per command.
             let temp = {
                 let mut guard = self.guard.lock().unwrap_or_else(|e| e.into_inner());
@@ -660,6 +699,8 @@ impl Registry {
                 guard.as_ref().map(|g| PathBuf::from(g.temp_dir()))
             };
             shell::run_sandboxed(root, &args.command, timeout, stop, temp.as_deref())
+        } else if let Some(text) = &args.stdin {
+            shell::run_with_env_input(root, &args.command, timeout, stop, &[], Some(text))
         } else {
             shell::run(root, &args.command, timeout, stop)
         };
@@ -730,14 +771,7 @@ impl Registry {
         else {
             return Err("Requires approval");
         };
-        let mut shown = crate::edit::visible(&prompt.replace(['\n', '\r'], " "));
-        if shown.chars().count() > 512 {
-            shown = format!(
-                "{}... ({} bytes)",
-                shown.chars().take(512).collect::<String>(),
-                prompt.len()
-            );
-        }
+        let shown = preview_line(&prompt.replace(['\n', '\r'], " "), prompt);
         let mut preview = String::from("SUBAGENT");
         if let Some(description) = description {
             preview.push_str(&format!(
@@ -1181,6 +1215,110 @@ mod tests {
         assert_eq!(params["additionalProperties"], false);
     }
     #[test]
+    fn shell_stdin_parse_schema_wire_and_execution() {
+        let stdin = Call {
+            id: "s".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "sort".into(),
+                timeout_ms: None,
+                stdin: Some("b\r\na\r\n".into()),
+            }),
+        };
+        let args = wire_args(&stdin);
+        assert_eq!(
+            serde_json::from_str::<Value>(&args).unwrap(),
+            json!({"command":"sort","stdin":"b\r\na\r\n"})
+        );
+        assert_eq!(parse("Shell", &args), Some(stdin.input.clone()));
+        let bare = Call {
+            id: "s".into(),
+            input: ToolInput::Shell(rcc::Shell {
+                command: "sort".into(),
+                timeout_ms: None,
+                stdin: None,
+            }),
+        };
+        assert_eq!(wire_args(&bare), json!({"command":"sort"}).to_string());
+        assert_eq!(
+            parse("Shell", r#"{"command":"sort","stdin":null}"#),
+            Some(bare.input.clone())
+        );
+        assert_eq!(parse("Shell", r#"{"command":"sort","stdin":"a\0b"}"#), None);
+        let full = "x".repeat(shell::MAX_STDIN_BYTES);
+        assert_eq!(
+            parse(
+                "Shell",
+                &json!({"command":"sort","stdin":format!("{full}x")}).to_string()
+            ),
+            None
+        );
+        assert_eq!(
+            parse("Shell", &json!({"command":"sort","stdin":full}).to_string()),
+            Some(ToolInput::Shell(rcc::Shell {
+                command: "sort".into(),
+                timeout_ms: None,
+                stdin: Some("x".repeat(shell::MAX_STDIN_BYTES)),
+            }))
+        );
+
+        let temp = tempfile::tempdir().unwrap();
+        let options = vec![
+            "--root".into(),
+            temp.path().to_str().unwrap().to_string(),
+            "--allow-shell".into(),
+        ];
+        let mut registry = crate::permissions::registry(&options, &|| false).unwrap();
+        let schemas = registry.schemas();
+        let schema = schemas
+            .iter()
+            .find(|schema| schema["function"]["name"].as_str() == Some("Shell"))
+            .unwrap();
+        let params = &schema["function"]["parameters"];
+        assert_eq!(params["required"], json!(["command"]));
+        assert_eq!(params["properties"]["stdin"]["type"], "string");
+        assert_eq!(params["additionalProperties"], false);
+
+        // The exact allow-always key covers stdin: another stdin is another call.
+        registry.remember(&stdin);
+        assert!(registry.remembered(&stdin));
+        assert!(!registry.remembered(&bare));
+
+        let stop = AtomicBool::new(false);
+        match registry
+            .batch(std::slice::from_ref(&stdin), &stop)
+            .as_slice()
+        {
+            [Outcome::Content(text)] => {
+                assert!(text.contains("exit_code: 0"), "{text}");
+                let stdout = text
+                    .split("stdout:\n")
+                    .nth(1)
+                    .unwrap()
+                    .split("stderr:")
+                    .next()
+                    .unwrap();
+                let lines: Vec<&str> = stdout
+                    .lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .collect();
+                assert_eq!(lines, ["a", "b"], "{text}");
+            }
+            other => panic!("expected shell content, got {other:?}"),
+        }
+
+        // Every sandbox refuses stdin before any prompt.
+        registry.sandbox = true;
+        assert_eq!(
+            registry.prepare_shell(std::slice::from_ref(&stdin), false),
+            Err(SHELL_SANDBOX_STDIN)
+        );
+        assert_eq!(
+            registry.batch(&[stdin], &stop),
+            vec![Outcome::Failed(SHELL_SANDBOX_STDIN.into())]
+        );
+    }
+    #[test]
     fn skill_parse_batch_and_invocation() {
         let valid = json!({"name":"builtin:rust-review"}).to_string();
         assert_eq!(
@@ -1360,6 +1498,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo allowed".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         };
         match shell.batch(&[allowed], &stop).as_slice() {
@@ -1374,6 +1513,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo denied > marker.txt".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         };
         assert_eq!(
@@ -1413,6 +1553,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo ask".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         };
         let same_args_new_id = Call {
@@ -1424,6 +1565,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo ask".into(),
                 timeout_ms: Some(10_000),
+                stdin: None,
             }),
         };
         let other_command = Call {
@@ -1431,6 +1573,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo ask other".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         };
         let denied = Call {
@@ -1438,6 +1581,7 @@ mod tests {
             input: ToolInput::Shell(rcc::Shell {
                 command: "echo denied".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         };
 
