@@ -1534,6 +1534,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo hi".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         let shell_other_timeout = call(
@@ -1541,6 +1542,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo hi".into(),
                 timeout_ms: Some(1000),
+                stdin: None,
             }),
         );
         let shell_other_command = call(
@@ -1548,6 +1550,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo bye".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         for _ in 0..(DENIAL_LIMIT - 1) {
@@ -1582,6 +1585,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "false".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         let long = "失".repeat(300);
@@ -1653,6 +1657,7 @@ mod tests {
                 ToolInput::Shell(rcc::Shell {
                     command: command.into(),
                     timeout_ms: None,
+                    stdin: None,
                 }),
             )
         };
@@ -2096,6 +2101,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo multi".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         assert_eq!(
@@ -2241,6 +2247,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo project ok".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         // CLI ask + project allow -> Ask 更严格。
@@ -2484,6 +2491,7 @@ mod tests {
             ToolInput::Shell(rcc::Shell {
                 command: "echo hi".into(),
                 timeout_ms: None,
+                stdin: None,
             }),
         );
         // 显式信任后，项目 allow 在已授权能力内跳过确认（Ask → Allow）。

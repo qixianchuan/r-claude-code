@@ -205,6 +205,7 @@ fn last_round_pairs_shell_without_dispatch() {
                 input: ToolInput::Shell(rcc::Shell {
                     command: "echo hi".into(),
                     timeout_ms: None,
+                    stdin: None,
                 }),
             }],
         },

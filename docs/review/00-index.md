@@ -1,5 +1,13 @@
 # 代码审查索引
 
+## Shell 可选 stdin · 0.3.59
+
+基线 `c046f8f`（`0.3.58`）。SH-01：Shell 工具此前 stdin 固定为 null，模型只能把数据拼进命令行（经过 shell 引号/转义解析、占用 4096 字节命令上限）或落临时文件；本批给 `Shell` 加可选 `stdin` 文本（≤16384 字节、无 NUL，联网前校验），经 `shell::run_with_env_input` 的管道写线程一次性写入子进程；预览在 `$ <command>` 后新增 `stdin <shown>` 行（转义、512 字符截断并附字节数）；`--sandbox` 下所有平台统一在打印预览前拒绝（`Shell stdin is not supported under the sandbox`，Windows 启动器无 stdin 管道）；`hook_input`、规则 `target`、连续拒绝计数与审批标签仍只看 `command`，`allow-always` 记忆键含 `stdin`；不带 `stdin` 的调用路径逐字节不变。
+
+| 专题 | 结论 |
+|---|---|
+|[105 Shell 可选 stdin 复核](105-shell-stdin.md)|Rust 161 单测 + 11 集成 = 172、Python 260（12 文件）、合计 432、覆盖率 11603/12396 = 93.60%、Release `rcc 0.3.59` 10,872,832 字节（10.37 MiB）；新增 1 单测 + 2 e2e；修前基线把 `stdin` 当未知字段、联网前退出码 3；Windows `sort` 对 LF 管道输入输出 `???`（纯 Python 复现），用例用 CRLF|
+
 ## Mcp 规则按参数约束 · 0.3.58
 
 基线 `b4c18d8`（`0.3.57`）。PERM-03：`Mcp` 规则此前只匹配完整工具名，`allow` 某工具等于自动批准它的所有参数，文档把它列为边界；本批给规则 `RawRule` 加可选 `arguments` 对象（仅 `Mcp`，1..8 个「参数名 → glob」，名称 1..64 字节、glob 1..512 字节、无 NUL、可编译，值必须是字符串），解析进 `TargetRule.arguments`；`TargetRule::matches` 先按工具名 glob 命中，再把 `hook_input` 的 canonical JSON 参数按名字取标量做文本匹配：字符串原样、数字/布尔按 JSON 文本、`null`/数组/对象永不匹配；列出的每个参数都必须存在且命中，未列出的参数忽略。只有名称与全部参数约束同时命中的规则才参与 Deny > Ask > Allow 合并，`explain_call`/`matched_rules`/`rule_match` 口径不变；CLI 下限、Deny 优先、重复拒绝计数、审批预览、`allow-always` 记忆与结果审计 `reason` 均未改动；隐式项目 deny 规则同样可用，非法规则仍联网前退出码 2。
