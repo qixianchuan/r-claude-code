@@ -2,7 +2,7 @@
 
 日期：2026-12-30 · 版本：`0.2.15` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.2.17` 增加顶层可选链总预算 `total_timeout_ms`，见 [38 · Hooks 链总时长预算](38-hook-total-timeout.md)；本文保留 `0.2.15` 输入改写快照。
+> 后续变更：`0.2.17` 增加顶层可选链总预算 `total_timeout_ms`，见 [38 · Hooks 链总时长预算](38-hook-total-timeout.md)；`0.3.56` 起多个匹配的 `PreToolUse` 改写逐步用 `tools::parse` 校验并链式传递规范化输入，见 [97 · PreToolUse 改写链的输入衔接](97-chained-hook-input.md)；本文保留 `0.2.15` 输入改写快照。
 
 对应 [32 · Hooks v0.2](32-hooks-stdin-timeout.md) 的后续：在 `PreToolUse` 的 `allow` 输出中新增可选 `updated_input`，允许受信任 hook 在执行前改写**同一工具**的参数；改写结果必须通过工具参数解析器，否则整批失败闭合。`PostToolUse` / `Stop` 中的 `updated_input` 会被 serde 接受但不生效。
 

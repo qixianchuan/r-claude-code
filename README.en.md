@@ -10,9 +10,9 @@
 
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-de6b2e?style=flat-square&logo=rust&logoColor=white)
 ![Cargo](https://img.shields.io/badge/Cargo-1.101-f59e0b?style=flat-square&logo=rust&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-423%20green-10B981?style=flat-square&logo=rust&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-425%20green-10B981?style=flat-square&logo=rust&logoColor=white)
 ![Coverage](https://img.shields.io/badge/LLVM%20line-93.46%25-10B981?style=flat-square)
-![Version](https://img.shields.io/badge/Version-0.3.55-f59e0b?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.56-f59e0b?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20Linux%2FmacOS%20CI-0078D4?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=flat-square)
 
@@ -136,15 +136,15 @@ A successful `/model` switch opens a new session and clears file permissions and
 git clone https://github.com/qixianchuan/r-claude-code.git
 cd r-claude-code
 cargo build --locked --release   # output: target/release/rcc (rcc.exe on Windows)
-cargo test --locked              # 157 Rust unit tests + 11 offline integration tests
+cargo test --locked              # 158 Rust unit tests + 11 offline integration tests
 ```
 
-`rcc --version` prints `rcc 0.3.55`; `rcc demo` prints the Chinese word for blue (蓝色).
+`rcc --version` prints `rcc 0.3.56`; `rcc demo` prints the Chinese word for blue (蓝色).
 
 To run the full regression gate:
 
 ```bash
-python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (255 tests)
+python scripts/verify.py   # fmt + clippy + cargo test + debug/release builds + Python suites (256 tests)
 python scripts/coverage.py # LLVM line coverage gate (85% required; current: 93.46%)
 ```
 
@@ -160,16 +160,16 @@ Since `0.3.26`, GitHub Actions runs the same `scripts/verify.py` on `ubuntu-late
 | 💬 **Terminal UI** | Inline editing (grapheme movement, history, Tab completion, F2 multiline paste with whole-paste rollback on overflow), streaming preview, JSONL sessions, `/save PATH` snapshots and `--resume [ID|PATH]`, plus `--plain` fallback |
 | 🧠 **Context budget** | `RCC_CONTEXT_TOKENS` (default 65536) and `--history-budget` (default 8192) · three-stage compaction: trim old tool output → structured local summary (no model call) → opt-in `/compact model` model summary (incremental merge and explicit refresh; failures fall back to the local summary) · `/context` shows budget percent and `summary_pairs`/`summary_tokens`/`summary_used` · project `RCC.md` loaded from `--root` (`RCC_NO_RCC=1` disables) |
 | 🧰 **Skills & MCP** | Built-in / user / project `.rcc/skills` (name + description index in the system prompt; `Skill` loads the body on demand; project skills require `--trust-skills`) · `rmcp 3.17.1`: CLI `rcc mcp` supports `memory`/`stdio`; Agent `--mcp-config FILE` registers stdio tools as `mcp__server__tool` with six-digit approval per call, ≤16 KiB results and cancellation notifications on timeout/cancel; in the enhanced terminal ESC also cancels in-flight handshakes and tool lists (0.3.49) |
-| 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`) and fails closed · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook timeouts and a per-question shared budget (hook runtime only), bounded payloads; a 4 MiB combined stdout+stderr read cap fails the hook with `hook output exceeded 4 MiB` and terminates the process tree |
+| 🪝 **Hooks** | `.rcc/hooks.json` via `--trust-hooks DIR` · `PreToolUse` can block, rewrite the tool input (`updated_input`), and fails closed; successive matching rewrites are validated and normalized before the next hook sees them (an intermediate invalid rewrite blocks immediately and later hooks do not run) · `PostToolUse` is advisory · `Stop` can inject meta to continue · stdin event JSON, per-hook timeouts and a per-question shared budget (hook runtime only), bounded payloads; a 4 MiB combined stdout+stderr read cap fails the hook with `hook output exceeded 4 MiB` and terminates the process tree |
 | 🕊️ **Read-only subagent** | `Subagent` via `--allow-subagent` on top of `--share-project`/`--allow-read` · separate context, 4 inner rounds, shared read-only snapshot, ≤8 KiB summary, no write/Shell/recursion; a matching `Subagent` `ask` rule prints an optional `description` label (when supplied) and a bounded prompt preview, then requires six-digit confirmation before the child starts (the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`) |
 | 🔐 **Permissions & audit** | Default-deny file access; `--allow-read`, `--share-project`, `--allow-edit`, `--allow-shell`; six-digit confirmations (interactive approval accepts the token for one call or token + `!` to remember that exact call for the current question; first Always logs `confirm`, later identical calls log `remembered` and skip the prompt while still showing the preview; Once is not stored; memory resets on a new question or process, is not persisted and never overrides Deny, the CLI floor, repeated denials or audit failures); `--rules FILE` / `--trust-rules DIR` / `~/.rcc/rules.json` with allow/ask/deny merging and path filtering (`Read` deny rules also filter `Glob`/`Grep` candidates); `--root` runs auto-discover a deny-only `DIR/.rcc/rules.json` (allow/ask there require explicit `--trust-rules`; `RCC_NO_PROJECT_RULES=1` skips it); user-level rules can be skipped with `RCC_NO_USER_RULES=1`; `--rules-audit FILE` JSONL precheck + result records (precheck also carries `rule_matches`, listing every matching rule in load order user → cli → project with `source`/`decision`/`match`; `Glob`/`Grep` call-level empty) with sidecar lock, size-based rotation (`RCC_AUDIT_ROTATE_BYTES`) and configurable generations (`RCC_AUDIT_ROTATE_GENERATIONS=1..=16`, default 1; all backup slots validated before rotation, no compression); `ask` rules also cover `Subagent` (bounded prompt preview plus six-digit confirmation before the child starts; the flag alone stays a silent `Allow`; `Read`/`Glob`/`Grep`/`Skill` still reject `ask`); result records carry `approval` as `auto`/`confirm`/`remembered`/`none`; since `0.3.54`, denied result records carry a closed `reason` (`base_deny`, `rule_deny`, `repeated_denial`, `audit_failed`, `read_unavailable`, `execution_deny`), while precheck and non-denied result records carry none |
-| ✅ **Quality** | 423 tests (Rust 168 + Python 255) · 93.46% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
+| ✅ **Quality** | 425 tests (Rust 169 + Python 256) · 93.46% LLVM line coverage · GitHub Actions Linux/macOS CI · ConPTY smoke / 1000-round soak / targeted mutation / Windows packaging scripts |
 
 ## 📊 Numbers
 
 | Version | Tests | Tools / Slash commands | Protocols | LLVM line coverage | Windows release exe |
 |---|---|---|---|---|---|
-| `0.3.55` | `423` (Rust 168 + Python 255) | `8` / `17` | `2` | `93.46%` (11216/12001) | `10.34 MB` |
+| `0.3.56` | `425` (Rust 169 + Python 256) | `8` / `17` | `2` | `93.46%` (11298/12088) | `10.30 MB` |
 
 ## 🔐 Security model (short version)
 
@@ -217,10 +217,10 @@ Constraints worth knowing before the first run:
 }
 ```
 
-- `PreToolUse` runs before a tool batch. A block, a non-zero exit, a timeout, a launch failure, truncated output or invalid JSON all fail closed and skip the **whole batch**; `allow` may return `updated_input` to rewrite the arguments of the same tool, and the rewritten call goes through permissions, audit and approval again.
+- `PreToolUse` runs before a tool batch. A block, a non-zero exit, a timeout, a launch failure, truncated output or invalid JSON all fail closed and skip the **whole batch**; `allow` may return `updated_input` to rewrite the arguments of the same tool. Successive matching rewrites are chained: after each `allow` with `updated_input`, the value is parsed with `tools::parse` for the original tool (the full MCP name for MCP) and mapped back to `hook_input` before the next matching hook runs, so later hooks see the normalized result of the previous rewrite. An invalid intermediate rewrite fails closed immediately without running later hooks and blocks the call and its batch with the existing `Hook blocked: invalid updated_input` and batch-skip messages. The final rewrite is still reparsed and goes through permissions, audit and approval again; `PostToolUse`/`Stop` ignore `updated_input`, and `block` wins without rewriting.
 - `PostToolUse` runs after the batch and only prints `Hook warning: ...`; it never changes a tool result.
 - `Stop` runs after the final answer. A block keeps that answer and appends a meta message so the model continues inside the same 8-round budget.
-- Bounds: `matcher` may be omitted or `*`, or name one of `Read`/`Glob`/`Grep`/`Edit`/`Write`/`Shell`/`Subagent`/`Skill`/`Mcp` (`Stop` accepts only omitted/`*`); at most 16 hooks per event and 32 in total; `command` is non-empty and ≤4096 bytes; `timeout_ms` is `100..=30000` (default `5000`); the optional top-level `total_timeout_ms` is `100..=300000` and is shared across every hook event and same-batch call within one question, counting only hook runtime; stdout and stderr keep 32 KiB each, a 4 MiB combined read cap fails the hook with `hook output exceeded 4 MiB` and terminates the process tree; the event JSON goes to the hook's stdin (fields ≤3800 characters, payload ≤16 KiB) while `RCC_HOOK_EVENT`/`RCC_HOOK_TOOL`/`RCC_HOOK_PAYLOAD` remain available with the payload clamped to 1024 characters.
+- Bounds: `matcher` may be omitted or `*`, or name one of `Read`/`Glob`/`Grep`/`Edit`/`Write`/`Shell`/`Subagent`/`Skill`/`Mcp` (`Stop` accepts only omitted/`*`); at most 16 hooks per event and 32 in total; `command` is non-empty and ≤4096 bytes; `timeout_ms` is `100..=30000` (default `5000`); the optional top-level `total_timeout_ms` is `100..=300000` and is shared across every hook event and same-batch call within one question, counting only hook runtime; stdout and stderr keep 32 KiB each, a 4 MiB combined read cap fails the hook with `hook output exceeded 4 MiB` and terminates the process tree; the event JSON goes to the hook's stdin (fields ≤3800 characters, payload ≤16 KiB) while `RCC_HOOK_EVENT`/`RCC_HOOK_TOOL`/`RCC_HOOK_PAYLOAD` remain available with the payload clamped to 1024 characters. Multiple rewrites are applied in order with each step validated and normalized before the next hook; there is no conflict detection or merging, a later valid rewrite overrides an earlier one, and only `PreToolUse` rewrites the same tool.
 - Hooks run with your user account and **no sandbox**. `--trust-hooks` is not persisted, is revoked by `/clear`, a successful `/model` switch or `/resume`, and cannot be combined with `--resume`.
 
 <a name="mcp"></a>

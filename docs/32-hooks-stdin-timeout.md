@@ -4,7 +4,7 @@
 
 日期：2026-12-30 · 版本：`0.2.11` · 平台：Windows x86_64 MSVC（实测）
 
-> 后续变更：`0.2.15` 为 `PreToolUse` 增加 `updated_input` 输入改写，见 [36 · Hooks v0.3](36-hook-input-rewrite.md)；`0.3.53` 起一次 hook 命令的 stdout 与 stderr 合并读取上限为 4 MiB，超过返回 `hook output exceeded 4 MiB` 并终止进程树（见 [94 · Shell 合并输出总量上限](94-shell-output-cap.md)）。本文保留 `0.2.11` 事件通道/超时快照。
+> 后续变更：`0.2.15` 为 `PreToolUse` 增加 `updated_input` 输入改写，见 [36 · Hooks v0.3](36-hook-input-rewrite.md)；`0.3.53` 起一次 hook 命令的 stdout 与 stderr 合并读取上限为 4 MiB，超过返回 `hook output exceeded 4 MiB` 并终止进程树（见 [94 · Shell 合并输出总量上限](94-shell-output-cap.md)）；`0.3.56` 起多个匹配的 `PreToolUse` 改写按前一步规范化输入链式执行，见 [97 · PreToolUse 改写链的输入衔接](97-chained-hook-input.md)。本文保留 `0.2.11` 事件通道/超时快照。
 
 对应 [26 · Hooks v0](26-hooks-v0.md) 的后续：保留 `PreToolUse / PostToolUse / Stop` 三事件与显式 `--trust-hooks DIR` 信任模型，新增两条能力：
 

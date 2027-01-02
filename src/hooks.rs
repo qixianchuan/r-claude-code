@@ -181,6 +181,9 @@ impl Hooks {
 
     /// Run matching PreToolUse hooks. Any block/error closes the call (and batch).
     /// An `allow` decision may carry `updated_input` (last wins) to rewrite the tool arguments.
+    /// This raw form does not chain; `main` uses `pre_tool_use_chained` so each
+    /// later hook sees the normalized input produced by the previous rewrite.
+    #[cfg(test)]
     pub fn pre_tool_use(
         &self,
         tool: &str,
@@ -190,6 +193,20 @@ impl Hooks {
         self.pre_tool_use_with_timeout(tool, input, stop, HOOK_TIMEOUT_MS)
     }
 
+    /// Run matching PreToolUse hooks and validate each rewrite before the next
+    /// hook runs. `normalize` returns the hook-visible input for the next entry
+    /// or an error that closes the whole batch.
+    pub fn pre_tool_use_chained(
+        &self,
+        tool: &str,
+        input: &str,
+        stop: &AtomicBool,
+        normalize: RewriteNormalizer<'_>,
+    ) -> Result<Option<serde_json::Value>, String> {
+        self.pre_tool_use_inner(tool, input, stop, HOOK_TIMEOUT_MS, Some(normalize))
+    }
+
+    #[cfg(test)]
     fn pre_tool_use_with_timeout(
         &self,
         tool: &str,
@@ -197,12 +214,24 @@ impl Hooks {
         stop: &AtomicBool,
         timeout_ms: u64,
     ) -> Result<Option<serde_json::Value>, String> {
+        self.pre_tool_use_inner(tool, input, stop, timeout_ms, None)
+    }
+
+    fn pre_tool_use_inner(
+        &self,
+        tool: &str,
+        input: &str,
+        stop: &AtomicBool,
+        timeout_ms: u64,
+        mut normalize: Option<RewriteNormalizer<'_>>,
+    ) -> Result<Option<serde_json::Value>, String> {
         let Some(root) = &self.root else {
             return Ok(None);
         };
         let mut updated = None;
+        let mut current = input.to_string();
         for entry in self.matching(&self.config.pre_tool_use, tool) {
-            let (env_payload, stdin_payload) = pre_payloads(tool, input);
+            let (env_payload, stdin_payload) = pre_payloads(tool, &current);
             let output = run_entry(
                 Invocation {
                     root,
@@ -219,6 +248,9 @@ impl Hooks {
                 return Err("hook output exceeded 32 KiB".into());
             }
             if let Some(value) = decision_outcome(&output)? {
+                if let Some(callback) = normalize.as_mut() {
+                    current = callback(&value)?;
+                }
                 updated = Some(value);
             }
         }
@@ -324,6 +356,8 @@ impl Hooks {
         Ok(())
     }
 }
+
+type RewriteNormalizer<'a> = &'a mut dyn FnMut(&serde_json::Value) -> Result<String, String>;
 
 fn pre_payloads(tool: &str, input: &str) -> (String, String) {
     payload_pair("PreToolUse", Some(tool), "input", input)
@@ -715,6 +749,54 @@ mod tests {
         assert_eq!(updated, Some(json!({"file_path": "b.txt"})));
     }
 
+    #[test]
+    fn pre_chained_rewrites_feed_the_normalized_input_to_later_hooks() {
+        let dir = tempfile::tempdir().unwrap();
+        let rewrite = script(
+            dir.path(),
+            "rewrite_chain",
+            "@echo off\r\necho {\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\r\n",
+            "#!/bin/sh\nprintf '{\"decision\":\"allow\",\"updated_input\":{\"file_path\":\"b.txt\"}}\\n'\n",
+        );
+        let observe = script(
+            dir.path(),
+            "observe_chain",
+            "@echo off\r\necho %RCC_HOOK_PAYLOAD%| findstr /C:\"b.txt\" >nul\r\nif errorlevel 1 (echo {\"decision\":\"block\",\"reason\":\"stale input\"}) else (echo {\"decision\":\"allow\"})\r\n",
+            "#!/bin/sh\nprintf '%s' \"$RCC_HOOK_PAYLOAD\" | grep -q 'b.txt' && printf '{\"decision\":\"allow\"}\\n' || printf '{\"decision\":\"block\",\"reason\":\"stale input\"}\\n'\n",
+        );
+        let state = dir.path().join(".rcc");
+        fs::create_dir(&state).unwrap();
+        fs::write(
+            state.join("hooks.json"),
+            serde_json::to_string(&json!({
+                "PreToolUse": [
+                    {"matcher": "Read", "command": rewrite},
+                    {"matcher": "Read", "command": observe}
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let hooks = Hooks::load(dir.path()).unwrap();
+        let mut normalize = |value: &serde_json::Value| -> Result<String, String> {
+            value["file_path"]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "invalid updated_input".to_string())
+        };
+        let stop = AtomicBool::new(false);
+        let updated = hooks
+            .pre_tool_use_chained("Read", "a.txt", &stop, &mut normalize)
+            .unwrap();
+        assert_eq!(updated, Some(json!({"file_path": "b.txt"})));
+        let mut reject = |_value: &serde_json::Value| -> Result<String, String> {
+            Err("invalid updated_input".to_string())
+        };
+        let reason = hooks
+            .pre_tool_use_chained("Read", "a.txt", &stop, &mut reject)
+            .unwrap_err();
+        assert_eq!(reason, "invalid updated_input");
+    }
     #[test]
     fn load_rejects_invalid_total_timeout() {
         let dir = tempfile::tempdir().unwrap();

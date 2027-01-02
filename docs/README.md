@@ -112,6 +112,7 @@
 - [94-shell-output-cap.md](94-shell-output-cap.md) — SH-01：Shell/hook 合并输出总量上限（每次命令 stdout+stderr 共享 4 MiB 硬上限，超过即终止进程树并返回失败；4 MiB 以内仍按每流 32 KiB 保留并截断）
 - [95-result-denial-reason.md](95-result-denial-reason.md) — PERM-03：拒绝结果的原因入审计（结果记录仅对 `status=denied` 写入封闭 `reason`：`base_deny`/`rule_deny`/`repeated_denial`/`audit_failed`/`read_unavailable`/`execution_deny`；预检与其他状态不变，denied 仍不写 `message`）
 - [96-allow-always-approval.md](96-allow-always-approval.md) — PERM-03：同一问题内的 allow-always 审批记忆（确认码后加 `!` 只在当前问题的 `Registry` 内记住该精确调用，跳过后续确认但保留预览；`approval:"remembered"`，首问 Always 仍记 `confirm`，不跨问题、不写规则、不越过 Deny/CLI 下限/重复拒绝）
+- [97-chained-hook-input.md](97-chained-hook-input.md) — HOOK-02：PreToolUse 改写链的输入衔接（每个调用从原始 `hook_input` 起步，每步改写经原工具 `tools::parse` 与 `hook_input` 规范化后传给后续匹配 hook；中间非法立即失败闭合，后续 hook 不运行；批量阻断文案、预算与权限边界不变）
 
 ## 4. 审查与复核（review/）
 
@@ -199,10 +200,11 @@
 | Shell 合并输出总量上限 `0.3.53` | 一次 Shell/hook 命令的 stdout+stderr 合并读取上限 4 MiB（超限终止进程树并失败，恰好 4 MiB 成功）；新增 3 单测 + 3 e2e，Rust 152 单测 + 11 集成、Python 253、覆盖率 93.31% | [99-shell-output-cap.md](review/99-shell-output-cap.md) |
 | 拒绝结果原因入审计 `0.3.54` | 结果记录对 `status:denied` 增加封闭 `reason` 六分类（`base_deny` / `rule_deny` / `repeated_denial` / `audit_failed` / `read_unavailable` / `execution_deny`），预检与其他状态不变、denied 仍无 `message`；新增 2 单测并扩展 1 单测 + 1 e2e，Rust 154 单测 + 11 集成、Python 254、覆盖率 93.42% | [100-result-denial-reason.md](review/100-result-denial-reason.md) |
 | 同一问题内 allow-always 审批记忆 `0.3.55` | 确认码后加 `!`（终端输入或管道整行）仅在当前问题的 `Registry` 记住精确调用；`precheck` 只在最终 `Ask` 查询，命中记 `approval:"remembered"` 并跳过输入、仍输出预览；首次 Always 仍记 `confirm`、Once 不记住，Deny/CLI 下限/重复拒绝/审计失败不被越过；新问题/进程/只读子代理清空；新增 2 输入单测 + 1 注册表单测 + 1 e2e，Rust 157 单测 + 11 集成、Python 255、覆盖率 93.46% | [101-allow-always-approval.md](review/101-allow-always-approval.md) |
+| PreToolUse 改写链输入衔接 `0.3.56` | `PreToolUse` 的多个 `updated_input` 逐步解析并按前一步规范化输入链式传给后续 hook；中间非法立即失败闭合、后续 hook 不再运行，末尾 `effective` 重解析保留；新增 1 单测 + 1 e2e，Rust 158 单测 + 11 集成、Python 256、覆盖率 93.46% | [102-chained-hook-input.md](review/102-chained-hook-input.md) |
 
 ## 5. 维护规则
 
 1. 当前态只改权威层；未结项变化更新 `OPEN-ITEMS.md`；历史阶段文档与审查记录保留当时快照。
-2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.55` / 423 测试 / LLVM 行覆盖 93.46%）。
+2. 每轮同步口径：`README.md` 的版本、测试数与覆盖率以实际输出为准（当前 `0.3.56` / 425 测试 / LLVM 行覆盖 93.46%）。
 3. 新文档要挂在 `README.md` 的文档导航和本索引里；阶段记录继续按 `NN-主题.md` 编号。
 4. 相对链接必须可解析：本轮用脚本校验 README + docs 的落盘链接与 README 锚点。
