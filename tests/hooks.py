@@ -197,6 +197,58 @@ class Hooks(unittest.TestCase):
         self.assertEqual(results[-1], 'Hook blocked: hook chain total timeout exceeded')
         self.assertNotIn('secret-value', json.dumps(body, ensure_ascii=False))
 
+    def slow_allow_hook(self, seconds=0.8):
+        (self.root / 'slow_allow.py').write_text(
+            "import time\ntime.sleep(" + str(seconds) + ")\n"
+            "print('{\"decision\":\"allow\"}')\n",
+            encoding='utf-8',
+        )
+        return f'"{sys.executable}" slow_allow.py'
+
+    def test_total_timeout_is_shared_across_batch_calls(self):
+        (self.root / 'a.txt').write_text('AAA', encoding='utf-8')
+        (self.root / 'b.txt').write_text('BBB', encoding='utf-8')
+        slow = self.slow_allow_hook()
+        self.hooks({
+            'total_timeout_ms': 1400,
+            'PreToolUse': [{'matcher': 'Read', 'command': slow}],
+        })
+        calls = [
+            {'index': 0, 'id': 'c1', 'function': {'name': 'Read', 'arguments': json.dumps({'file_path': 'a.txt'})}},
+            {'index': 1, 'id': 'c2', 'function': {'name': 'Read', 'arguments': json.dumps({'file_path': 'b.txt'})}},
+        ]
+        self.server.responses.insert(
+            0, (200, mock.event({'tool_calls': calls}, 'tool_calls') + mock.DONE))
+        out, _ = self.cli(
+            '-p', 'read', '--root', '.', '--allow-read', 'a.txt',
+            '--allow-read', 'b.txt', '--trust-hooks', '.',
+        )
+        self.assertEqual(out, '蓝色\n')
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertEqual(results[1], 'Hook blocked: hook chain total timeout exceeded')
+        self.assertIn('batch skipped', results[0])
+        self.assertNotIn('AAA', json.dumps(body, ensure_ascii=False))
+        self.assertNotIn('BBB', json.dumps(body, ensure_ascii=False))
+
+    def test_total_timeout_is_shared_across_pre_and_post(self):
+        (self.root / 'a.txt').write_text('visible', encoding='utf-8')
+        slow = self.slow_allow_hook()
+        self.hooks({
+            'total_timeout_ms': 1400,
+            'PreToolUse': [{'matcher': 'Read', 'command': slow}],
+            'PostToolUse': [{'matcher': 'Read', 'command': slow}],
+        })
+        self.server.responses.insert(0, (200, mock.read('a.txt') + mock.DONE))
+        out, err = self.cli(
+            '-p', 'read', '--root', '.', '--allow-read', 'a.txt', '--trust-hooks', '.')
+        self.assertEqual(out, '蓝色\n')
+        self.assertIn(
+            'Hook warning: PostToolUse hook for Read: hook chain total timeout exceeded', err)
+        body = self.server.requests[1][2]
+        results = [m['content'] for m in body['messages'] if m['role'] == 'tool']
+        self.assertIn('visible', results[-1])
+
     def test_post_only_warns(self):
         (self.root / 'a.txt').write_text('visible')
         warn = self.script(
