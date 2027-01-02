@@ -1,6 +1,6 @@
 # 第三方许可证声明 / Third-Party Notices
 
-`rcc 0.3.59` 自身的许可证为 `MIT OR Apache-2.0`（见 `LICENSE-MIT` 与 `LICENSE-APACHE`）。
+`rcc 0.3.60` 自身的许可证为 `MIT OR Apache-2.0`（见 `LICENSE-MIT` 与 `LICENSE-APACHE`）。
 本文件只覆盖 `Cargo.lock` 里来自 crates.io 的第三方依赖，由 `scripts/third_party.py` 生成，请勿手工编辑。
 
 ## 生成方式
